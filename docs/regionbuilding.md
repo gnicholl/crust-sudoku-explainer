@@ -1,0 +1,117 @@
+---
+icon: simple/markdown
+---
+
+# Region Building Techniques
+
+I've split region building techs into two categories: basic and path checking.
+The basic ones are as the name suggests: the more simple-logic techniques.
+Path checking is more complicated and also the most computationally intensive bottleneck
+in the solver. Will discuss more in the following sections.
+
+Note that the solver internally begins by assigning each cell to its own region.
+So whenever you see "region" you can typically assume it also applies to a single cell.
+
+## "Basic" techniques
+
+* Region is Complete (1)
+	* region has 9 cells, so we can draw borders around the outside
+* One Way Out (1)
+	* A cell has borders on three sides, so must connect to the cell on its 4th sides
+* One Way Out Subregion
+	* The same technique, but applying to a subregion (this is needed when a region consists of two currently disconnected parts)
+* Surrounded (1)
+	* all possible cells that a region could grow to belong to the same region, so the two must be connected
+* Shared Digits (1)
+	* two regions with the same solved digits cannot be connected.
+* Shared Digits II (3)
+	* a cell whose candidates are all solved in a region cannot be connected to that region
+* One Way Out II (3)
+	* This one looks two steps away. I.e. regardless of whether a cell is connected to any or all of its available neighbours, it will always have to be connected to a cell two steps away (otherwise there would be less than 9 cells in a region).
+* Surrounded II (3)
+	* Regardless of a spire's height, its only possible way to grow will be through its neighbouring spire, so the two spires are in the same region.
+* One Possible Growth Path (3)
+	* There's only one possible way for a region to grow to 9 cells.
+* Only Digit in Reach (5)
+	* The region is currently missing digit d. If there is only one cell "nearby" containing that digit, then that cell must be part of the same region.
+* Need Cell to Reach Digit (5)
+	* All paths which would give the region the digit d pass through the same cell, so that cell must be part of the same region.
+	
+## "Final Regions" techniques
+
+Once you have found 9 regions which are mutually disconnected, you can call those your
+"final regions". Then all remaining cells/regions must be a member of one of those 9 final regions.
+
+* Only Possible Region Connection (1)
+	* A region is known to be disconnected from 8 of the 9 final regions, so it must be a member of the 9th region.
+* OnlyPossibleRegionForCell (1)
+	* Same thing, but at the cell by cell level
+* Nine Disconnected Regions (3)
+	* Checks to see if there are 9 regions (containing >=2 cells) which mutually must be disconnected from each other.
+	* If so, these are classified as the 9 final regions.
+* Seeding I (5)
+	* Checks to see if there are 8 regions (containing >=2 cells) + 1 cell mutually disconnected to make final regions.
+* Seeding II (7)
+	* Checks to see if there are 7 regions (containing >=2 cells) + 2 cells mutually disconnected to make final regions.	
+
+## Path Checking
+
+Commonly when solving crust puzzles, the human will mentally (or by colouring or trial and error or etc.)
+check to see if two regions/cells can be connected. I implement this as "path checking".
+The solver first enumerates all possible growth paths leading out from a given cell/region and connecting
+to another cell/region.
+Then it applies logic checks to see which paths are (in)valid. If no valid paths exist,
+then the two cells/regions must be disconnected. If *all* valid paths for one region contain another
+region, then the two regions must be connected.
+
+In practice a human would never check every single pair of regions or cells.
+They would only scan here or there until they find a relevant deduction.
+But, since the solver doesn't know in advance which path checks will be useful, it
+does indeed do every check (only for pairs of regions which are not already known to be disconnected).
+
+In order to rate the difficulty of the technique, I first generate all
+"naive" growth paths between two regions, and then do the checks to see which paths, if any, are valid.
+The difficulty is then based on the number of naive growth paths as such:
+
+* difficulty 3: max number of naive paths = 5
+* difficulty 5: max number of naive paths = 10
+* difficulty 7: max number of naive paths = 15
+* difficulty 9: any number of naive paths (in practice I set the max to 50, otherwise the solver will get stuck as the problem becomes computationally difficult)
+
+Difficulty 9 for a human in practice would essentially equate to trial and error (imagine
+having to check 50 different paths). 
+
+By needing to generate all naive paths up front,
+it creates a bit of a computational bottleneck. In puzzles where the spires don't 
+give you a lot of region information, the solver can be rather slow in the beginning.
+There might be a better/faster way of doing things.
+
+To invalidate paths I use the following logic rules for all difficulty levels:
+
+* region_causes_isolated_cells
+	* would the path lead there to being a group of <9 cells which could not form a full region?
+* smother_regions
+	* would the path cause there to be another region which is unable to have 9 cells?
+* spire_too_tall
+	* the path would cause a spire to be higher than killer combos allow
+* cuts_off_subregions
+	* the path would cut off two chunks of the same region from being able to meet up
+* min_sum_exceeds_45, max_sum_lessthan_45
+	* the resulting region's spire sums could not be 45
+
+For difficulties of 5 or above, I also do these checks:
+
+* region_missing_digits
+	* the resulting region would not contain all 9 digits
+* region_clears_digit
+	* the resulting region would cause a row/column to be missing a digit
+
+## Height Checking
+
+The underlying logic etc. of height checking is the exact same as path checking.
+The difference is that for each spire, we try to extend it to its maximum possible
+height to see if this results in 0 valid paths. If so, then the maximum height is not possible.
+
+
+
+

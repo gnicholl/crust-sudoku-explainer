@@ -1,0 +1,94 @@
+---
+icon: simple/markdown
+---
+
+# Spire Techniques
+
+The surrounding clues in a crust puzzle represent the sum of cells up
+until the first jigsaw border is hit. Thus each clue is similar
+to a killer cage, but where we don't yet know the length of the cage.
+For lack of a better term, I've been calling this unknown-length
+killer cage a "spire". A great deal of the crust techniques will be based around these spires.
+Specifically determining the "height" of each spire as well as the valid digits given
+possible killer combinations.
+I list those implemented here with difficulty level in brackets:
+
+* Starting Spires (1)
+	* the first region-building step in any solve, we create initial regions based on the clues. E.g. a clue of 24 must include at least 3 cells, so we can combine the first three cells into a region. When they overlap, we can combine multiple spires together.
+* Small Clues (1)
+	* 1 and 2 clues can be solved immediately
+	* other clues <10 we can make simple inferences: e.g. the first cell in a 7 spire can't be 8 or 9. The second cell in a 7 spire can't be 7.
+* Last Cell in Sum (1)
+	* If we know the height of the spire is n, the clue is Y and n-1 cells have already been solved, then the last cell must be Y minus the sum of the solved cells.
+* Sum Matches Clue (1)
+	* If n solved cells in the spire add up to the clue, we know that the height of the spire must be n.
+* Connection Extends Height (1)
+	* This just says that if the first n cells in a spire are known to be in the same region, then the height of the spire must be at least n.
+* Height Known (1)
+	* If n is the only possible height for the spire, then you can draw a border.
+	* Conversely, if a border is drawn after n cells, then the height of the spire must be n.
+* Killer Combos Adjust Height (1)
+	* Given the current set of possible killer combinations, we can determine the possible heights for the spire.
+	* This is difficulty 1 because it's not actually checking if any killer combos are valid. Other techniques will check the actual validity of killer combos.
+* Impossible Height (1)
+	* If at heigh h the spire would connect to a cell which we know to be disconnected, then at most the spire can be height h-1.
+* Impossible Height II (3)
+	* Height h is impossible if the cell at height h+1 is in the same region.
+* Spires Must Meet (3)
+	* If the clues for spires on opposite ends of a column or row add to 45, then they must meet in the middle. You can use this to argue that one or both of the spires must extend higher.
+* Small Clues In Corners (3)
+	* when two small-valued clues (3,4,5) are on different sides in the same corner, you can spot short forcing chains
+	* to my knowledge this is only used in kpkp's "slice me nice" puzzle.
+* Smothered Fives (3)
+	* there are interesting inferences to make when you have a 5 clue next to a 3 or 4 clue
+	* again, only used in kpkp's "slice me nice" puzzle
+* Last Cell Out of Spire (5)
+	* region has 8 cells with spire clues adding to X, where X<45. The 9th cell must be 45-X.
+* Minimum Cells Out of Spire (5)
+	* the spire clues for a region adding to <45 restricts how high each spire can be.
+* Corner Sums (5)
+	* Looking at a region sitting in the corner, so that there are spire clues on two sides of it. For every rectangle within the region and sittin on the two borders of the puzzle, if the sum of spire clues on one side is larger, then one of its spires must be taller.
+
+## Killer combinations
+
+The remaining spire techniques are all related to killer combinations.
+Each one has multiple difficulty levels depending on the number of
+combinations one needs to consider.
+
+* difficulty 3: max. 4 possible killer combos
+* difficulty 5: max. 8 possible killer combos
+* difficulty 7: max. 16 possible killer combos
+* difficulty 9: any number of possible killer combos
+
+In practice, a human using these techniques in difficulty 7 or especially 9 
+are very likely using pen-and-paper to track killer combinations or
+trying a digit to see if it results in a contradiction.
+
+The difficulty is based on the *current* number of possible killer combinations.
+For instance, if we know that a spire with clue 7 is height 2, then we would only
+count combinations (1,6), (2,5), and (3,4) and it would have difficulty 3.
+Whereas if the height of the spire is unknown we would also count
+(7) and (1,2,4), making it a difficulty 5.
+
+The thresholds of 4, 8, and 16 are obviously pretty arbitrary!
+Any thoughts/opinions there would be appreciated.
+
+### Specific applications of killer combos
+
+There are a few different ways we use killer combos:
+
+* Killer Combos In Spire
+	* this is the most basic one: consider combos within a single spire and eliminates digits from the spire if don't match any combos.
+* Killer Combos In Between Spires
+	* when two spires across from each other in the same row/column have known height, then the sum of the cells in between them must be 45 minus their clues. So we can apply killer combinations on this middle area.
+* Killer Locked Digits
+	* If all combos in a spire contain the same digit, we can eliminate that digit from elsewhere in the row/column and the spire's region.
+* Killer Combo Combos
+	* Looks at combinations of killer combos from two spires to see if any are invalid.
+* Killer Combo Combos II
+	* Same, but looks at two spires across from each other in the same row or column
+* Killer Forcing
+	* Checks to see if any killer combos would cause a contradiction in the rest of the row or column.
+	* E.g. a spire with clue 4 can't be two cells of 1-3 if there is another cell in the row which can only be 1-3.
+* KillerInteractions
+	* a generalization of Killer Combo Combos, looking at 3 or more spires in the same region.
