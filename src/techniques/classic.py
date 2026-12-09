@@ -1,0 +1,467 @@
+
+import numpy as np
+import builtins
+from src.techniques.headclasses import *
+
+
+# Naked Singles
+class NakedSingles(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Classic technique: naked singles",
+      difficulty=1
+    )
+    
+  def check_tech(self,puzzle):
+    flag=False
+    for i in range(9):
+      for j in range(9):
+        if not puzzle.is_solved(i,j):
+          if builtins.sum(puzzle.candidates[i,j])==1:
+            d = np.where(puzzle.candidates[i,j])[0][0] + 1
+            puzzle.solve_digit(i,j,d)
+            self.post_solved(i,j,d)
+            flag = True
+    return flag
+
+
+
+# Naked Doubles
+def get_naked_doubles(puzzle, cells):
+  res = {}
+  for c in cells:
+    digs = tuple(puzzle.get_candidate_digits(*c))
+    if len(digs)==2:
+      if not digs in res:
+        res[tuple(digs)] = 1
+      else:
+        res[tuple(digs)] += 1
+  cur_keys = set(res.keys())
+  for key in cur_keys:
+    if res[key]!=2:
+      del res[key]
+  return list(res)
+
+class NakedDoubles(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Classic technique: naked doubles",
+      difficulty=3
+    )
+    
+  def check_tech(self,puzzle):
+    flag = False
+    
+    # by row
+    for i in range(9):
+      row_cells = [(i,j) for j in range(9)]
+      doubs = get_naked_doubles(puzzle,row_cells)
+      for pair in doubs:
+        for cell in row_cells:
+          cands = tuple(puzzle.get_candidate_digits(*cell))
+          if pair != cands:
+            if set(pair) & set(cands):
+              puzzle.unset_candidate(*cell,pair[0])
+              puzzle.unset_candidate(*cell,pair[1])
+              self.post_unset_candidate(*cell,pair)
+              flag=True
+    
+    # by column
+    for j in range(9):
+      col_cells = [(i,j) for i in range(9)]
+      doubs = get_naked_doubles(puzzle,col_cells)
+      for pair in doubs:
+        for cell in col_cells:
+          cands = tuple(puzzle.get_candidate_digits(*cell))
+          if pair != cands:
+            if set(pair) & set(cands):
+              puzzle.unset_candidate(*cell,pair[0])
+              puzzle.unset_candidate(*cell,pair[1])
+              self.post_unset_candidate(*cell,pair)
+              flag=True
+
+    
+    # by region
+    for reg_id in puzzle.get_regions():
+      reg_cells = puzzle.get_region_coords(reg_id)
+      doubs = get_naked_doubles(puzzle,reg_cells)
+      for pair in doubs:
+        for cell in reg_cells:
+          cands = tuple(puzzle.get_candidate_digits(*cell))
+          if pair != cands:
+            if set(pair) & set(cands):
+              puzzle.unset_candidate(*cell,pair[0])
+              puzzle.unset_candidate(*cell,pair[1])
+              self.post_unset_candidate(*cell,pair)
+              flag=True
+    
+    return flag
+
+
+
+
+# Naked Triples
+def get_naked_triples(puzzle, cells):
+  res = {}
+  for c in cells:
+    digs = tuple(puzzle.get_candidate_digits(*c))
+    if len(digs)==2:
+      for d in range(1,10):
+        if d not in digs:
+          tmp = list(digs) + [d]
+          tmp.sort()
+          tmp = tuple(tmp)
+          if not tmp in res:
+            res[tmp] = 1
+          else:
+            res[tmp] += 1
+    if len(digs)==3:
+      if not digs in res:
+        res[digs] = 1
+      else:
+        res[digs] += 1
+  cur_keys = set(res.keys())
+  for key in cur_keys:
+    if res[key]!=3:
+      del res[key]
+  return list(res)
+
+  
+class NakedTriples(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Classic technique: naked triples",
+      difficulty=3
+    )
+    
+  def check_tech(self,puzzle):
+    flag = False
+    
+    # by row
+    for i in range(9):
+      row_cells = [(i,j) for j in range(9)]
+      doubs = get_naked_triples(puzzle,row_cells)
+      for pair in doubs:
+        for cell in row_cells:
+          cands = tuple(puzzle.get_candidate_digits(*cell))
+          if not set(cands).issubset(set(pair)):
+            if set(pair) & set(cands):
+              puzzle.unset_candidate(*cell,pair[0])
+              puzzle.unset_candidate(*cell,pair[1])
+              puzzle.unset_candidate(*cell,pair[2])
+              self.post_unset_candidate(*cell,pair)
+              flag=True
+    
+    # by column
+    for j in range(9):
+      col_cells = [(i,j) for i in range(9)]
+      doubs = get_naked_triples(puzzle,col_cells)
+      for pair in doubs:
+        for cell in col_cells:
+          cands = tuple(puzzle.get_candidate_digits(*cell))
+          if not set(cands).issubset(set(pair)):
+            if set(pair) & set(cands):
+              puzzle.unset_candidate(*cell,pair[0])
+              puzzle.unset_candidate(*cell,pair[1])
+              puzzle.unset_candidate(*cell,pair[2])
+              self.post_unset_candidate(*cell,pair)
+              flag=True
+
+    
+    # by region
+    for reg_id in puzzle.get_regions():
+      reg_cells = puzzle.get_region_coords(reg_id)
+      doubs = get_naked_triples(puzzle,reg_cells)
+      for pair in doubs:
+        for cell in reg_cells:
+          cands = tuple(puzzle.get_candidate_digits(*cell))
+          if not set(cands).issubset(set(pair)):
+            if set(pair) & set(cands):
+              puzzle.unset_candidate(*cell,pair[0])
+              puzzle.unset_candidate(*cell,pair[1])
+              puzzle.unset_candidate(*cell,pair[2])
+              self.post_unset_candidate(*cell,pair)
+              flag=True
+    
+    return flag
+
+
+# Solved in Region
+class SolvedInRegion(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Remove candidates: digits can't repeat in regions",
+      difficulty=1
+    )
+    
+  def check_tech(self,puzzle):
+    flag = False
+    for R in puzzle.regions:
+      solved_list = []
+      for coord in R:
+        if puzzle.is_solved(*coord):
+          solved_list.append(puzzle.solution[coord])
+      for coord in R:
+        if not puzzle.is_solved(*coord):
+          for d in solved_list:
+            if puzzle.is_candidate(*coord,d):
+              puzzle.unset_candidate(*coord,d)
+              self.post_unset_candidate(*coord,d)
+              flag = True
+    return flag
+
+
+
+# Locked Sets (by row, column, jigsaw region)
+class LockedSets(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Digits locked in intersection of row or column with jigsaw region.",
+      difficulty=3
+    )
+  
+  def check_tech(self,puzzle):
+    flag = False
+    
+    # by row
+    for i in range(9):
+      for d in range(1,10):
+        if d not in puzzle.get_solved_in_row(i):
+          in_regs = set()
+          for j in range(9):
+            if puzzle.is_candidate(i,j,d):
+              in_regs.add(puzzle.region_grid[i,j])
+          if 0 not in in_regs:
+            if len(in_regs)==1:
+              reg = list(in_regs)[0]
+              for cell in puzzle.get_region_coords(reg):
+                if cell[0]!=i:
+                  if puzzle.is_candidate(*cell,d):
+                    puzzle.unset_candidate(*cell,d)
+                    self.post_unset_candidate(*cell,d)
+                    flag = True
+                    
+    # by column
+    for j in range(9):
+      for d in range(1,10):
+        if d not in puzzle.get_solved_in_col(j):
+          in_regs = set()
+          for i in range(9):
+            if puzzle.is_candidate(i,j,d):
+              in_regs.add(puzzle.region_grid[i,j])
+          if 0 not in in_regs:
+            if len(in_regs)==1:
+              reg = list(in_regs)[0]
+              for cell in puzzle.get_region_coords(reg):
+                if cell[1]!=j:
+                  if puzzle.is_candidate(*cell,d):
+                    puzzle.unset_candidate(*cell,d)
+                    self.post_unset_candidate(*cell,d)
+                    flag = True 
+                    
+    # by region
+    for reg_id in puzzle.get_regions():
+      if puzzle.is_complete_region(reg_id):
+        for d in range(1,10):
+          if d not in puzzle.get_solved_in_region(reg_id):
+            in_rows = set()
+            in_cols = set()
+            for cell in puzzle.get_region_coords(reg_id):
+              if puzzle.candidates[cell][d-1]:
+                in_rows.add(cell[0])
+                in_cols.add(cell[1])
+            if len(in_rows)==1:
+              r = list(in_rows)[0]
+              for c in range(9):
+                if puzzle.region_grid[r,c]!=reg_id:
+                  if puzzle.is_candidate(r,c,d):
+                    puzzle.unset_candidate(r,c,d)
+                    self.post_unset_candidate(r,c,d)
+                    flag = True 
+            if len(in_cols)==1:
+              c = list(in_cols)[0]
+              for r in range(9):
+                if puzzle.region_grid[r,c]!=reg_id:
+                  if puzzle.is_candidate(r,c,d):
+                    puzzle.unset_candidate(r,c,d)
+                    self.post_unset_candidate(r,c,d)
+                    flag = True             
+                    
+    return flag
+
+
+
+class HiddenSingles(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: Hidden Singles",
+      difficulty=1
+    )  
+    
+  def check_tech(self,puzzle):
+    # by row
+    for r in range(9):
+      d_count = sum(puzzle.candidates[r,])
+      d_solved = puzzle.get_solved_in_row(r)
+      for d in range(1,10):
+        if d not in d_solved:
+          if d_count[d-1]==1:
+            c = np.where(puzzle.candidates[r,:,d-1])[0][0]
+            puzzle.solve_digit(r,c,d)
+            self.post_solved(r,c,d)
+            return True
+        
+    
+    # by col
+    for c in range(9):
+      d_count = sum(puzzle.candidates[:,c])
+      d_solved = puzzle.get_solved_in_col(c)
+      for d in range(1,10):
+        if d not in d_solved:
+          if d_count[d-1]==1:
+            r = np.where(puzzle.candidates[:,c,d-1])[0][0]
+            puzzle.solve_digit(r,c,d)
+            self.post_solved(r,c,d)
+            return True
+          
+    # by region
+    for reg_id in puzzle.get_regions():
+      if puzzle.is_complete_region(reg_id):
+        d_solved = puzzle.get_solved_in_region(reg_id)
+        for d in range(1,10):
+          if d not in d_solved:
+            d_count = 0
+            for cell in puzzle.get_region_coords(reg_id):
+              d_count = d_count + puzzle.candidates[cell][d-1]
+            if d_count==1:
+              for cell in puzzle.get_region_coords(reg_id):
+                if puzzle.is_candidate(*cell,d):
+                  puzzle.solve_digit(*cell,d)
+                  self.post_solved(*cell,d)
+                  return True
+    
+    return False  
+
+
+
+### FISHIES ####################################################################
+class Fish(Technique):
+  def __init__(self,message,difficulty,fishsize):
+    super().__init__(
+      message=message,
+      difficulty=difficulty
+    ) 
+    self.fishsize = fishsize
+    
+  def check_tech(self,puzzle):
+    
+    # by row
+    positions = {}
+    for d in range(1,10):
+      for row in range(9):
+        positions[(d,row)] = []
+    
+    for d in range(1,10):
+      for row in range(9):
+        for col in range(9):
+          if puzzle.is_candidate(row,col,d):
+            positions[(d,row)].append(col)
+    
+    for d in range(1,10):
+      count_dict = {}
+      for row in range(9):
+        pos = tuple(positions[(d,row)])
+        if len(pos)==self.fishsize:
+          if pos in count_dict.keys():
+            count_dict[pos]+=1
+          else:
+            count_dict[pos]=1
+    
+      for item in count_dict.keys():
+        if count_dict[item]==self.fishsize:
+          flag = False
+          for row in range(9):
+            if tuple(positions[(d,row)])!=item:
+              if set(positions[(d,row)]) & set(item):
+                for col in item:
+                  if puzzle.is_candidate(row,col,d):
+                    puzzle.unset_candidate(row,col,d)
+                    self.post_unset_candidate(row,col,d)
+                    flag = True
+          if flag:
+            return True
+          
+    # by col
+    positions = {}
+    for d in range(1,10):
+      for col in range(9):
+        positions[(d,col)] = []
+    
+    for d in range(1,10):
+      for col in range(9):
+        for row in range(9):
+          if puzzle.is_candidate(row,col,d):
+            positions[(d,col)].append(row)
+    
+    for d in range(1,10):
+      count_dict = {}
+      for col in range(9):
+        pos = tuple(positions[(d,col)])
+        if len(pos)==self.fishsize:
+          if pos in count_dict.keys():
+            count_dict[pos]+=1
+          else:
+            count_dict[pos]=1
+    
+      for item in count_dict.keys():
+        if count_dict[item]==self.fishsize:
+          flag = False
+          for col in range(9):
+            if tuple(positions[(d,col)])!=item:
+              if set(positions[(d,col)]) & set(item):
+                for row in item:
+                  if puzzle.is_candidate(row,col,d):
+                    puzzle.unset_candidate(row,col,d)
+                    self.post_unset_candidate(row,col,d)
+                    flag = True
+          if flag:
+            return True
+    return False
+
+class XWing(Fish):
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: X-Wing",
+      difficulty=3,
+      fishsize=2
+    )
+    
+class Swordfish(Fish):
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: Swordfish",
+      difficulty=5,
+      fishsize=3
+    )
+    
+class Jellyfish(Fish):
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: Jellyfish",
+      difficulty=7,
+      fishsize=4
+    )
+################################################################################    
+
+
+
+
+
+
+
+
+
+
+
+
+
