@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
       <url>
-        <loc>https://www.example.com/</loc>
+        <loc>https://gnicholl.github.io/crust-sudoku-explainer/</loc>
       </url>
       <url>
-        <loc>https://www.example.com/classic/</loc>
+        <loc>https://gnicholl.github.io/crust-sudoku-explainer/classic/</loc>
       </url>
       <url>
-        <loc>https://www.example.com/markdown/</loc>
+        <loc>https://gnicholl.github.io/crust-sudoku-explainer/markdown/</loc>
       </url>
       <url>
-        <loc>https://www.example.com/misc/</loc>
+        <loc>https://gnicholl.github.io/crust-sudoku-explainer/misc/</loc>
       </url>
       <url>
-        <loc>https://www.example.com/regionbuilding/</loc>
+        <loc>https://gnicholl.github.io/crust-sudoku-explainer/regionbuilding/</loc>
       </url>
       <url>
-        <loc>https://www.example.com/spires/</loc>
+        <loc>https://gnicholl.github.io/crust-sudoku-explainer/spires/</loc>
       </url>
 </urlset>
