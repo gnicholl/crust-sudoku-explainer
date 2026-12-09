@@ -6,16 +6,16 @@ site_name = "Crust Sudoku Explainer"
 
 # copyright = "Copyright &copy; 2026 Gradon Nicholls"
 
-# repo_url = "https://github.com/gnicholl/crust-sudoku-explainer"
+# repo_url = "https://github.com/gnicholl/crust-sudoku-explainer/"
 # repo_name = "gnicholl/crust-sudoku-explainer"
 # edit_uri = "edit/main/docs/"
 
 nav = [
-  { "Introduction" = "https://gnicholl.github.io/crust-sudoku-explainer/index.md" },
-  { "Techs: Classic" = "https://gnicholl.github.io/crust-sudoku-explainer/classic.md" },
-  { "Techs: Spires" = "https://gnicholl.github.io/crust-sudoku-explainer/spires.md" },
-  { "Techs: Region Building" = "https://gnicholl.github.io/crust-sudoku-explainer/regionbuilding.md" },
-  { "Techs: Miscellaneous" = "https://gnicholl.github.io/crust-sudoku-explainer/misc.md" },
+  { "Introduction" = "https://gnicholl.github.io/crust-sudoku-explainer/docs/index.md" },
+  { "Techs: Classic" = "https://gnicholl.github.io/crust-sudoku-explainer/docs/classic.md" },
+  { "Techs: Spires" = "https://gnicholl.github.io/crust-sudoku-explainer/docs/spires.md" },
+  { "Techs: Region Building" = "https://gnicholl.github.io/crust-sudoku-explainer/docs/regionbuilding.md" },
+  { "Techs: Miscellaneous" = "https://gnicholl.github.io/crust-sudoku-explainer/docs/misc.md" },
 ]
 
 # extra_css = ["stylesheets/extra.css"]
