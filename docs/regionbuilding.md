@@ -108,9 +108,10 @@ For difficulties of 5 or above, I also do these checks:
 
 ## Height Checking
 
-The underlying logic etc. of height checking is the exact same as path checking.
+The underlying idea of height checking is the exact same as path checking.
 The difference is that for each spire, we try to extend it to its maximum possible
 height to see if this results in 0 valid paths. If so, then the maximum height is not possible.
+Difficulty levels and the types of validity checks are all the same.
 
 
 
