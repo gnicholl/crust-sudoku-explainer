@@ -7,7 +7,7 @@ The only python packages you should need to have installed are `numpy` and `matp
 the puzzle is solved. 
 Or, you can use the `do_a_run()` function to solve one step at a time and plot the progress on each step.
 
-Documentation on the logic techniques used in the solver can be found here: 
+Documentation on the logic techniques used in the solver can be found [here](https://gnicholl.github.io/crust-sudoku-explainer/).
 
 This is a very rough and messy work in progress by someone who is not a professional coder. 
 Advice and feedback is very much appreciated. :)
