@@ -354,7 +354,12 @@ class Surrounded2(Technique):
           hyp_reg = hyp_reg.union(
             puzzle.get_side_coords(*spire_id)[0:puzzle.get_max(*spire_id)]
           )
-          exclude_cells.add(puzzle.get_side_coords(*spire_id)[puzzle.get_max(*spire_id)])
+          # the cell right after the spire can't be in the region, but we only
+          # know which cell that is if the spire height is known exactly:
+          # if the spire is shorter than its max height, the cell after the max
+          # can still join the region (by going around the end of the spire)
+          if puzzle.get_min(*spire_id) == puzzle.get_max(*spire_id) < 9:
+            exclude_cells.add(puzzle.get_side_coords(*spire_id)[puzzle.get_max(*spire_id)])
         if len(hyp_reg) < 9:
           neighbour_cells = set()
           for cell in hyp_reg:
