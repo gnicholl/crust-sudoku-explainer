@@ -451,7 +451,136 @@ class Jellyfish(Fish):
       difficulty=7,
       fishsize=4
     )
-################################################################################    
+################################################################################
+
+
+### Y-WING #####################################################################
+def sees(puzzle, a, b):
+  # two different cells see each other if they share a row, a column
+  # or a region (regions as far as they are known so far)
+  if a == b:
+    return False
+  if a[0] == b[0] or a[1] == b[1]:
+    return True
+  return puzzle.region_grid[a] != 0 and puzzle.region_grid[a] == puzzle.region_grid[b]
+
+
+class YWing(Technique):
+  # Pivot cell with candidates {X,Y} sees two "pincer" cells with candidates
+  # {X,Z} and {Y,Z}. Whichever digit the pivot gets, one of the pincers must
+  # be Z, so Z can be removed from every cell that sees both pincers.
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: Y-Wing",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    bivalue = {
+      (i,j): {int(d) for d in puzzle.get_candidate_digits(i,j)}
+      for i in range(9)
+      for j in range(9)
+      if not puzzle.is_solved(i,j) and len(puzzle.get_candidate_digits(i,j)) == 2
+    }
+
+    for pivot, pivot_digs in bivalue.items():
+      # pincers: bivalue cells seeing the pivot that share exactly one digit with it
+      pincers = [
+        cell
+        for cell, digs in bivalue.items()
+        if sees(puzzle, pivot, cell) and len(digs & pivot_digs) == 1
+      ]
+      for k, a in enumerate(pincers):
+        for b in pincers[k+1:]:
+          x = bivalue[a] & pivot_digs
+          y = bivalue[b] & pivot_digs
+          z = bivalue[a] - pivot_digs
+          if x == y or z != bivalue[b] - pivot_digs:
+            continue
+          z = list(z)[0]
+          flag = False
+          for i in range(9):
+            for j in range(9):
+              cell = (i,j)
+              if cell in (pivot, a, b) or puzzle.is_solved(i,j):
+                continue
+              if puzzle.is_candidate(i,j,z) and sees(puzzle, cell, a) and sees(puzzle, cell, b):
+                puzzle.unset_candidate(i,j,z)
+                self.post_unset_candidate(i,j,z)
+                flag = True
+          if flag:
+            self.message = (
+              "Classic Technique: Y-Wing (pivot " + str(pivot) + " " + str(sorted(pivot_digs))
+              + ", pincers " + str(a) + " " + str(sorted(bivalue[a]))
+              + " and " + str(b) + " " + str(sorted(bivalue[b])) + ")"
+            )
+            return True
+
+    return False
+################################################################################
+
+
+### FINNED X-WING ##############################################################
+class FinnedXWing(Technique):
+  # For a digit d (shown here for rows, columns work the same way):
+  # base row A has d only in two columns (the cover columns); base row B has
+  # d in one or both cover columns plus extra cells outside them (the fins).
+  # If no fin is d, it's an X-Wing and d is removed from the rest of the cover
+  # columns. If a fin is d, every cell that sees it can't be d. So d can be
+  # removed from any cell in a cover column (outside the base rows) that sees
+  # every fin. (This also covers "sashimi" X-Wings, where row B has only one
+  # of the cover columns.)
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: Finned X-Wing",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    for by_row in (True, False):
+      line_name = "rows" if by_row else "columns"
+      def cell(line, pos):
+        return (line,pos) if by_row else (pos,line)
+
+      for d in range(1,10):
+        positions = {
+          line: {pos for pos in range(9) if puzzle.is_candidate(*cell(line,pos),d)}
+          for line in range(9)
+        }
+        for a in range(9):
+          if len(positions[a]) != 2:
+            continue
+          cover = positions[a]
+          for b in range(9):
+            if b == a:
+              continue
+            fins = positions[b] - cover
+            if not fins or not (positions[b] & cover):
+              continue
+            fin_cells = [cell(b,f) for f in sorted(fins)]
+            flag = False
+            for pos in sorted(cover):
+              for line in range(9):
+                if line in (a,b):
+                  continue
+                target = cell(line,pos)
+                if puzzle.is_solved(*target) or not puzzle.is_candidate(*target,d):
+                  continue
+                if all(sees(puzzle, target, fin) for fin in fin_cells):
+                  puzzle.unset_candidate(*target,d)
+                  self.post_unset_candidate(*target,d)
+                  flag = True
+            if flag:
+              self.message = (
+                "Classic Technique: Finned X-Wing (digit " + str(d) + ", base "
+                + line_name + " " + str(a) + " and " + str(b)
+                + ", cover " + ("columns " if by_row else "rows ") + str(sorted(cover))
+                + ", fin(s) " + ", ".join(str(f) for f in fin_cells) + ")"
+              )
+              return True
+
+    return False
+################################################################################
 
 
 

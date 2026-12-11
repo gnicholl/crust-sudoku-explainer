@@ -17,4 +17,8 @@ I also give the python class associated with each one.
 * naked triples (3): NakedTriples()
 * x-wing (3): XWing()
 * swordfish (5): Swordfish()
+* finned x-wing (5): FinnedXWing()
+	* an x-wing where one of the two base rows (or columns) has extra candidates outside the two cover columns (the fins). The digit is removed from cells in the cover columns that see every fin. Cells "see" each other if they share a row, a column or a region (as far as regions are known). Also covers "sashimi" x-wings.
+* y-wing (5): YWing()
+	* a pivot cell with candidates {X,Y} sees two pincer cells with {X,Z} and {Y,Z}: one of the pincers must be Z, so Z is removed from every cell that sees both pincers. Cells "see" each other if they share a row, a column or a region (as far as regions are known).
 * jellyfish (7): Jellyfish()

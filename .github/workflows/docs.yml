@@ -21,7 +21,8 @@ jobs:
         with:
           python-version: 3.x
       - run: pip install zensical
-      - run: zensical build --clean
+      # solver at the root of the website, documentation under docs/
+      - run: python build_site.py
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

@@ -4,7 +4,12 @@
 /examples/raumplaner*
 /examples/vica*
 
+.idea
+
 help
 .Rhistory
 
 *__pycache__*
+
+# website build output (built by build_site.py / GitHub Action)
+/site/

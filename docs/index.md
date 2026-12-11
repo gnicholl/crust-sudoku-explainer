@@ -4,6 +4,8 @@ icon: lucide/rocket
 
 # Introduction
 
+You can run the solver directly in your browser: [open the solver](../index.html).
+
 Currently, this is not yet a proper python package.
 To use the solver, download `crust_solver.py` and
 everything in the `src` folder into the same place on your computer.
@@ -11,7 +13,7 @@ You can also download the `examples` folder for example puzzles.
 
 `crust_solver.py` is the main python script which will walk you through
 how to load a puzzle from a txt file and then run the solver.
-The only packages you should need to have installed are
+You need Python 3.10 or newer. The only packages you should need to have installed are
 `numpy` and `matplotlib`. There is a while loop which will
 keep attempting techniques until the puzzle is solved.
 Or, you can use the `do_a_run()` function to solve one step at a time
@@ -72,3 +74,8 @@ However, I am certainly still missing a LOT of techniques both classic and crust
 Immense gratitude for anyone willing to compare their personal solve to that of
 my solver and offer feedback on simpler solutions / missing techniques.
 
+## Contributors
+
+Thanks to everyone who has helped improve this solver:
+
+* [MoxxiManagarm](https://github.com/MoxxiManagarm): browser version of the solver, website structure, code cleanup

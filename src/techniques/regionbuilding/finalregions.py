@@ -1,7 +1,6 @@
 
 import numpy as np
 import math
-from collections import deque
 import itertools
 from src.techniques.headclasses import *
 

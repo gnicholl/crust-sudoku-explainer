@@ -3,11 +3,8 @@ import math
 import numpy as np
 import itertools
 import builtins
-import matplotlib.pyplot as plt
-from matplotlib.colors import ListedColormap
-from collections import deque
 from src.techniques.headclasses import *
-import src.techniques.regionbuilding.basic as basic
+from src.crustpuzzle.crustpuzzle import min_cells
 
 # helpers ######################################################################
 
@@ -21,130 +18,13 @@ def opposite_side(side):
   if side=="right":
     return "left"
 
-def min_cells_2(puzzle,cells,clue):
-  res = 1
-  for ncells in range(1,len(cells)+1):
-    list_of_cells = [np.where(puzzle.candidates[cells[k]])[0] + 1 for k in range(ncells)]
-    for item in itertools.product(*list_of_cells):
-      if (builtins.sum(item)==clue) & (len(set(item))==len(item)):
-        return res
-    res = res+1
-  return -1
-
-def killer_combos(puzzle,side,i):
-  clue = puzzle.get_clue(side,i)
-  thecoords = puzzle.get_side_coords(side,i)
-  theregion = puzzle.region_grid[thecoords[0]]
-  # remove digits solved in the region but NOT in the spire
-  rm_digits = []
-  for coord in puzzle.regions[theregion-1]:
-    if puzzle.is_solved(*coord):
-      if coord not in thecoords:
-        rm_digits.append(puzzle.solution[coord])
-  rm_digits = set(rm_digits)
-  start = puzzle.get_min(side,i)
-  stop = puzzle.get_max(side,i)
-  bycell = [set() for k in range(stop)]
-  for ncells in range(start,stop+1):
-    possible_digits = [np.where(puzzle.candidates[thecoords[k]])[0] + 1 for k in range(ncells)]
-    for combo in itertools.product(*possible_digits):
-      if (len(set(combo))==len(combo)):
-        if not (set(combo) & rm_digits):
-          if (builtins.sum(combo)==clue):
-            for j in range(len(combo)):
-              bycell[j] = bycell[j].union([combo[j]])
-  return bycell
 
 
 
 
-def killer_combos_locked_digs(puzzle,side,i):
-  clue = puzzle.get_clue(side,i)
-  thecoords = puzzle.get_side_coords(side,i)
-  theregion = puzzle.region_grid[thecoords[0]]
-  # remove digits solved in the region but NOT in the spire
-  rm_digits = []
-  for coord in puzzle.regions[theregion-1]:
-    if puzzle.is_solved(*coord):
-      if coord not in thecoords:
-        rm_digits.append(puzzle.solution[coord])
-  rm_digits = set(rm_digits)
-  start = puzzle.get_min(side,i)
-  stop = puzzle.get_max(side,i)
-  n_combos = 0
-  n_per_digit = np.zeros(9,dtype=int)
-  for ncells in range(start,stop+1):
-    possible_digits = [np.where(puzzle.candidates[thecoords[k]])[0] + 1 for k in range(ncells)]
-    for combo in itertools.product(*possible_digits):
-      if len(set(combo))==len(combo):
-        if not (set(combo) & rm_digits):
-          if (builtins.sum(combo)==clue):
-            for d in set(combo):
-              n_per_digit[d-1]+=1
-            n_combos+=1
-  return np.where(n_per_digit==n_combos)[0]+1
 
 
-def killer_combos_in_line(puzzle,side,i):
-  if side in ["left","right"]:
-    mode="row"
-  elif side in ["top","bottom"]:
-    mode="col"
-  else:
-    return
-  
-  oppside = opposite_side(side)
-  clue1 = puzzle.get_clue(side,i)
-  clue2 = puzzle.get_clue(oppside,i)
-  thecoords = puzzle.get_side_coords(side,i)
-  thecoords_backward = puzzle.get_side_coords(oppside,i)
-  
-  if mode=="row":
-    solved_in_line = puzzle.get_solved_in_row(i)
-  else:
-    solved_in_line = puzzle.get_solved_in_col(i)
-  if clue1>0:
-    rm_digs1 = puzzle.get_solved_in_region(puzzle.region_grid[thecoords[0]])
-    rm_digs1 = set(rm_digs1) - set(solved_in_line)
-    
-  if clue2>0:
-    rm_digs2 = puzzle.get_solved_in_region(puzzle.region_grid[thecoords[8]])
-    rm_digs2 = set(rm_digs2) - set(solved_in_line)
-  
-  valid_digs = [set() for _ in range(9)]
-  possible_digits = [np.where(puzzle.candidates[thecoords[k]])[0] + 1 for k in range(9)]
-  for combo in itertools.product(*possible_digits):
-    # all digits should be distinct
-    if len(set(combo))!=len(combo):
-      continue
-    
-    # only want combos where sums match clues
-    if clue1>0:
-      flag = False
-      for n in range(puzzle.get_min(side,i),puzzle.get_max(side,i)+1):
-        subgrp = set([combo[k] for k in range(n)])
-        if not (subgrp & rm_digs1):
-          if sum(subgrp)==clue1:
-            flag = True
-            break
-      if not flag:
-        continue
-    # only want combos where sums match clues
-    if clue2>0:
-      flag = False
-      for n in range(puzzle.get_min(oppside,i),puzzle.get_max(oppside,i)+1):
-        subgrp = set([combo[8-k] for k in range(n)])
-        if not (subgrp & rm_digs2):
-          if sum(subgrp)==clue2:
-            flag = True
-            break
-      if not flag:
-        continue      
-      
-      # if got this far, then it is a valid combo
-    for k in range(9):
-      valid_digs[k].add(combo[k])
-  return valid_digs
+
     
 
 
@@ -163,17 +43,6 @@ def num_leading_dups(lst):
       break
   return count
 
-def one_step_from(i,j):
-  res = []
-  if (i-1>=0):
-    res.append((i-1,j))
-  if (i+1<=8):
-    res.append((i+1,j))
-  if (j-1>=0):
-    res.append((i,j-1))
-  if (j+1<=8):
-    res.append((i,j+1))
-  return res
 
 
 
@@ -874,16 +743,6 @@ class KillerForcing(Technique):
 #     return flag 
 
 
-def min_cells(clue):
-  if clue==0:
-    return 0
-  
-  all_digs = [9,8,7,6,5,4,3,2,1]
-  res = 1
-  for i in range(0,9):
-    if clue > sum(all_digs[0:(i+1)]):
-      res = res + 1
-  return res
 
 
 class MinimumCellsOutOfSpire(Technique):

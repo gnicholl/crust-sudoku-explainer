@@ -1,52 +1,12 @@
 
-import numpy as np
-import itertools
-import builtins
 from collections import deque
 from src.techniques.headclasses import *
+from src.crustpuzzle.crustpuzzle import one_step_from
+from src.techniques.helpers import get_cells_n_steps_away, get_disconnected_groups
 
 # helpers ######################################################################
-def one_step_from(i,j):
-  res = []
-  if (i-1>=0):
-    res.append((i-1,j))
-  if (i+1<=8):
-    res.append((i+1,j))
-  if (j-1>=0):
-    res.append((i,j-1))
-  if (j+1<=8):
-    res.append((i,j+1))
-  return res
 
 
-def get_cells_n_steps_away(puzzle,reg_id,n,blockcells={}):
-  
-  Q = deque()
-  visited = {}
-  
-  for r,c in puzzle.get_region_coords(reg_id):
-    Q.append((r,c,0))
-    visited[(r,c)] = 0
-    
-  res = set()
-  
-  while Q:
-    r,c,dist = Q.popleft()
-    
-    if dist==n:
-      res.add((r,c))
-      continue
-    
-    all_neighbours = puzzle.get_avail_neighs(r,c)
-    all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(r,c))
-    for nr,nc in all_neighbours:
-      if (nr,nc) not in visited:
-        if (nr,nc) not in blockcells:
-          if not puzzle.is_disconnected_from_reg((nr,nc),reg_id):
-            visited[(nr,nc)] = dist+1
-            Q.append((nr,nc,dist+1))
-        
-  return res
   
   
 # def smother_regions(puzzle,hyp_reg,excl_reg):
@@ -74,125 +34,12 @@ def get_cells_n_steps_away(puzzle,reg_id,n,blockcells={}):
 
 # here hyp_reg is an extension of region reg_id.
 # trying to see if it is a valid extension
-def get_cells_n_steps_away2(puzzle,hyp_reg,n,excl_reg):
-  
-  Q = deque()
-  visited = {}
-  
-  for r,c in hyp_reg:
-    Q.append((r,c,0))
-    visited[(r,c)] = 0
-    
-  res = set()
-  
-  while Q:
-    r,c,dist = Q.popleft()
-    
-    if dist==n:
-      res.add((r,c))
-      continue
-    
-    all_neighbours = puzzle.get_avail_neighs(r,c)
-    all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(r,c))
-    for nr,nc in all_neighbours:
-      if (nr,nc) not in visited:
-        if not puzzle.is_disconnected_from_reg((nr,nc),excl_reg[0]):
-          if not puzzle.is_disconnected_from_reg((nr,nc),excl_reg[1]):
-            visited[(nr,nc)] = dist+1
-            Q.append((nr,nc,dist+1))
-        
-  return res
 
 
-def is_region_orth_connected(coords):
-  visited = set()
-  Q = deque()
-  
-  start_point = list(coords)[0]
-  visited.add(start_point)
-  Q.append(start_point)
-  
-  while Q:
-    cur_point = Q.popleft()
-    for neigh in one_step_from(*cur_point):
-      if (neigh in coords) & (neigh not in visited):
-          Q.append(neigh)
-          visited.add(neigh)
-  
-  return visited==coords
   
 
 
 
-def shortest_path(puzzle,r_from,r_to,list_of_tests):
-  Q = deque()
-  avoid_regs = set(
-    [r_from] + 
-    puzzle.get_disconnected_regions(r_from) +
-    puzzle.get_disconnected_regions(r_to)
-  )
-  r_from_cells = puzzle.get_region_coords(r_from)
-  r_to_cells = puzzle.get_region_coords(r_to)
-  
-  for coord in r_from_cells:
-    Q.append([{coord}])
-    
-  while Q:
-    cur_path = Q.popleft()
-    cur_cells = cur_path[-1]
-      
-    for cell in cur_cells:
-      if cell in r_to_cells:
-        res = set.union(*cur_path)
-        res = res.union(r_to_cells)
-        res = res.union(r_from_cells)
-        return res      
-      
-    for cell in cur_cells:
-      for neigh in puzzle.get_avail_neighs(*cell):
-        if neigh not in set.union(*cur_path):
-          neigh_reg = puzzle.region_grid[neigh]
-          if neigh_reg not in avoid_regs:
-            if not puzzle.is_disconnected_from_reg(neigh,r_from):
-              if not puzzle.is_disconnected_from_reg(neigh,r_to):
-                next_path = set.union(*cur_path)
-                if neigh_reg==0:
-                  append_set = {neigh}
-                  next_path.add(neigh)
-                else:
-                  append_set = puzzle.get_region_coords(neigh_reg)
-                  next_path = next_path.union(append_set)
-                next_path = next_path.union(r_to_cells)
-                next_path = next_path.union(r_from_cells)
-                
-                # conditions that need to be met to be a valid path
-                pass_all_tests = True
-                for test in list_of_tests:
-                  if test=="length":
-                    pass_all_tests = len(next_path)<=9
-                  elif test=="isolated":
-                    pass_all_tests = not region_causes_isolated_cells(puzzle,next_path)
-                  elif test=="spiresum":
-                    pass_all_tests = min_regsum_with_spires(puzzle,next_path)<=45
-                  elif test=="smothered":
-                    pass_all_tests = not smother_regions(puzzle,next_path,excl_reg=[r_from,r_to])
-                  elif test=="missdigs":
-                    pass_all_tests = contains_all_digits(puzzle,next_path,excl_reg=[r_from,r_to])
-                  elif test=="orthconnect":
-                    if len(next_path)==9:
-                      pass_all_tests = is_region_orth_connected(next_path)
-                  elif test=="cutoff":
-                      pass_all_tests = not cuts_off_subregions(puzzle,next_path)
-                  else:
-                    raise ValueError("shortest_path: list_of_tests can contain: 'length','isolated','spiresum','smothered','missdigs','orthconnect','cutoff'")
-                      
-                  if not pass_all_tests:
-                    break
-                  
-                if pass_all_tests:
-                  Q.append(cur_path + [append_set])
-
-  return None
 
 
 
@@ -264,7 +111,6 @@ def max_sum_lessthan_45(puzzle,hyp_reg):
 
 
 
-import math
 
 
 class PathChecking(Technique):
@@ -350,7 +196,6 @@ class PathChecking(Technique):
 
  
  
-import copy
  
 class HeightChecking(Technique):
   def __init__(self,difficulty):
@@ -689,28 +534,6 @@ def region_clears_digit(puzzle,hyp_reg):
 ###########
 
 # takes group of cells and returns list of all disconnected subgroups
-def get_disconnected_groups(coords):
-  visited = set()
-  subgroups = []
-  remaining_cells = set(coords)
-  while remaining_cells:
-    start_cell = remaining_cells.pop()
-    if start_cell in visited:
-      continue
-    
-    current_subgroup = set()
-    Q = deque([start_cell])
-    while Q:
-      cur_cell = Q.popleft()
-      current_subgroup.add(cur_cell)
-      for next_cell in one_step_from(*cur_cell):
-        if next_cell not in visited:
-          if next_cell in remaining_cells:
-            visited.add(next_cell)
-            Q.append(next_cell)
-    subgroups.append(current_subgroup)
-    
-  return subgroups
   
 # asks whether disconnected subgroups can be connected  
 def can_connect_subregions(puzzle,reg_id,from_cells,to_cells,block_cells):
