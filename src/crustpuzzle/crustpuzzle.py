@@ -888,7 +888,13 @@ class CrustPuzzle:
   def get_growth_paths_to_all(self,reg_id,tables=None):
     # Finds every way region reg_id can grow to 9 cells.
     # Returns {0: all paths, R: paths that merge with region R, ...},
-    # where a path is the set of cells added to the region.
+    # where a path is the bitmask of the cells added to the region
+    # (mask_to_cells() turns it into a set of cells).
+    #
+    # Memory: in an open grid there can be hundreds of thousands of paths
+    # per region, for every region. Stored as sets of cells (one copy per
+    # list) they took several GB, more than the browser version can use.
+    # A bitmask is a single int, and every list shares the same int.
     #
     # Performance: this search visits a huge number of region states, so
     #  - each region state is stored as a bitmask (one bit per cell, an int)
@@ -935,11 +941,11 @@ class CrustPuzzle:
           continue
         seen_states.add(new_mask)
         if n_cells == target_size:
-          path = mask_to_cells(new_mask & ~start_mask)
-          regs_in_this = {region_of[c] for c in path}
+          path = new_mask & ~start_mask
+          regs_in_this = {region_of[c] for c in mask_to_cells(path)}
           regs_in_this.add(reg_id)
           for R in regs_in_this - {reg_id}:
-            results.setdefault(R,[]).append(set(path))
+            results.setdefault(R,[]).append(path)
           results[0].append(path)
           continue
         new_frontier = set(frontier) - add_cells

@@ -2,6 +2,7 @@
 import numpy as np
 from src.techniques.headclasses import *
 from src.techniques.helpers import get_cells_n_steps_away, get_disconnected_groups
+from src.crustpuzzle.crustpuzzle import mask_to_cells
 
 ### HELPERS ####################################################################
 
@@ -396,7 +397,7 @@ class OnePossibleGrowthPath(Technique):
     for reg_id in puzzle.get_regions():
       if len(puzzle.get_region_coords(reg_id)) < 9:
         if len(puzzle.growth_paths[reg_id][0]) == 1:
-          for cell in puzzle.growth_paths[reg_id][0][0]:
+          for cell in mask_to_cells(puzzle.growth_paths[reg_id][0][0]):
             if puzzle.region_grid[cell]==0:
               puzzle.add_to_region(reg_id,cell)
               self.post_add_to_region(reg_id,cell)             
