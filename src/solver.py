@@ -182,9 +182,16 @@ def puzzle_from_file(filename):
 
 # solving ######################################################################
 
+class PuzzleContradiction(Exception):
+  pass
+
+
 def solve_step(puzzle, techniques, verbose=True):
   # applies the first technique (in list order) that makes progress
   # returns that technique, or None if no technique applies
+  # techniques assume a consistent grid, so stop before running them on a contradiction
+  if not puzzle.is_valid_state():
+    raise PuzzleContradiction("the grid has reached a contradiction, so the puzzle has no solution")
   for tech in techniques:
     #print("trying " + type(tech).__name__ + "....",flush=True)
     if tech.apply(puzzle):

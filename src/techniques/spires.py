@@ -19,6 +19,15 @@ def opposite_side(side):
     return "left"
 
 
+def combos_fit_in_line(combo1, combo2):
+  # can two spires on opposite ends of the same row/column have these combos?
+  # if they don't overlap, they share no cells, so they can't share a digit.
+  # if they overlap, the whole line is one region and both spires cover all 9 cells.
+  if len(combo1) + len(combo2) <= 9:
+    return combo1.isdisjoint(combo2)
+  return len(combo1) == 9 and len(combo2) == 9
+
+
 
 
 
@@ -350,6 +359,9 @@ class ConnectionExtendsHeight(Technique):
         if puzzle.get_clue(side,i)>0:
           thecoords = puzzle.get_side_coords(side,i)
           cur_min = puzzle.get_min(side,i)
+          # a spire that already reaches the opposite edge (e.g. a 45 clue) can't grow any further
+          if cur_min >= len(thecoords):
+            continue
           if puzzle.is_connected(*thecoords[cur_min-1],*thecoords[cur_min]):
             puzzle.set_min(side,i,cur_min+1)
             self.post_set_min(side,i,cur_min+1)
@@ -914,6 +926,11 @@ class KillerComboCombos(Technique):
                         self.post_rm_killer_combos(*region_spires[k],rm_combos)
                     flag = True
                         
+                  # no compatible pair of combos means the puzzle state is a contradiction
+                  # (e.g. inside trial & error); there is nothing more to deduce here
+                  if not combined_combos:
+                    continue
+
                   # see if minimum cells added by combos would cause region to reach 9 cells
                   cur_min = spire1.get_min() + spire2.get_min()
                   new_min = min([
@@ -979,7 +996,7 @@ class KillerComboCombos2(Technique):
             uncombined_combos_2 = set()
             for combo1 in killers1:
               for combo2 in killers2:
-                if combo1.isdisjoint(combo2):
+                if combos_fit_in_line(combo1, combo2):
                   combined_combos.add(frozenset(combo1.union(combo2)))
                   uncombined_combos_1.add(frozenset(combo1))
                   uncombined_combos_2.add(frozenset(combo2))
@@ -1112,7 +1129,10 @@ class KillerCombosInBetweenSpires(Technique):
             
             n_spire_cells = this_spire.get_max() + that_spire.get_max()
             n_remain_cells = 9 - n_spire_cells
-            
+            # the spires overlap (the whole line is one region, e.g. 45 on both ends): no cells in between
+            if n_remain_cells < 0:
+              continue
+
             in_between_cells = set(puzzle.get_side_coords(side,i)[this_spire.get_min():]) & set(puzzle.get_side_coords(opp_side,i)[that_spire.get_min():])
             
             allowed_digits = set()

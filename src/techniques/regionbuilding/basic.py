@@ -207,6 +207,9 @@ class SharedDigits2(Technique):
           thecandidates = set(puzzle.get_candidate_digits(i,j))
           cell_reg = puzzle.region_grid[i,j]
           for reg_id in puzzle.get_big_regions():
+            # a region can't be disconnected from itself
+            if reg_id == cell_reg:
+              continue
             if cell_reg not in puzzle.get_disconnected_regions(reg_id):
               solvedinreg = set(puzzle.get_solved_in_region(reg_id))
               remaining_digs = thecandidates - solvedinreg

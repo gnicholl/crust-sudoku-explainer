@@ -732,6 +732,9 @@ class CrustPuzzle:
       thecoords = self.get_side_coords(side,i)
       n_in_reg = 0
       head_reg = self.region_grid[thecoords[0]]
+      # region 0 means "no region yet", not a region the spire runs through
+      if head_reg == 0:
+        continue
       for cell in thecoords:
         if self.region_grid[cell]==head_reg:
           n_in_reg+=1
