@@ -1,7 +1,7 @@
 
 from collections import deque
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import one_step_from
+from src.crustpuzzle.crustpuzzle import one_step_from, cells_to_mask, mask_to_cells
 from src.techniques.helpers import get_cells_n_steps_away, get_disconnected_groups
 
 # helpers ######################################################################
@@ -143,10 +143,13 @@ class PathChecking(Technique):
     return False
   
   def get_valid_paths(self,puzzle,reg_id,naive_paths):
+    # naive_paths are bitmasks (see get_growth_paths_to_all); the valid ones are returned as sets of cells
+    reg_coords = puzzle.get_region_coords(reg_id)
+    cell_paths = [mask_to_cells(path) for path in naive_paths]
     return [
       path
-      for path in naive_paths
-      if not self.apply_path_checks(puzzle,path.union(puzzle.get_region_coords(reg_id)))
+      for path in cell_paths
+      if not self.apply_path_checks(puzzle,path.union(reg_coords))
     ]
     
   def check_tech(self,puzzle):
@@ -226,10 +229,13 @@ class HeightChecking(Technique):
     return False
   
   def get_valid_paths(self,puzzle,reg_id,naive_paths):
+    # naive_paths are bitmasks (see get_growth_paths_to_all); the valid ones are returned as sets of cells
+    reg_coords = puzzle.get_region_coords(reg_id)
+    cell_paths = [mask_to_cells(path) for path in naive_paths]
     return [
       path
-      for path in naive_paths
-      if not self.apply_path_checks(puzzle,path.union(puzzle.get_region_coords(reg_id)))
+      for path in cell_paths
+      if not self.apply_path_checks(puzzle,path.union(reg_coords))
     ]
     
   def check_tech(self,puzzle):
@@ -269,13 +275,13 @@ class HeightChecking(Technique):
       
         # for all other big regions, check if there are any valid paths
         # ALSO: paths must contain ALL or NONE of the cells in the hypothetical region
+        hyp_reg_mask = cells_to_mask(coords_in_hyp_reg)
         for reg_id in set(puzzle.get_big_regions()) - all_regions:
           if len(puzzle.get_region_coords(reg_id)) < 9:
             naive_paths = [
               path
               for path in puzzle.growth_paths[reg_id][0]
-              if ((path & coords_in_hyp_reg) == set())
-              or ((path & coords_in_hyp_reg) == coords_in_hyp_reg)
+              if (path & hyp_reg_mask) in (0, hyp_reg_mask)
             ]
             if len(naive_paths) <= self.max_naive_paths:
               all_valid_paths = self.get_valid_paths(
