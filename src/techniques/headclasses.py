@@ -1,5 +1,14 @@
 
 
+def format_digits(d):
+  """Format a digit or a collection of digits for output, e.g. [6,7] instead of (np.int32(6), np.int32(7))."""
+  if isinstance(d, (set, frozenset)):
+    d = sorted(d)
+  if isinstance(d, (list, tuple)):
+    return "[" + ",".join(str(int(x)) for x in d) + "]"
+  return str(int(d))
+
+
 class Technique:
   def __init__(self,message,difficulty):
     self.difficulty = difficulty
@@ -8,7 +17,7 @@ class Technique:
     self.last_changes = []
     
   def msg(self,verbose=True):
-    print(self.message,flush=True)
+    print("#"+str(self.difficulty)+"# "+self.message,flush=True)
     if verbose:
       for item in self.last_changes:
         print(item,flush=True)
@@ -20,7 +29,7 @@ class Technique:
     self.last_changes.append("-----solved: ("+str(i)+","+str(j)+") = "+str(d))
     
   def post_unset_candidate(self,i,j,d):
-    self.last_changes.append("-----unset: ("+str(i)+","+str(j)+") =/= "+str(d))
+    self.last_changes.append("-----unset: ("+str(i)+","+str(j)+") =/= "+format_digits(d))
     
   def post_add_to_region(self,reg_id,coord):
     self.last_changes.append("-----"+str(coord)+" assigned to region "+str(reg_id))
@@ -45,7 +54,7 @@ class Technique:
     
   def post_rm_killer_combos(self,side,i,list_of_combos):
     for combo in list_of_combos:
-      self.last_changes.append("-----spire "+str((side,i))+": combo =/= " + str(combo))
+      self.last_changes.append("-----spire "+str((side,i))+": combo =/= " + format_digits(combo))
     
   def check_tech(self,puzzle):
     return False

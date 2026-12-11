@@ -497,7 +497,6 @@ class KillerCombosInSpire(Technique):
       
     else:
       raise ValueError("KillerCombosInSpire(): difficulty is 3, 5 or 7")
-    self.message += " (difficulty " + str(self.difficulty) + ")"
     
   def check_tech(self,puzzle):
     flag = False
@@ -607,7 +606,6 @@ class KillerLockedDigits(Technique):
       
     else:
       raise ValueError("KillerLockedDigits(): difficulty is 3, 5 or 7")
-    self.message += " (difficulty " + str(self.difficulty) + ")"
     
   def check_tech(self,puzzle):
     flag = False
@@ -670,7 +668,6 @@ class KillerForcing(Technique):
       
     else:
       raise ValueError("KillerForcing(): difficulty is 3, 5, 7 or 8")
-    self.message += " (difficulty " + str(self.difficulty) + ")"
     
   def check_tech(self,puzzle):
     flag = False
@@ -860,7 +857,6 @@ class KillerComboCombos(Technique):
       
     else:
       raise ValueError("KillerComboCombos(): difficulty is 3, 5, 7, or 9")
-    self.message += " (difficulty " + str(self.difficulty) + ")"
     
   def check_tech(self,puzzle):
     
@@ -964,7 +960,6 @@ class KillerComboCombos2(Technique):
       
     else:
       raise ValueError("KillerComboCombos2(): difficulty is 3, 5, 7, or 9")
-    self.message += " (difficulty " + str(self.difficulty) + ")"
     
   def check_tech(self,puzzle):
     
@@ -1100,7 +1095,6 @@ class KillerCombosInBetweenSpires(Technique):
       
     else:
       raise ValueError("KillerCombosInBetweenSpires(): difficulty is 3, 5, 7, or 9")
-    self.message += " (difficulty " + str(self.difficulty) + ")"
     
   def check_tech(self,puzzle):
     flag = False
@@ -1231,7 +1225,6 @@ class KillerInteractions(Technique):
       
     else:
       raise ValueError("KillerInteractions(): difficulty is 5, 7, or 9")
-    self.message += " (difficulty " + str(self.difficulty) + ")"
     
   def check_tech(self,puzzle):
     
