@@ -199,6 +199,12 @@ def is_solved(puzzle):
   return bool((puzzle.solution > 0).all())
 
 
+def solution_string(puzzle):
+  # the 81 digits of the grid, row by row (0 = not solved yet),
+  # e.g. to paste the solution into the Sudoku Coach constructor
+  return "".join(str(int(d)) for d in puzzle.solution.flatten())
+
+
 def technique_summary(techniques):
   # (name, times used, difficulty) of each technique that was used
   return [

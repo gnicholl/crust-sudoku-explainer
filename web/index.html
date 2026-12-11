@@ -78,6 +78,19 @@
     .status { margin-top: 12px; font-size: 0.9rem; color: var(--muted); min-height: 1.5em; }
     .status.ok { color: var(--ok); font-weight: 600; }
     .status.error { color: var(--warn); font-weight: 600; }
+    .solution { margin-top: 12px; }
+    .solution label { font-size: 0.9rem; margin-bottom: 4px; }
+    .copy-row { display: flex; gap: 8px; }
+    .copy-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--code-bg);
+      color: var(--text);
+      font: 12px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+    }
     .grid-image { display: flex; justify-content: center; min-height: 120px; }
     .grid-image img { max-width: 100%; height: auto; background: #fff; border-radius: 6px; }
     .placeholder { color: var(--muted); align-self: center; }
@@ -124,6 +137,13 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
         <button id="stop" disabled>Stop</button>
       </div>
       <div id="status" class="status" role="status">Starting…</div>
+      <div id="solution-block" class="solution" hidden>
+        <label for="solution">Solution (row by row)</label>
+        <div class="copy-row">
+          <input id="solution" readonly spellcheck="false">
+          <button id="copy-solution" type="button">Copy</button>
+        </div>
+      </div>
     </section>
 
     <section class="card">
@@ -194,6 +214,26 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
     el("log").textContent = "";
     pendingLog = [];
     el("summary-block").hidden = true;
+    showSolution(null);
+  }
+
+  // the solution string is only shown once the puzzle is solved
+  function showSolution(solution) {
+    el("solution").value = solution || "";
+    el("copy-solution").textContent = "Copy";
+    el("solution-block").hidden = !solution;
+  }
+
+  async function copySolution() {
+    const input = el("solution");
+    try {
+      await navigator.clipboard.writeText(input.value);
+    } catch {
+      // clipboard API not available (e.g. page not served over https): copy the selected text instead
+      input.select();
+      document.execCommand("copy");
+    }
+    el("copy-solution").textContent = "Copied!";
   }
 
   function showImage(base64) {
@@ -265,6 +305,7 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
       case "stepped":
         showImage(msg.image);
         setBusy(false);
+        showSolution(msg.solved ? msg.solution : null);
         if (msg.solved) setStatus("Solved!", "ok");
         else if (msg.progress) setStatus("Step done.");
         else setStatus("No technique makes progress, the solver is stuck.", "error");
@@ -273,6 +314,7 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
         showImage(msg.image);
         showSummary(msg);
         setBusy(false);
+        showSolution(msg.solved ? msg.solution : null);
         if (msg.solved) setStatus("Solved!", "ok");
         else setStatus("The solver got stuck, puzzle not solved.", "error");
         break;
@@ -309,6 +351,8 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
     setStatus("Working…");
     withPuzzle(() => worker.postMessage({ action: "step" }), false);
   });
+
+  el("copy-solution").addEventListener("click", copySolution);
 
   stopButton.addEventListener("click", () => {
     // a running python call can't be interrupted, so restart the worker
