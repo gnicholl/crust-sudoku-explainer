@@ -454,6 +454,195 @@ class Jellyfish(Fish):
 ################################################################################
 
 
+### JIGSAW FISH ################################################################
+from itertools import combinations
+
+
+def possible_final_regions(puzzle, cell):
+  # final regions the cell belongs to, or can still end up in
+  reg_id = puzzle.region_grid[cell]
+  if reg_id in puzzle.final_regions:
+    return {int(reg_id)}
+  return {int(puzzle.final_regions[k]) for k in range(9) if puzzle.region_candidates[cell][k]}
+
+
+class JigsawFishState:
+  # where digit d can go, and which final regions/lines still need it
+  def __init__(self, puzzle, d, by_row):
+    self.by_row = by_row
+    self.line_name = "rows" if by_row else "columns"
+    all_cells = [(i,j) for i in range(9) for j in range(9)]
+    self.d_cells = [c for c in all_cells if not puzzle.is_solved(*c) and puzzle.is_candidate(*c,d)]
+    # cells where d is already placed: a region may already have its d there,
+    # even if the cell isn't known to belong to the region yet
+    self.solved_cells = [c for c in all_cells if puzzle.solution[c] == d]
+    self.reg_of = {c: possible_final_regions(puzzle, c) for c in self.d_cells + self.solved_cells}
+    solved_regions = {int(puzzle.region_grid[c]) for c in self.solved_cells}
+    self.open_regions = [int(r) for r in puzzle.final_regions if int(r) not in solved_regions]
+    solved_lines = {self.line(c) for c in self.solved_cells}
+    self.open_lines = [k for k in range(9) if k not in solved_lines]
+
+  def line(self, c):
+    return c[0] if self.by_row else c[1]
+
+  def region_base_fishes(self, fishsize):
+    # k regions whose d can only be in k lines: they take all k d's of these lines
+    for base in combinations(self.open_regions, fishsize):
+      base_cells = [c for c in self.d_cells + self.solved_cells if self.reg_of[c] & set(base)]
+      cover = {self.line(c) for c in base_cells}
+      if len(cover) == fishsize and cover <= set(self.open_lines):
+        yield list(base), cover
+
+  def line_base_fishes(self, fishsize):
+    # k lines whose d can only be in k regions: they take all k d's of these regions
+    for base in combinations(self.open_lines, fishsize):
+      base_cells = [c for c in self.d_cells if self.line(c) in base]
+      cover = set().union(*(self.reg_of[c] for c in base_cells)) if base_cells else set()
+      if len(cover) == fishsize and cover <= set(self.open_regions):
+        yield list(base), cover
+
+
+class JigsawFish(Technique):
+  # A fish for one digit d between rows (or columns) and the final regions,
+  # which also works while the regions are still being built.
+  # - Regions as base: if every cell where d can go in k regions (including
+  #   cells that can still join them) lies in the same k columns, those
+  #   regions take all k d's of these columns. So d is removed from every other
+  #   cell in these columns that can't belong to one of the regions.
+  # - Columns as base: if every cell where d can go in k columns can only
+  #   belong to the same k regions, these columns take all k d's of the regions.
+  #   So d is removed from every other cell that can only belong to these regions.
+  # (the same for rows)
+  def __init__(self,message,difficulty,fishsize):
+    super().__init__(message=message,difficulty=difficulty)
+    self.base_message = message
+    self.fishsize = fishsize
+
+  def check_tech(self,puzzle):
+    if not puzzle.final_regions:
+      return False
+    for d in range(1,10):
+      for by_row in (False, True):
+        st = JigsawFishState(puzzle, d, by_row)
+
+        for base, cover in st.region_base_fishes(self.fishsize):
+          targets = [c for c in st.d_cells if st.line(c) in cover and not (st.reg_of[c] & set(base))]
+          if targets:
+            self.eliminate(puzzle, d, targets)
+            self.message = (
+              self.base_message + " (digit " + str(d) + ": regions " + str(base)
+              + " only have it in " + st.line_name + " " + str(sorted(cover)) + ")"
+            )
+            return True
+
+        for base, cover in st.line_base_fishes(self.fishsize):
+          targets = [c for c in st.d_cells if st.line(c) not in base and st.reg_of[c] <= cover]
+          if targets:
+            self.eliminate(puzzle, d, targets)
+            self.message = (
+              self.base_message + " (digit " + str(d) + ": " + st.line_name + " " + str(base)
+              + " only have it in regions " + str(sorted(cover)) + ")"
+            )
+            return True
+
+    return False
+
+  def eliminate(self, puzzle, d, cells):
+    for c in cells:
+      puzzle.unset_candidate(*c,d)
+      self.post_unset_candidate(*c,d)
+
+
+class JigsawLockedSets(JigsawFish):
+  def __init__(self):
+    super().__init__(message="Jigsaw Fish: Locked Sets", difficulty=3, fishsize=1)
+
+class JigsawXWing(JigsawFish):
+  def __init__(self):
+    super().__init__(message="Jigsaw Fish: X-Wing", difficulty=3, fishsize=2)
+
+class JigsawSwordfish(JigsawFish):
+  def __init__(self):
+    super().__init__(message="Jigsaw Fish: Swordfish", difficulty=5, fishsize=3)
+
+class JigsawJellyfish(JigsawFish):
+  def __init__(self):
+    super().__init__(message="Jigsaw Fish: Jellyfish", difficulty=7, fishsize=4)
+
+
+class JigsawFishRegionGrowth(Technique):
+  # If k regions take all k d's of k lines (regions as base, see JigsawFish),
+  # every other region must get its d outside these lines. For such a region
+  # with 6-8 cells, only the ways to grow to 9 cells that reach such a d are
+  # left; cells that all of them need must belong to the region.
+  # (as in NeedCellToReachDigit, but knowing that d can't come from these lines)
+  def __init__(self,message,difficulty,fishsize):
+    super().__init__(message=message,difficulty=difficulty)
+    self.base_message = message
+    self.fishsize = fishsize
+
+  def check_tech(self,puzzle):
+    if not puzzle.final_regions:
+      return False
+    for d in range(1,10):
+      for by_row in (False, True):
+        st = JigsawFishState(puzzle, d, by_row)
+        for base, cover in st.region_base_fishes(self.fishsize):
+          for reg_id in st.open_regions:
+            if reg_id in base:
+              continue
+            region = puzzle.get_region_coords(reg_id)
+            if not 6 <= len(region) <= 8:
+              continue
+
+            def gives_d(cell):
+              # the cell can be the region's d: it is d already, or d is a candidate outside the lines
+              return puzzle.solution[cell] == d or (
+                not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d) and st.line(cell) not in cover
+              )
+
+            if any(gives_d(c) for c in region):
+              continue
+            paths = [path for path in puzzle.get_growth_paths(reg_id) if any(gives_d(c) for c in path)]
+            if not paths:
+              continue
+            need_cells = set.intersection(*(set(path) for path in paths)) - set(region)
+            if not need_cells:
+              continue
+            for new_cell in sorted(need_cells):
+              if puzzle.region_grid[new_cell] == 0:
+                puzzle.add_to_region(reg_id, new_cell)
+                self.post_add_to_region(reg_id, new_cell)
+              elif puzzle.region_grid[new_cell] != reg_id:
+                self.post_combine_regions(reg_id, puzzle.region_grid[new_cell])
+                puzzle.combine_regions([reg_id, puzzle.region_grid[new_cell]])
+            self.message = (
+              self.base_message + " (digit " + str(d) + ": regions " + str(base)
+              + " take it in " + st.line_name + " " + str(sorted(cover))
+              + ", so region " + str(reg_id) + " must reach it elsewhere)"
+            )
+            return True
+    return False
+
+
+class JigsawLockedSetsRegionGrowth(JigsawFishRegionGrowth):
+  def __init__(self):
+    super().__init__(message="Jigsaw Fish + region growth: Locked Sets", difficulty=5, fishsize=1)
+
+class JigsawXWingRegionGrowth(JigsawFishRegionGrowth):
+  def __init__(self):
+    super().__init__(message="Jigsaw Fish + region growth: X-Wing", difficulty=5, fishsize=2)
+
+class JigsawSwordfishRegionGrowth(JigsawFishRegionGrowth):
+  def __init__(self):
+    super().__init__(message="Jigsaw Fish + region growth: Swordfish", difficulty=5, fishsize=3)
+
+class JigsawJellyfishRegionGrowth(JigsawFishRegionGrowth):
+  def __init__(self):
+    super().__init__(message="Jigsaw Fish + region growth: Jellyfish", difficulty=7, fishsize=4)
+################################################################################
+
+
 ### Y-WING #####################################################################
 def sees(puzzle, a, b):
   # two different cells see each other if they share a row, a column
@@ -517,6 +706,190 @@ class YWing(Technique):
             return True
 
     return False
+################################################################################
+
+
+### XYZ-WING ###################################################################
+class XYZWing(Technique):
+  # Pivot cell with candidates {X,Y,Z} sees two "pincer" cells with candidates
+  # {X,Z} and {Y,Z}. Whichever digit the pivot gets, the pivot or one of the
+  # pincers must be Z, so Z can be removed from every cell that sees the
+  # pivot and both pincers.
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: XYZ-Wing",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    unsolved = [
+      (i,j) for i in range(9) for j in range(9) if not puzzle.is_solved(i,j)
+    ]
+    digits = {cell: {int(d) for d in puzzle.get_candidate_digits(*cell)} for cell in unsolved}
+
+    for pivot in unsolved:
+      pivot_digs = digits[pivot]
+      if len(pivot_digs) != 3:
+        continue
+      # pincers: bivalue cells seeing the pivot whose candidates are part of the pivot's
+      pincers = [
+        cell
+        for cell in unsolved
+        if len(digits[cell]) == 2 and digits[cell] <= pivot_digs and sees(puzzle, pivot, cell)
+      ]
+      for k, a in enumerate(pincers):
+        for b in pincers[k+1:]:
+          if digits[a] == digits[b]:
+            continue
+          z = list(digits[a] & digits[b])[0]
+          flag = False
+          for cell in unsolved:
+            if cell in (pivot, a, b) or not puzzle.is_candidate(*cell,z):
+              continue
+            if sees(puzzle, cell, pivot) and sees(puzzle, cell, a) and sees(puzzle, cell, b):
+              puzzle.unset_candidate(*cell,z)
+              self.post_unset_candidate(*cell,z)
+              flag = True
+          if flag:
+            self.message = (
+              "Classic Technique: XYZ-Wing (pivot " + str(pivot) + " " + str(sorted(pivot_digs))
+              + ", pincers " + str(a) + " " + str(sorted(digits[a]))
+              + " and " + str(b) + " " + str(sorted(digits[b])) + ")"
+            )
+            return True
+
+    return False
+################################################################################
+
+
+### X-CHAINS ###################################################################
+def strong_link_houses(puzzle, d):
+  # houses where d is not solved yet and has exactly two candidate cells left:
+  # one of the two cells must be d (a "strong link").
+  # Regions only count once they are complete, otherwise d could still be in
+  # a cell that isn't known to belong to the region yet.
+  houses = [[(i,j) for j in range(9)] for i in range(9)]
+  houses += [[(i,j) for i in range(9)] for j in range(9)]
+  houses += [puzzle.get_region_coords(reg_id) for reg_id in puzzle.get_regions() if puzzle.is_complete_region(reg_id)]
+  pairs = []
+  for house in houses:
+    if any(puzzle.solution[cell] == d for cell in house):
+      continue
+    cells = [cell for cell in house if not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d)]
+    if len(cells) == 2:
+      pairs.append(tuple(cells))
+  return pairs
+
+
+def format_chain(chain):
+  # e.g. (0,1)=(0,5)-(3,5)=(3,2): "=" strong link, "-" weak link
+  text = "(" + str(chain[0][0]) + "," + str(chain[0][1]) + ")"
+  for k, cell in enumerate(chain[1:]):
+    text += ("=" if k % 2 == 0 else "-") + "(" + str(cell[0]) + "," + str(cell[1]) + ")"
+  return text
+
+
+class XChain(Technique):
+  # A chain of cells for one digit d, with links that alternate between
+  # strong (the two cells are the only places for d in a row, column or
+  # complete region: one of them is d) and weak (the two cells see each other:
+  # at most one of them is d). It starts and ends with a strong link.
+  # If the first cell isn't d, the next one is, so the one after isn't, ...
+  # so the last cell is d. So the first or the last cell is d, and d can be
+  # removed from every cell that sees both ends.
+  # min_links/max_links: the number of links in the chain (always odd).
+  # With 3 links, these are the skyscraper, the 2-string kite, the turbot fish etc.
+  def __init__(self,message,difficulty,min_links,max_links=None):
+    super().__init__(message=message,difficulty=difficulty)
+    self.base_message = message
+    self.min_links = min_links
+    self.max_links = max_links
+
+  def find_chains(self, puzzle, d):
+    # shortest chains from every start cell (breadth-first search);
+    # a state is (cell, whether the last link was strong)
+    cells = [
+      (i,j) for i in range(9) for j in range(9)
+      if not puzzle.is_solved(i,j) and puzzle.is_candidate(i,j,d)
+    ]
+    strong = {cell: set() for cell in cells}
+    for a, b in strong_link_houses(puzzle, d):
+      strong[a].add(b)
+      strong[b].add(a)
+    weak = {a: {b for b in cells if sees(puzzle, a, b)} for a in cells}
+
+    chains = []
+    for start in cells:
+      parent = {}
+      frontier = []
+      for nxt in sorted(strong[start]):
+        parent[(nxt,True)] = (start,None)
+        frontier.append((nxt,True))
+      n_links = 1
+      while frontier and (self.max_links is None or n_links <= self.max_links):
+        if n_links % 2 == 1 and n_links >= self.min_links:
+          for state in frontier:
+            end = state[0]
+            if end == start:
+              continue
+            chain = [end]
+            while state[0] != start or state[1] is not None:
+              state = parent[state]
+              chain.append(state[0])
+            chains.append(chain[::-1])
+        next_frontier = []
+        for cell, last_strong in frontier:
+          neighbours = weak[cell] if last_strong else strong[cell]
+          for nxt in sorted(neighbours):
+            state = (nxt, not last_strong)
+            if state not in parent and nxt != start:
+              parent[state] = (cell, last_strong)
+              next_frontier.append(state)
+        frontier = next_frontier
+        n_links += 1
+    return chains
+
+  def check_tech(self,puzzle):
+    for d in range(1,10):
+      chains = sorted(self.find_chains(puzzle, d), key=len)
+      for chain in chains:
+        first, last = chain[0], chain[-1]
+        flag = False
+        for i in range(9):
+          for j in range(9):
+            cell = (i,j)
+            if cell in (first, last) or puzzle.is_solved(i,j) or not puzzle.is_candidate(i,j,d):
+              continue
+            if sees(puzzle, cell, first) and sees(puzzle, cell, last):
+              puzzle.unset_candidate(i,j,d)
+              self.post_unset_candidate(i,j,d)
+              flag = True
+        if flag:
+          self.message = (
+            self.base_message + " (digit " + str(d) + ", " + str(len(chain)-1)
+            + " links: " + format_chain(chain) + ")"
+          )
+          return True
+    return False
+
+
+class ShortXChain(XChain):
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: X-Chain",
+      difficulty=5,
+      min_links=3,
+      max_links=3
+    )
+
+
+class LongXChain(XChain):
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: Long X-Chain",
+      difficulty=7,
+      min_links=5
+    )
 ################################################################################
 
 
