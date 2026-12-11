@@ -520,6 +520,69 @@ class YWing(Technique):
 ################################################################################
 
 
+### FINNED X-WING ##############################################################
+class FinnedXWing(Technique):
+  # For a digit d (shown here for rows, columns work the same way):
+  # base row A has d only in two columns (the cover columns); base row B has
+  # d in one or both cover columns plus extra cells outside them (the fins).
+  # If no fin is d, it's an X-Wing and d is removed from the rest of the cover
+  # columns. If a fin is d, every cell that sees it can't be d. So d can be
+  # removed from any cell in a cover column (outside the base rows) that sees
+  # every fin. (This also covers "sashimi" X-Wings, where row B has only one
+  # of the cover columns.)
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: Finned X-Wing",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    for by_row in (True, False):
+      line_name = "rows" if by_row else "columns"
+      def cell(line, pos):
+        return (line,pos) if by_row else (pos,line)
+
+      for d in range(1,10):
+        positions = {
+          line: {pos for pos in range(9) if puzzle.is_candidate(*cell(line,pos),d)}
+          for line in range(9)
+        }
+        for a in range(9):
+          if len(positions[a]) != 2:
+            continue
+          cover = positions[a]
+          for b in range(9):
+            if b == a:
+              continue
+            fins = positions[b] - cover
+            if not fins or not (positions[b] & cover):
+              continue
+            fin_cells = [cell(b,f) for f in sorted(fins)]
+            flag = False
+            for pos in sorted(cover):
+              for line in range(9):
+                if line in (a,b):
+                  continue
+                target = cell(line,pos)
+                if puzzle.is_solved(*target) or not puzzle.is_candidate(*target,d):
+                  continue
+                if all(sees(puzzle, target, fin) for fin in fin_cells):
+                  puzzle.unset_candidate(*target,d)
+                  self.post_unset_candidate(*target,d)
+                  flag = True
+            if flag:
+              self.message = (
+                "Classic Technique: Finned X-Wing (digit " + str(d) + ", base "
+                + line_name + " " + str(a) + " and " + str(b)
+                + ", cover " + ("columns " if by_row else "rows ") + str(sorted(cover))
+                + ", fin(s) " + ", ".join(str(f) for f in fin_cells) + ")"
+              )
+              return True
+
+    return False
+################################################################################
+
+
 
 
 
