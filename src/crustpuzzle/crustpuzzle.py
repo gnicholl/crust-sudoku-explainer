@@ -1,4 +1,5 @@
 
+import gc
 import numpy as np
 import itertools
 import builtins
@@ -38,6 +39,26 @@ def one_step_from(i,j):
   if (j+1<=8):
     res.append((i,j+1))
   return res
+
+# cells as bits of an int (cell (i,j) -> bit 9*i+j), used to store sets of
+# cells compactly where performance matters
+ALL_CELLS = [(i,j) for i in range(9) for j in range(9)]
+CELL_BIT = {cell: 1 << (9*cell[0] + cell[1]) for cell in ALL_CELLS}
+
+def cells_to_mask(cells):
+  mask = 0
+  for c in cells:
+    mask |= CELL_BIT[c]
+  return mask
+
+def mask_to_cells(mask):
+  # only visits the bits that are set
+  cells = set()
+  while mask:
+    lowest = mask & -mask
+    cells.add(ALL_CELLS[lowest.bit_length() - 1])
+    mask ^= lowest
+  return cells
 ################################################################################
 
 # CrustPuzzle class ############################################################
@@ -779,62 +800,6 @@ class CrustPuzzle:
         
     return results
   
-  def get_growth_paths_to(self,reg_id_1,reg_id_2):
-    
-    target_size = 9
-    start_cells = self.get_region_coords(reg_id_1)
-    initial_region = frozenset(start_cells)
-    
-    def get_neighbours(cell):
-      all_neighbours = self.get_avail_neighs(*cell)
-      all_neighbours = all_neighbours.union(self.get_connected_neighs(*cell))
-      return all_neighbours
-    
-    initial_frontier = set()
-    for cell in initial_region:
-      for nb in get_neighbours(cell):
-        if nb not in initial_region:
-          if not self.is_disconnected_from_reg(nb,reg_id_1):
-            if not self.is_disconnected_from_reg(nb,reg_id_2):
-              initial_frontier.add(nb)
-            
-    results = []
-    seen_states = {initial_region}
-    Q = deque([(initial_region,initial_frontier)])
-    while Q:
-      current_region, frontier = Q.popleft()
-      for next_cell in frontier:
-        next_cell_reg = self.region_grid[next_cell]
-        if next_cell_reg == 0:
-          add_cells = {next_cell}
-        else:
-          add_cells = self.get_region_coords(next_cell_reg)
-        new_region = current_region | add_cells
-        if len(new_region)>9:
-          continue
-        if new_region in seen_states:
-          continue
-        seen_states.add(new_region)
-        if len(new_region)==target_size:
-          for x in new_region:
-            if self.region_grid[x] == reg_id_2:
-              results.append(set(new_region) - set(start_cells))
-              break
-          continue
-        new_frontier = set(frontier) - add_cells
-        for c in add_cells:
-          for nb in get_neighbours(c):
-            if nb not in new_region:
-              flag = True
-              for cell in new_region:
-                if self.is_disconnected(*cell,*nb):
-                  flag = False
-                  break
-              if flag:
-                new_frontier.add(nb)
-        Q.append((new_region,new_frontier))
-        
-    return results
   
   # def get_growth_paths_to_all(self,reg_id):
   #   
@@ -899,73 +864,108 @@ class CrustPuzzle:
   #   results[0] = n_paths
   #   return results
   
-  def get_growth_paths_to_all(self,reg_id):
+  def _growth_path_tables(self):
+    # lookup tables for get_growth_paths_to_all(); they only depend on the
+    # current puzzle state, so they are built once for all regions
+    neighbours = {
+      cell: self.get_avail_neighs(*cell).union(self.get_connected_neighs(*cell))
+      for cell in ALL_CELLS
+    }
+    # disconnected_mask[nb] = cells c with cell_connections[c,nb] == -1
+    is_disconnected = self.cell_connections == -1
+    disconnected_mask = {
+      (i2,j2): cells_to_mask((int(i),int(j)) for i,j in np.argwhere(is_disconnected[:,:,i2,j2]))
+      for i2,j2 in ALL_CELLS
+    }
+    region_of = {cell: self.region_grid[cell] for cell in ALL_CELLS}
+    region_cells = {R: self.get_region_coords(R) for R in self.get_regions()}
+    region_mask = {R: cells_to_mask(cells) for R,cells in region_cells.items()}
+    return neighbours, disconnected_mask, region_of, region_cells, region_mask
+  
+  def get_growth_paths_to_all(self,reg_id,tables=None):
+    # Finds every way region reg_id can grow to 9 cells.
+    # Returns {0: all paths, R: paths that merge with region R, ...},
+    # where a path is the set of cells added to the region.
+    #
+    # Performance: this search visits a huge number of region states, so
+    #  - each region state is stored as a bitmask (one bit per cell, an int)
+    #    instead of a set of coordinates: combining, comparing and hashing
+    #    states is then a single integer operation
+    #  - neighbours, disconnected cells and regions are looked up in tables
+    #    built once beforehand (the puzzle doesn't change during the search)
+    # The frontier (cells that could be added next) is still a set of
+    # coordinates built exactly as before, so paths are found in the same order.
+    
+    if tables is None:
+      tables = self._growth_path_tables()
+    neighbours, disconnected_mask, region_of, region_cells, region_mask = tables
     
     target_size = 9
     start_cells = self.get_region_coords(reg_id)
     initial_region = frozenset(start_cells)
-    
-    def get_neighbours(cell):
-      all_neighbours = self.get_avail_neighs(*cell)
-      all_neighbours = all_neighbours.union(self.get_connected_neighs(*cell))
-      return all_neighbours
+    start_mask = cells_to_mask(start_cells)
     
     initial_frontier = set()
     for cell in initial_region:
-      for nb in get_neighbours(cell):
+      for nb in neighbours[cell]:
         if nb not in initial_region:
           if not self.is_disconnected_from_reg(nb,reg_id):
             initial_frontier.add(nb)
             
     results = {}
     results[0] = []
-    seen_states = {initial_region}
-    Q = deque([(initial_region,initial_frontier)])
+    seen_states = {start_mask}
+    Q = deque([(start_mask,initial_frontier)])
     while Q:
-      current_region, frontier = Q.popleft()
+      current_mask, frontier = Q.popleft()
       for next_cell in frontier:
-        next_cell_reg = self.region_grid[next_cell]
+        next_cell_reg = region_of[next_cell]
         if next_cell_reg == 0:
           add_cells = {next_cell}
+          add_mask = CELL_BIT[next_cell]
         else:
-          add_cells = self.get_region_coords(next_cell_reg)
-        new_region = current_region | add_cells
-        if len(new_region)>9:
+          add_cells = region_cells[next_cell_reg]
+          add_mask = region_mask[next_cell_reg]
+        new_mask = current_mask | add_mask
+        n_cells = new_mask.bit_count()
+        if n_cells > target_size or new_mask in seen_states:
           continue
-        if new_region in seen_states:
-          continue
-        seen_states.add(new_region)
-        if len(new_region)==target_size:
-          regs_in_this = set()
-          for c in new_region:
-            regs_in_this.add(self.region_grid[c])
-          for R in regs_in_this - set([reg_id]):
-            if R in results.keys():
-              results[R].append(set(new_region) - set(start_cells))
-            else:
-              results[R] = [set(new_region) - set(start_cells)]
-          results[0].append(set(new_region) - set(start_cells))
+        seen_states.add(new_mask)
+        if n_cells == target_size:
+          path = mask_to_cells(new_mask & ~start_mask)
+          regs_in_this = {region_of[c] for c in path}
+          regs_in_this.add(reg_id)
+          for R in regs_in_this - {reg_id}:
+            results.setdefault(R,[]).append(set(path))
+          results[0].append(path)
           continue
         new_frontier = set(frontier) - add_cells
         for c in add_cells:
-          for nb in get_neighbours(c):
-            if nb not in new_region:
-              flag = True
-              for cell in new_region:
-                if self.is_disconnected(*cell,*nb):
-                  flag = False
-                  break
-              if flag:
-                new_frontier.add(nb)
-        Q.append((new_region,new_frontier))
+          for nb in neighbours[c]:
+            # nb can join unless it is already in the region,
+            # or some cell of the region is disconnected from it
+            if not (new_mask & (CELL_BIT[nb] | disconnected_mask[nb])):
+              new_frontier.add(nb)
+        Q.append((new_mask,new_frontier))
         
     return results
   
   def init_growth_paths(self):
     
-    self.growth_paths = {}
-    for reg_id in self.get_regions():
-      self.growth_paths[reg_id] = self.get_growth_paths_to_all(reg_id)
+    # Performance: the path search creates millions of short-lived sets.
+    # Python's garbage collector would scan them over and over without finding
+    # anything to free (they contain no reference cycles and are freed right
+    # away anyway), so it is paused during the search.
+    gc_was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+      tables = self._growth_path_tables()
+      self.growth_paths = {}
+      for reg_id in self.get_regions():
+        self.growth_paths[reg_id] = self.get_growth_paths_to_all(reg_id,tables)
+    finally:
+      if gc_was_enabled:
+        gc.enable()
         
     # else:
     #   

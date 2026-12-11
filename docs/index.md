@@ -13,7 +13,7 @@ You can also download the `examples` folder for example puzzles.
 
 `crust_solver.py` is the main python script which will walk you through
 how to load a puzzle from a txt file and then run the solver.
-The only packages you should need to have installed are
+You need Python 3.10 or newer. The only packages you should need to have installed are
 `numpy` and `matplotlib`. There is a while loop which will
 keep attempting techniques until the puzzle is solved.
 Or, you can use the `do_a_run()` function to solve one step at a time
