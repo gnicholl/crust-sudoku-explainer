@@ -17,7 +17,7 @@ class Technique:
     self.last_changes = []
     
   def msg(self,verbose=True):
-    print(self.message,flush=True)
+    print("#"+str(self.difficulty)+"# "+self.message,flush=True)
     if verbose:
       for item in self.last_changes:
         print(item,flush=True)

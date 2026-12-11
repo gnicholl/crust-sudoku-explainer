@@ -133,7 +133,6 @@ class PathChecking(Technique):
       self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
     else:
       raise ValueError("bad!")
-    self.message += " (difficulty: " + str(self.difficulty) + ")"
     
   def apply_path_checks(self,puzzle,coords):
     
@@ -217,7 +216,6 @@ class HeightChecking(Technique):
       self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
     else:
       raise ValueError("bad!")
-    self.message += " (difficulty: " + str(self.difficulty) + ")"
     
   def apply_path_checks(self,puzzle,coords):
     
