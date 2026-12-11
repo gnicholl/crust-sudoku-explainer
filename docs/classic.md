@@ -25,6 +25,12 @@ I also give the python class associated with each one.
 	* a pivot cell with candidates {X,Y,Z} sees two pincer cells with {X,Z} and {Y,Z}: the pivot or one of the pincers must be Z, so Z is removed from every cell that sees the pivot and both pincers. Cells "see" each other if they share a row, a column or a region (as far as regions are known).
 * x-chain with 3 links (5): ShortXChain()
 	* a chain of cells for one digit whose links alternate between strong (the two cells are the only places for the digit in a row, column or complete region) and weak (the two cells see each other), starting and ending with a strong link. The first or the last cell must be the digit, so it is removed from every cell that sees both ends. With 3 links, this covers the skyscraper, the 2-string kite and the turbot fish.
+* jigsaw fish (3/3/5/7): JigsawLockedSets(), JigsawXWing(), JigsawSwordfish(), JigsawJellyfish()
+	* a fish between rows (or columns) and regions, sizes 1 to 4. It also works while regions are still being built: a region's cells for a digit include cells that can still join it.
+	* regions as base: if k regions can only have a digit in the same k columns, they take all k of that digit in these columns, so it is removed from every other cell in these columns that can't belong to one of the regions.
+	* columns as base: if k columns can only have a digit in cells that belong to the same k regions, they take all k of that digit in these regions, so it is removed from every other cell that can only belong to these regions.
+* jigsaw fish + region growth (5/5/5/7): JigsawLockedSetsRegionGrowth(), JigsawXWingRegionGrowth(), JigsawSwordfishRegionGrowth(), JigsawJellyfishRegionGrowth()
+	* if k regions take all k of a digit in k columns (see jigsaw fish), every other region must get that digit outside these columns. For a region with 6 to 8 cells, only the ways to grow to 9 cells that reach such a cell are left, and cells that all of them need are added to the region.
 * jellyfish (7): Jellyfish()
 * long x-chain (7): LongXChain()
 	* the same as an x-chain, with 5 or more links.

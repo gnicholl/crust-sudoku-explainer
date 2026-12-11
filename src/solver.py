@@ -55,6 +55,8 @@ def build_techniques():
     spires.ImpossibleHeight2(), # 3
     spires.SpiresMustMeet(), # 3
     classic.XWing(), # 3
+    classic.JigsawLockedSets(), # 3
+    classic.JigsawXWing(), # 3
     basic.SharedDigits2(), # 3
     spires.SmallCluesInCorners(), # 3
     spires.KillerCombosInSpire(3), # 3
@@ -71,6 +73,7 @@ def build_techniques():
     paths.HeightChecking(3), # 3
     fregs.Seeding1(), # 5
     classic.Swordfish(), # 5
+    classic.JigsawSwordfish(), # 5
     classic.FinnedXWing(), # 5
     classic.YWing(), # 5
     classic.XYZWing(), # 5
@@ -81,6 +84,9 @@ def build_techniques():
     spires.MinimumCellsOutOfSpire(), # 5
     misc.LockedInReachable(), # 5
     basic.NeedCellToReachDigit(), # 5
+    classic.JigsawLockedSetsRegionGrowth(), # 5
+    classic.JigsawXWingRegionGrowth(), # 5
+    classic.JigsawSwordfishRegionGrowth(), # 5
     spires.KillerCombosInSpire(5), # 5
     spires.KillerCombosInBetweenSpires(5), # 5
     spires.KillerLockedDigits(5), # 5
@@ -92,6 +98,8 @@ def build_techniques():
     paths.HeightChecking(5), # 5
     misc.GeometricForcing(5), #5
     classic.Jellyfish(), # 7
+    classic.JigsawJellyfish(), # 7
+    classic.JigsawJellyfishRegionGrowth(), # 7
     classic.LongXChain(), # 7
     fregs.Seeding2(), # 7
     spires.KillerCombosInSpire(7), # 7
