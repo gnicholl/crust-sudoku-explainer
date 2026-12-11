@@ -57,6 +57,7 @@ def web_step():
     return {
         "progress": tech is not None,
         "solved": solver.is_solved(puzzle),
+        "solution": solver.solution_string(puzzle),
         "image": solver.puzzle_png_base64(puzzle),
     }
 
@@ -82,6 +83,7 @@ def web_solve():
 def web_result(solved):
     return {
         "solved": solved,
+        "solution": solver.solution_string(puzzle),
         "rating": solver.difficulty_rating(techniques),
         "summary": [list(row) for row in solver.technique_summary(techniques)],
         "image": solver.puzzle_png_base64(puzzle),
