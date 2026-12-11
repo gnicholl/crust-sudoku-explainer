@@ -573,6 +573,137 @@ class XYZWing(Technique):
 ################################################################################
 
 
+### X-CHAINS ###################################################################
+def strong_link_houses(puzzle, d):
+  # houses where d is not solved yet and has exactly two candidate cells left:
+  # one of the two cells must be d (a "strong link").
+  # Regions only count once they are complete, otherwise d could still be in
+  # a cell that isn't known to belong to the region yet.
+  houses = [[(i,j) for j in range(9)] for i in range(9)]
+  houses += [[(i,j) for i in range(9)] for j in range(9)]
+  houses += [puzzle.get_region_coords(reg_id) for reg_id in puzzle.get_regions() if puzzle.is_complete_region(reg_id)]
+  pairs = []
+  for house in houses:
+    if any(puzzle.solution[cell] == d for cell in house):
+      continue
+    cells = [cell for cell in house if not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d)]
+    if len(cells) == 2:
+      pairs.append(tuple(cells))
+  return pairs
+
+
+def format_chain(chain):
+  # e.g. (0,1)=(0,5)-(3,5)=(3,2): "=" strong link, "-" weak link
+  text = "(" + str(chain[0][0]) + "," + str(chain[0][1]) + ")"
+  for k, cell in enumerate(chain[1:]):
+    text += ("=" if k % 2 == 0 else "-") + "(" + str(cell[0]) + "," + str(cell[1]) + ")"
+  return text
+
+
+class XChain(Technique):
+  # A chain of cells for one digit d, with links that alternate between
+  # strong (the two cells are the only places for d in a row, column or
+  # complete region: one of them is d) and weak (the two cells see each other:
+  # at most one of them is d). It starts and ends with a strong link.
+  # If the first cell isn't d, the next one is, so the one after isn't, ...
+  # so the last cell is d. So the first or the last cell is d, and d can be
+  # removed from every cell that sees both ends.
+  # min_links/max_links: the number of links in the chain (always odd).
+  # With 3 links, these are the skyscraper, the 2-string kite, the turbot fish etc.
+  def __init__(self,message,difficulty,min_links,max_links=None):
+    super().__init__(message=message,difficulty=difficulty)
+    self.base_message = message
+    self.min_links = min_links
+    self.max_links = max_links
+
+  def find_chains(self, puzzle, d):
+    # shortest chains from every start cell (breadth-first search);
+    # a state is (cell, whether the last link was strong)
+    cells = [
+      (i,j) for i in range(9) for j in range(9)
+      if not puzzle.is_solved(i,j) and puzzle.is_candidate(i,j,d)
+    ]
+    strong = {cell: set() for cell in cells}
+    for a, b in strong_link_houses(puzzle, d):
+      strong[a].add(b)
+      strong[b].add(a)
+    weak = {a: {b for b in cells if sees(puzzle, a, b)} for a in cells}
+
+    chains = []
+    for start in cells:
+      parent = {}
+      frontier = []
+      for nxt in sorted(strong[start]):
+        parent[(nxt,True)] = (start,None)
+        frontier.append((nxt,True))
+      n_links = 1
+      while frontier and (self.max_links is None or n_links <= self.max_links):
+        if n_links % 2 == 1 and n_links >= self.min_links:
+          for state in frontier:
+            end = state[0]
+            if end == start:
+              continue
+            chain = [end]
+            while state[0] != start or state[1] is not None:
+              state = parent[state]
+              chain.append(state[0])
+            chains.append(chain[::-1])
+        next_frontier = []
+        for cell, last_strong in frontier:
+          neighbours = weak[cell] if last_strong else strong[cell]
+          for nxt in sorted(neighbours):
+            state = (nxt, not last_strong)
+            if state not in parent and nxt != start:
+              parent[state] = (cell, last_strong)
+              next_frontier.append(state)
+        frontier = next_frontier
+        n_links += 1
+    return chains
+
+  def check_tech(self,puzzle):
+    for d in range(1,10):
+      chains = sorted(self.find_chains(puzzle, d), key=len)
+      for chain in chains:
+        first, last = chain[0], chain[-1]
+        flag = False
+        for i in range(9):
+          for j in range(9):
+            cell = (i,j)
+            if cell in (first, last) or puzzle.is_solved(i,j) or not puzzle.is_candidate(i,j,d):
+              continue
+            if sees(puzzle, cell, first) and sees(puzzle, cell, last):
+              puzzle.unset_candidate(i,j,d)
+              self.post_unset_candidate(i,j,d)
+              flag = True
+        if flag:
+          self.message = (
+            self.base_message + " (digit " + str(d) + ", " + str(len(chain)-1)
+            + " links: " + format_chain(chain) + ")"
+          )
+          return True
+    return False
+
+
+class ShortXChain(XChain):
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: X-Chain",
+      difficulty=5,
+      min_links=3,
+      max_links=3
+    )
+
+
+class LongXChain(XChain):
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: Long X-Chain",
+      difficulty=7,
+      min_links=5
+    )
+################################################################################
+
+
 ### FINNED X-WING ##############################################################
 class FinnedXWing(Technique):
   # For a digit d (shown here for rows, columns work the same way):

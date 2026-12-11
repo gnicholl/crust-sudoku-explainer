@@ -74,6 +74,7 @@ def build_techniques():
     classic.FinnedXWing(), # 5
     classic.YWing(), # 5
     classic.XYZWing(), # 5
+    classic.ShortXChain(), # 5
     basic.OnlyDigitInReach(), # 5
     spires.LastCellOutOfSpire(), # 5
     spires.CornerSums(), #5
@@ -91,6 +92,7 @@ def build_techniques():
     paths.HeightChecking(5), # 5
     misc.GeometricForcing(5), #5
     classic.Jellyfish(), # 7
+    classic.LongXChain(), # 7
     fregs.Seeding2(), # 7
     spires.KillerCombosInSpire(7), # 7
     spires.KillerCombosInBetweenSpires(7), # 7

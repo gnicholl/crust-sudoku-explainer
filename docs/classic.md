@@ -23,4 +23,8 @@ I also give the python class associated with each one.
 	* a pivot cell with candidates {X,Y} sees two pincer cells with {X,Z} and {Y,Z}: one of the pincers must be Z, so Z is removed from every cell that sees both pincers. Cells "see" each other if they share a row, a column or a region (as far as regions are known).
 * xyz-wing (5): XYZWing()
 	* a pivot cell with candidates {X,Y,Z} sees two pincer cells with {X,Z} and {Y,Z}: the pivot or one of the pincers must be Z, so Z is removed from every cell that sees the pivot and both pincers. Cells "see" each other if they share a row, a column or a region (as far as regions are known).
+* x-chain with 3 links (5): ShortXChain()
+	* a chain of cells for one digit whose links alternate between strong (the two cells are the only places for the digit in a row, column or complete region) and weak (the two cells see each other), starting and ending with a strong link. The first or the last cell must be the digit, so it is removed from every cell that sees both ends. With 3 links, this covers the skyscraper, the 2-string kite and the turbot fish.
 * jellyfish (7): Jellyfish()
+* long x-chain (7): LongXChain()
+	* the same as an x-chain, with 5 or more links.
