@@ -520,6 +520,59 @@ class YWing(Technique):
 ################################################################################
 
 
+### XYZ-WING ###################################################################
+class XYZWing(Technique):
+  # Pivot cell with candidates {X,Y,Z} sees two "pincer" cells with candidates
+  # {X,Z} and {Y,Z}. Whichever digit the pivot gets, the pivot or one of the
+  # pincers must be Z, so Z can be removed from every cell that sees the
+  # pivot and both pincers.
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: XYZ-Wing",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    unsolved = [
+      (i,j) for i in range(9) for j in range(9) if not puzzle.is_solved(i,j)
+    ]
+    digits = {cell: {int(d) for d in puzzle.get_candidate_digits(*cell)} for cell in unsolved}
+
+    for pivot in unsolved:
+      pivot_digs = digits[pivot]
+      if len(pivot_digs) != 3:
+        continue
+      # pincers: bivalue cells seeing the pivot whose candidates are part of the pivot's
+      pincers = [
+        cell
+        for cell in unsolved
+        if len(digits[cell]) == 2 and digits[cell] <= pivot_digs and sees(puzzle, pivot, cell)
+      ]
+      for k, a in enumerate(pincers):
+        for b in pincers[k+1:]:
+          if digits[a] == digits[b]:
+            continue
+          z = list(digits[a] & digits[b])[0]
+          flag = False
+          for cell in unsolved:
+            if cell in (pivot, a, b) or not puzzle.is_candidate(*cell,z):
+              continue
+            if sees(puzzle, cell, pivot) and sees(puzzle, cell, a) and sees(puzzle, cell, b):
+              puzzle.unset_candidate(*cell,z)
+              self.post_unset_candidate(*cell,z)
+              flag = True
+          if flag:
+            self.message = (
+              "Classic Technique: XYZ-Wing (pivot " + str(pivot) + " " + str(sorted(pivot_digs))
+              + ", pincers " + str(a) + " " + str(sorted(digits[a]))
+              + " and " + str(b) + " " + str(sorted(digits[b])) + ")"
+            )
+            return True
+
+    return False
+################################################################################
+
+
 ### FINNED X-WING ##############################################################
 class FinnedXWing(Technique):
   # For a digit d (shown here for rows, columns work the same way):

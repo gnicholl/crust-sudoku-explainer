@@ -73,6 +73,7 @@ def build_techniques():
     classic.Swordfish(), # 5
     classic.FinnedXWing(), # 5
     classic.YWing(), # 5
+    classic.XYZWing(), # 5
     basic.OnlyDigitInReach(), # 5
     spires.LastCellOutOfSpire(), # 5
     spires.CornerSums(), #5
