@@ -71,6 +71,7 @@ def build_techniques():
     paths.HeightChecking(3), # 3
     fregs.Seeding1(), # 5
     classic.Swordfish(), # 5
+    classic.YWing(), # 5
     basic.OnlyDigitInReach(), # 5
     spires.LastCellOutOfSpire(), # 5
     spires.CornerSums(), #5

@@ -17,4 +17,6 @@ I also give the python class associated with each one.
 * naked triples (3): NakedTriples()
 * x-wing (3): XWing()
 * swordfish (5): Swordfish()
+* y-wing (5): YWing()
+	* a pivot cell with candidates {X,Y} sees two pincer cells with {X,Z} and {Y,Z}: one of the pincers must be Z, so Z is removed from every cell that sees both pincers. Cells "see" each other if they share a row, a column or a region (as far as regions are known).
 * jellyfish (7): Jellyfish()

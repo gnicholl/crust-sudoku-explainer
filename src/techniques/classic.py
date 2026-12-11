@@ -451,7 +451,73 @@ class Jellyfish(Fish):
       difficulty=7,
       fishsize=4
     )
-################################################################################    
+################################################################################
+
+
+### Y-WING #####################################################################
+def sees(puzzle, a, b):
+  # two different cells see each other if they share a row, a column
+  # or a region (regions as far as they are known so far)
+  if a == b:
+    return False
+  if a[0] == b[0] or a[1] == b[1]:
+    return True
+  return puzzle.region_grid[a] != 0 and puzzle.region_grid[a] == puzzle.region_grid[b]
+
+
+class YWing(Technique):
+  # Pivot cell with candidates {X,Y} sees two "pincer" cells with candidates
+  # {X,Z} and {Y,Z}. Whichever digit the pivot gets, one of the pincers must
+  # be Z, so Z can be removed from every cell that sees both pincers.
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: Y-Wing",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    bivalue = {
+      (i,j): {int(d) for d in puzzle.get_candidate_digits(i,j)}
+      for i in range(9)
+      for j in range(9)
+      if not puzzle.is_solved(i,j) and len(puzzle.get_candidate_digits(i,j)) == 2
+    }
+
+    for pivot, pivot_digs in bivalue.items():
+      # pincers: bivalue cells seeing the pivot that share exactly one digit with it
+      pincers = [
+        cell
+        for cell, digs in bivalue.items()
+        if sees(puzzle, pivot, cell) and len(digs & pivot_digs) == 1
+      ]
+      for k, a in enumerate(pincers):
+        for b in pincers[k+1:]:
+          x = bivalue[a] & pivot_digs
+          y = bivalue[b] & pivot_digs
+          z = bivalue[a] - pivot_digs
+          if x == y or z != bivalue[b] - pivot_digs:
+            continue
+          z = list(z)[0]
+          flag = False
+          for i in range(9):
+            for j in range(9):
+              cell = (i,j)
+              if cell in (pivot, a, b) or puzzle.is_solved(i,j):
+                continue
+              if puzzle.is_candidate(i,j,z) and sees(puzzle, cell, a) and sees(puzzle, cell, b):
+                puzzle.unset_candidate(i,j,z)
+                self.post_unset_candidate(i,j,z)
+                flag = True
+          if flag:
+            self.message = (
+              "Classic Technique: Y-Wing (pivot " + str(pivot) + " " + str(sorted(pivot_digs))
+              + ", pincers " + str(a) + " " + str(sorted(bivalue[a]))
+              + " and " + str(b) + " " + str(sorted(bivalue[b])) + ")"
+            )
+            return True
+
+    return False
+################################################################################
 
 
 
