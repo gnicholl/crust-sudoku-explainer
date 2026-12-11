@@ -9,6 +9,9 @@ from collections import deque
 
 # helpers ######################################################################
 def min_cells(clue):
+  if clue==0:
+    return 0
+  
   all_digs = [9,8,7,6,5,4,3,2,1]
   res = 1
   for i in range(0,9):
@@ -993,7 +996,7 @@ class CrustPuzzle:
     #       del self.growth_paths[reg1][reg2]
       
 
-  def draw(self):
+  def draw(self,show=True):
     plt.close('all')
     
     # make copy of region grid and mask single cells
@@ -1059,7 +1062,9 @@ class CrustPuzzle:
               y.append(offsets[d][1])
     plt.scatter(x,y,color="black",s=2)
     
-    plt.show()
+    if show:
+      plt.show()
+    return plt.gcf()
  
 ################################################################################
 

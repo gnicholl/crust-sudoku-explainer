@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crust Sudoku Solver</title>
+  <style>
+    :root {
+      --bg: #f7f7f5;
+      --surface: #ffffff;
+      --text: #1d1d1b;
+      --muted: #66655f;
+      --border: #d9d8d2;
+      --accent: #3b5bdb;
+      --accent-text: #ffffff;
+      --ok: #2b8a3e;
+      --warn: #c92a2a;
+      --code-bg: #f1f0ec;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1b1b1a;
+        --surface: #252524;
+        --text: #ecebe6;
+        --muted: #a3a29c;
+        --border: #3a3a37;
+        --accent: #748ffc;
+        --accent-text: #10131f;
+        --ok: #69db7c;
+        --warn: #ff8787;
+        --code-bg: #1f1f1e;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 1.5rem; margin: 0 0 4px; }
+    .intro { color: var(--muted); margin: 0 0 24px; }
+    a { color: var(--accent); }
+    .layout { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 24px; }
+    @media (max-width: 800px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    label { display: block; font-weight: 600; margin-bottom: 6px; }
+    .hint { color: var(--muted); font-size: 0.85rem; margin: 6px 0 0; }
+    textarea {
+      width: 100%;
+      min-height: 170px;
+      resize: vertical;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--code-bg);
+      color: var(--text);
+      font: 13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+    }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button {
+      font: inherit;
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .status { margin-top: 12px; font-size: 0.9rem; color: var(--muted); min-height: 1.5em; }
+    .status.ok { color: var(--ok); font-weight: 600; }
+    .status.error { color: var(--warn); font-weight: 600; }
+    .grid-image { display: flex; justify-content: center; min-height: 120px; }
+    .grid-image img { max-width: 100%; height: auto; background: #fff; border-radius: 6px; }
+    .placeholder { color: var(--muted); align-self: center; }
+    h2 { font-size: 1rem; margin: 20px 0 8px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .log {
+      margin: 0;
+      max-height: 360px;
+      overflow: auto;
+      padding: 10px;
+      border-radius: 6px;
+      background: var(--code-bg);
+      font: 12px/1.45 ui-monospace, "Cascadia Code", Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Crust Sudoku Solver</h1>
+  <p class="intro">
+    Human-style logic solver for chaos crust sudokus, running in your browser.
+    Paste a puzzle in the same format as the files in the <code>examples</code> folder.
+    The techniques it uses are explained in the <a href="docs/">documentation</a>.
+  </p>
+
+  <div class="layout">
+    <section class="card">
+      <label for="puzzle">Puzzle</label>
+      <textarea id="puzzle" spellcheck="false">top=[3,5,13,24,16,24,9,1,2]
+bottom=[4,1,12,8,5,9,2,20,30]
+left=[14,5,9,5,7,8,6,5,8]
+right=[20,17,15,13,19,3,9,5,7]</textarea>
+      <p class="hint">
+        Clues from left to right (top/bottom) or top to bottom (left/right), 0 = no clue.
+        Optional: <code>givens="…"</code> with 81 digits, row by row, 0 = empty.
+      </p>
+      <div class="buttons">
+        <button id="solve" class="primary" disabled>Solve</button>
+        <button id="step" disabled>One step</button>
+        <button id="stop" disabled>Stop</button>
+      </div>
+      <div id="status" class="status" role="status">Starting…</div>
+    </section>
+
+    <section class="card">
+      <div class="grid-image" id="grid"><span class="placeholder">The grid appears here.</span></div>
+      <div id="summary-block" hidden>
+        <h2 id="rating"></h2>
+        <table>
+          <thead><tr><th>Technique</th><th class="num">Uses</th><th class="num">Difficulty</th></tr></thead>
+          <tbody id="summary"></tbody>
+        </table>
+      </div>
+      <h2>Steps</h2>
+      <pre class="log" id="log"></pre>
+    </section>
+  </div>
+</main>
+
+<script>
+  const el = (id) => document.getElementById(id);
+  const puzzleInput = el("puzzle");
+  const solveButton = el("solve");
+  const stepButton = el("step");
+  const stopButton = el("stop");
+
+  let worker = null;
+  let isReady = false;
+  let isBusy = false;
+  // text of the puzzle the worker currently holds (null = nothing loaded)
+  let loadedText = null;
+  // what to do once a puzzle has been (re)loaded
+  let afterLoad = null;
+  let pendingLog = [];
+  let logFlushQueued = false;
+
+  function setStatus(text, kind = "") {
+    el("status").textContent = text;
+    el("status").className = "status" + (kind ? " " + kind : "");
+  }
+
+  function updateButtons() {
+    solveButton.disabled = !isReady || isBusy;
+    stepButton.disabled = !isReady || isBusy;
+    stopButton.disabled = !isBusy;
+  }
+
+  function setBusy(busy) {
+    isBusy = busy;
+    updateButtons();
+  }
+
+  // the solver can print a lot of lines quickly, so add them to the page in batches
+  function appendLog(line) {
+    pendingLog.push(line);
+    if (!logFlushQueued) {
+      logFlushQueued = true;
+      requestAnimationFrame(() => {
+        const log = el("log");
+        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        log.append(pendingLog.join("\n") + "\n");
+        pendingLog = [];
+        logFlushQueued = false;
+        if (atBottom) log.scrollTop = log.scrollHeight;
+      });
+    }
+  }
+
+  function clearOutput() {
+    el("log").textContent = "";
+    pendingLog = [];
+    el("summary-block").hidden = true;
+  }
+
+  function showImage(base64) {
+    const img = new Image();
+    img.alt = "Current state of the puzzle grid";
+    img.src = "data:image/png;base64," + base64;
+    el("grid").replaceChildren(img);
+  }
+
+  function showSummary(result) {
+    el("rating").textContent = result.rating
+      ? "Difficulty rating: " + result.rating
+      : "No techniques used";
+    const rows = result.summary.map(([name, uses, difficulty]) => {
+      const tr = document.createElement("tr");
+      for (const [value, cls] of [[name, ""], [uses, "num"], [difficulty, "num"]]) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        if (cls) td.className = cls;
+        tr.append(td);
+      }
+      return tr;
+    });
+    el("summary").replaceChildren(...rows);
+    el("summary-block").hidden = false;
+  }
+
+  function startWorker() {
+    isReady = false;
+    loadedText = null;
+    worker = new Worker("worker.js");
+    worker.onmessage = (event) => handleMessage(event.data);
+    worker.onerror = (event) => {
+      setStatus("Error: " + (event.message || "the solver crashed"), "error");
+      setBusy(false);
+    };
+    updateButtons();
+  }
+
+  function handleMessage(msg) {
+    switch (msg.type) {
+      case "status":
+        setStatus(msg.text);
+        break;
+      case "ready":
+        isReady = true;
+        setStatus("Ready.");
+        updateButtons();
+        break;
+      case "fatal":
+        setStatus("Could not start the solver: " + msg.message, "error");
+        break;
+      case "log":
+        appendLog(msg.line);
+        break;
+      case "loaded":
+        showImage(msg.image);
+        if (afterLoad) {
+          const next = afterLoad;
+          afterLoad = null;
+          next();
+        }
+        break;
+      case "progress":
+        // intermediate state while "Solve" is running
+        showImage(msg.image);
+        setStatus("Solving… (" + msg.steps + " steps so far)");
+        break;
+      case "stepped":
+        showImage(msg.image);
+        setBusy(false);
+        if (msg.solved) setStatus("Solved!", "ok");
+        else if (msg.progress) setStatus("Step done.");
+        else setStatus("No technique makes progress, the solver is stuck.", "error");
+        break;
+      case "finished":
+        showImage(msg.image);
+        showSummary(msg);
+        setBusy(false);
+        if (msg.solved) setStatus("Solved!", "ok");
+        else setStatus("The solver got stuck, puzzle not solved.", "error");
+        break;
+      case "error":
+        loadedText = null;
+        afterLoad = null;
+        setBusy(false);
+        setStatus("Error: " + msg.message, "error");
+        break;
+    }
+  }
+
+  // makes sure the worker holds the puzzle from the text field, then runs next()
+  function withPuzzle(next, reload) {
+    const text = puzzleInput.value;
+    if (!reload && text === loadedText) {
+      next();
+      return;
+    }
+    clearOutput();
+    loadedText = text;
+    afterLoad = next;
+    worker.postMessage({ action: "load", text });
+  }
+
+  solveButton.addEventListener("click", () => {
+    setBusy(true);
+    // "Solve" always starts from the beginning, so the summary covers the whole solve
+    withPuzzle(() => worker.postMessage({ action: "solve" }), true);
+  });
+
+  stepButton.addEventListener("click", () => {
+    setBusy(true);
+    setStatus("Working…");
+    withPuzzle(() => worker.postMessage({ action: "step" }), false);
+  });
+
+  stopButton.addEventListener("click", () => {
+    // a running python call can't be interrupted, so restart the worker
+    worker.terminate();
+    setBusy(false);
+    afterLoad = null;
+    appendLog("--- stopped ---");
+    startWorker();
+  });
+
+  startWorker();
+</script>
+</body>
+</html>

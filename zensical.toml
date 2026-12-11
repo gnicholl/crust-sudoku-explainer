@@ -1,5 +1,8 @@
 [project]
-site_url = "https://gnicholl.github.io/crust-sudoku-explainer/"
+# the solver sits at the root of the website, the documentation one level below in docs/
+# (build the whole website with: python build_site.py)
+site_url = "https://gnicholl.github.io/crust-sudoku-explainer/docs/"
+site_dir = "site/docs"
 site_name = "Crust Sudoku Explainer"
 # site_description = "Human logic-based solver for chaos crust variant sudokus"
 # site_author = "Gradon Nicholls"

@@ -1,74 +1,11 @@
 
 import numpy as np
-import math
-from collections import deque
-import itertools
 from src.techniques.headclasses import *
+from src.techniques.helpers import get_cells_n_steps_away, get_disconnected_groups
 
 ### HELPERS ####################################################################
-def one_step_from(i,j):
-  res = []
-  if (i-1>=0):
-    res.append((i-1,j))
-  if (i+1<=8):
-    res.append((i+1,j))
-  if (j-1>=0):
-    res.append((i,j-1))
-  if (j+1<=8):
-    res.append((i,j+1))
-  return res
 
-def get_cells_n_steps_away(puzzle,reg_id,n,blockcells={}):
-  
-  Q = deque()
-  visited = {}
-  
-  for r,c in puzzle.get_region_coords(reg_id):
-    Q.append((r,c,0))
-    visited[(r,c)] = 0
-    
-  res = set()
-  
-  while Q:
-    r,c,dist = Q.popleft()
-    
-    if dist==n:
-      res.add((r,c))
-      continue
-    
-    all_neighbours = puzzle.get_avail_neighs(r,c)
-    all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(r,c))
-    for nr,nc in all_neighbours:
-      if (nr,nc) not in visited:
-        if (nr,nc) not in blockcells:
-          if not puzzle.is_disconnected_from_reg((nr,nc),reg_id):
-            visited[(nr,nc)] = dist+1
-            Q.append((nr,nc,dist+1))
-        
-  return res
 
-def get_disconnected_groups(coords):
-  visited = set()
-  subgroups = []
-  remaining_cells = set(coords)
-  while remaining_cells:
-    start_cell = remaining_cells.pop()
-    if start_cell in visited:
-      continue
-    
-    current_subgroup = set()
-    Q = deque([start_cell])
-    while Q:
-      cur_cell = Q.popleft()
-      current_subgroup.add(cur_cell)
-      for next_cell in one_step_from(*cur_cell):
-        if next_cell not in visited:
-          if next_cell in remaining_cells:
-            visited.add(next_cell)
-            Q.append(next_cell)
-    subgroups.append(current_subgroup)
-    
-  return subgroups
 ################################################################################
 
 

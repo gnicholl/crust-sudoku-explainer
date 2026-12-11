@@ -1,85 +1,14 @@
 
 import numpy as np
 import itertools
-import builtins
-import matplotlib.pyplot as plt
-from matplotlib.colors import ListedColormap
-from collections import deque
 from src.techniques.headclasses import *
+from src.techniques.helpers import get_cells_n_steps_away
 import copy
 from src.crustpuzzle.crustpuzzle import CrustPuzzle
 
 # helpers ######################################################################
 
-def get_cells_n_steps_away(puzzle,reg_id,n,blockcells):
-  
-  Q = deque()
-  visited = {}
-  
-  for r,c in puzzle.get_region_coords(reg_id):
-    Q.append((r,c,0))
-    visited[(r,c)] = 0
-    
-  res = set()
-  
-  while Q:
-    r,c,dist = Q.popleft()
-    
-    if dist==n:
-      res.add((r,c))
-      continue
-    
-    all_neighbours = puzzle.get_avail_neighs(r,c)
-    all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(r,c))
-    for nr,nc in all_neighbours:
-      if (nr,nc) not in visited:
-        if (nr,nc) not in blockcells:
-          if not puzzle.is_disconnected_from_reg((nr,nc),reg_id):
-            visited[(nr,nc)] = dist+1
-            Q.append((nr,nc,dist+1))
-        
-  return res
 
-def get_paths_containing_d(puzzle,reg_id,d):
-  
-  target_size = 9
-  start_cells = puzzle.get_region_coords(reg_id)
-  initial_region = frozenset(start_cells)
-  
-  def get_neighbours(cell):
-    all_neighbours = puzzle.get_avail_neighs(*cell)
-    all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(*cell))
-    return all_neighbours
-  
-  initial_frontier = set()
-  for cell in initial_region:
-    for nb in get_neighbours(cell):
-      if nb not in initial_region:
-        if not puzzle.is_disconnected_from_reg(nb,reg_id):
-          initial_frontier.add(nb)
-          
-  results = []
-  seen_states = {initial_region}
-  Q = deque([(initial_region,initial_frontier)])
-  while Q:
-    current_region, frontier = Q.popleft()
-    for next_cell in frontier:
-      new_region = current_region | {next_cell}
-      if new_region in seen_states:
-        continue
-      seen_states.add(new_region)
-      if len(new_region)==target_size:
-        results.append(set(new_region) - set(start_cells))
-        continue
-      new_frontier = set(frontier)
-      new_frontier.remove(next_cell)
-      for nb in get_neighbours(next_cell):
-        if nb not in new_region:
-          if not puzzle.is_disconnected_from_reg(nb,reg_id):
-            new_frontier.add(nb)
-      Q.append((new_region,new_frontier))
-      
-  return results
 
 ################################################################################
 
@@ -289,42 +218,119 @@ def gen_techniques():
   return list_of_techniques
 
 
+# trial and error helpers ######################################################
+
+def run_until_contradiction(puzzle_copy,list_of_techniques,max_iter):
+  # applies techniques to a hypothetical copy of the puzzle until none of them
+  # make progress (or max_iter steps were made)
+  # returns (True if the copy ended up in an invalid state, number of iterations)
+  progress = True
+  m = 0
+  while progress and (m<max_iter):
+    if not puzzle_copy.is_valid_state():
+      break
+    progress = False
+    m += 1
+    print("------- trying iter "+str(m),flush=True)
+    for tech in list_of_techniques:
+      if tech.apply(puzzle_copy):
+        progress = True
+        break
+  return (not puzzle_copy.is_valid_state()), m
 
 
-class TrialAndError(Technique):
-  def __init__(self,max_iter=100):
-    super().__init__(
-      message="Trial and Error: Attempt to extend region, find contradiction",
-      difficulty=9
-    ) 
-    self.max_iter=max_iter
-    
+def trial_techs():
+  # techniques used inside TryCombiningRegions, TryDisconnectingRegions and Bifurcation
+  list_of_techniques = [
+    classic.NakedSingles(), # 1
+    classic.HiddenSingles(), # 1
+    classic.SolvedInRegion(), # 1
+    spires.StartingSpires(), # 1
+    spires.SmallClues(), # 1
+    spires.LastCellInSum(), # 1
+    spires.SumMatchesClue(), # 1
+    spires.ConnectionExtendsHeight(), # 1
+    spires.HeightKnown(), # 1
+    spires.HeightKnown2(), # 1
+    spires.KillerCombosAdjustHeight(), # 1
+    spires.ImpossibleHeight(), # 1
+    basic.RegionIsComplete(), # 1
+    basic.OneWayOut(), # 1
+    basic.OneWayOutSubregion(), # 1
+    basic.Surrounded(), # 1 
+    basic.SharedDigits(), # 1
+    fregs.OnlyPossibleRegionConnection(), # 1
+    fregs.OnlyPossibleRegionForCell(), # 1
+    basic.OneWayOut2(), # 3
+    basic.Surrounded2(), #3
+    classic.NakedDoubles(), # 3
+    classic.LockedSets(), # 3
+    classic.NakedTriples(), # 3
+    spires.ImpossibleHeight2(), # 3
+    spires.SpiresMustMeet(), # 3
+    classic.XWing(), # 3
+    basic.SharedDigits2(), # 3
+    spires.SmallCluesInCorners(), # 3
+    spires.KillerCombosInSpire(3), # 3 
+    spires.KillerCombosInBetweenSpires(3), # 3
+    spires.KillerLockedDigits(3), # 3
+    spires.KillerComboCombos(3), # 3
+    spires.KillerComboCombos2(3), # 3
+    spires.KillerForcing(3), # 3
+    fregs.NineDisconnectedRegions(), # 3
+    spires.SmotheredFives(), # 3
+    fregs.Seeding1(), # 5
+    classic.Swordfish(), # 5
+    basic.OnlyDigitInReach(), # 5
+    spires.LastCellOutOfSpire(), # 5
+    spires.CornerSums(), #5
+    spires.MinimumCellsOutOfSpire(), # 5
+    misc.LockedInReachable(), # 5
+    basic.NeedCellToReachDigit(), # 5
+    spires.KillerCombosInSpire(5), # 5
+    spires.KillerCombosInBetweenSpires(5), # 5
+    spires.KillerLockedDigits(5), # 5
+    spires.KillerComboCombos(5), # 5
+    spires.KillerComboCombos2(5), # 5
+    spires.KillerForcing(5), # 5
+    spires.KillerInteractions(5), # 5
+  ]
+  return list_of_techniques
+
+
+class ExtendRegionForcing(Technique):
+  # Extend a region by one neighbouring cell (or combine it with the region
+  # that cell belongs to) in a copy of the puzzle. If that leads to a
+  # contradiction, the cell can't belong to the region.
+  def __init__(self,message,difficulty,max_iter,label,min_reg_size=2,max_reg_size=9):
+    super().__init__(message=message,difficulty=difficulty)
+    self.base_message = message
+    self.max_iter = max_iter
+    self.label = label
+    self.min_reg_size = min_reg_size
+    self.max_reg_size = max_reg_size
+
+  def copy_puzzle(self,puzzle):
+    return quick_copy(puzzle)
+
+  def gen_techs(self):
+    raise NotImplementedError
+
   def check_tech(self,puzzle):
     for reg_id in puzzle.get_big_regions():
-      print("trial & error --- trying region "+str(reg_id),flush=True)
-      for coord in paths.get_cells_n_steps_away(puzzle,reg_id,1,{}):
-        print("--- trying coord "+str(coord))
-        puzzle_copy = copy.deepcopy(puzzle)
+      if not (self.min_reg_size <= len(puzzle.get_region_coords(reg_id)) <= self.max_reg_size):
+        continue
+      print(self.label+" --- trying region "+str(reg_id),flush=True)
+      for coord in get_cells_n_steps_away(puzzle,reg_id,1):
+        print("--- trying coord "+str(coord),flush=True)
+        puzzle_copy = self.copy_puzzle(puzzle)
         if puzzle.region_grid[coord] == 0:
           puzzle_copy.add_to_region(reg_id,coord)
         else:
           puzzle_copy.combine_regions([reg_id,puzzle.region_grid[coord]])
-        list_of_techniques = gen_techniques()
-        progress = True
-        m = 0
-        while progress and (m<self.max_iter):
-          if not puzzle_copy.is_valid_state():
-            break
-          progress = False
-          m += 1
-          print("------- trying iter "+str(m),flush=True)
-          for tech in list_of_techniques:
-            if tech.apply(puzzle_copy):
-              progress = True
-              break
-        if not puzzle_copy.is_valid_state():
-          self.message="Trial and Error: Attempt to extend region, find contradiction"
-          self.message = self.message + " (" + str(m) + " iters)"
+        contradiction, m = run_until_contradiction(puzzle_copy,self.gen_techs(),self.max_iter)
+        if contradiction:
+          self.message = self.base_message + " (" + str(m) + " iters)"
           if puzzle.region_grid[coord] == 0:
             puzzle.disconnect_from_reg(coord,reg_id)
             self.post_disconnect_from_reg(coord,reg_id)
@@ -332,11 +338,24 @@ class TrialAndError(Technique):
             puzzle.disconnect_regions(reg_id,puzzle.region_grid[coord])
             self.post_disconnect_regions(reg_id,puzzle.region_grid[coord])
           return True
-    
-    return False  
+
+    return False
 
 
+class TrialAndError(ExtendRegionForcing):
+  def __init__(self,max_iter=100):
+    super().__init__(
+      message="Trial and Error: Attempt to extend region, find contradiction",
+      difficulty=9,
+      max_iter=max_iter,
+      label="trial & error"
+    )
 
+  def copy_puzzle(self,puzzle):
+    return copy.deepcopy(puzzle)
+
+  def gen_techs(self):
+    return gen_techniques()
 
 
 def quick_copy(puzzle):
@@ -383,271 +402,103 @@ def geometric_techs():
   return list_of_techniques
 
 
-
-class GeometricForcing(Technique):
+class GeometricForcing(ExtendRegionForcing):
   def __init__(self,difficulty):
-    super().__init__(
-      message="Geometric Forcing: Attempt to extend region, find contradiction",
-      difficulty=difficulty
-    )
-    if self.difficulty==5:
-      self.max_iter=5
-      self.min_reg_size=8
-    elif self.difficulty==7:
-      self.max_iter=10
-      self.min_reg_size=7
-    elif self.difficulty==9:
-      self.max_iter=30
-      self.min_reg_size=2
+    if difficulty==5:
+      max_iter, min_reg_size = 5, 8
+    elif difficulty==7:
+      max_iter, min_reg_size = 10, 7
+    elif difficulty==9:
+      max_iter, min_reg_size = 30, 2
     else:
       raise ValueError("GeometricForcing(): bad difficulty level")
-    
+    super().__init__(
+      message="Geometric Forcing: Attempt to extend region, find contradiction",
+      difficulty=difficulty,
+      max_iter=max_iter,
+      label="Geometric Forcing",
+      min_reg_size=min_reg_size,
+      max_reg_size=8
+    )
+
+  def gen_techs(self):
+    return geometric_techs()
+
+
+class RegionPairForcing(Technique):
+  # Assume something about two large regions (e.g. that they are the same
+  # region) in a copy of the puzzle. If that leads to a contradiction, the
+  # opposite must be true.
+  def __init__(self,message,found_message,label,max_iter):
+    super().__init__(message=message,difficulty=9)
+    self.found_message = found_message
+    self.label = label
+    self.max_iter = max_iter
+
+  def assume(self,puzzle_copy,reg1,reg2):
+    raise NotImplementedError
+
+  def conclude(self,puzzle,reg1,reg2):
+    raise NotImplementedError
+
   def check_tech(self,puzzle):
-    for reg_id in puzzle.get_big_regions():
-      if not (self.min_reg_size <= len(puzzle.get_region_coords(reg_id)) <= 8):
+    for reg1 in puzzle.get_big_regions():
+      if not (2 <= len(puzzle.get_region_coords(reg1)) <= 8):
         continue
-      print("Geometric Forcing --- trying region "+str(reg_id),flush=True)
-      for coord in paths.get_cells_n_steps_away(puzzle,reg_id,1,{}):
-        print("--- trying coord "+str(coord),flush=True)
+      print(self.label+" --- trying region "+str(reg1),flush=True)
+      for reg2 in puzzle.get_big_regions():
+        if reg1==reg2:
+          continue
+        if not (2 <= len(puzzle.get_region_coords(reg2)) <= 8):
+          continue
+        if reg2 in puzzle.get_disconnected_regions(reg1):
+          continue
         puzzle_copy = quick_copy(puzzle)
-        if puzzle.region_grid[coord] == 0:
-          puzzle_copy.add_to_region(reg_id,coord)
-        else:
-          puzzle_copy.combine_regions([reg_id,puzzle.region_grid[coord]])
-        list_of_techniques = geometric_techs()
-        progress = True
-        m = 0
-        while progress and (m<self.max_iter):
-          if not puzzle_copy.is_valid_state():
-            break
-          progress = False
-          m += 1
-          print("------- trying iter "+str(m),flush=True)
-          for tech in list_of_techniques:
-            if tech.apply(puzzle_copy):
-              progress = True
-              break
-        if not puzzle_copy.is_valid_state():
-          self.message="Geometric Forcing: Attempt to extend region, find contradiction"
-          self.message = self.message + " (" + str(m) + " iters)"
-          if puzzle.region_grid[coord] == 0:
-            puzzle.disconnect_from_reg(coord,reg_id)
-            self.post_disconnect_from_reg(coord,reg_id)
-          else:
-            puzzle.disconnect_regions(reg_id,puzzle.region_grid[coord])
-            self.post_disconnect_regions(reg_id,puzzle.region_grid[coord])
+        self.assume(puzzle_copy,reg1,reg2)
+        contradiction, m = run_until_contradiction(puzzle_copy,trial_techs(),self.max_iter)
+        if contradiction:
+          self.message = self.found_message + " (" + str(m) + " iters)"
+          self.conclude(puzzle,reg1,reg2)
           return True
-    
-    return False  
+
+    return False
 
 
-
-
-class TryCombiningRegions(Technique):
+class TryCombiningRegions(RegionPairForcing):
   def __init__(self,max_iter=50):
     super().__init__(
       message="Try Combining Regions: Attempt to combine two regions => find contradiction",
-      difficulty=9
+      found_message="TryCombiningRegions: Attempt to combine two large regions => find contradiction",
+      label="TryCombiningRegions",
+      max_iter=max_iter
     )
-    self.max_iter = max_iter
-    
-  def gen_techs(self):
-    list_of_techniques = [
-      classic.NakedSingles(), # 1
-      classic.HiddenSingles(), # 1
-      classic.SolvedInRegion(), # 1
-      spires.StartingSpires(), # 1
-      spires.SmallClues(), # 1
-      spires.LastCellInSum(), # 1
-      spires.SumMatchesClue(), # 1
-      spires.ConnectionExtendsHeight(), # 1
-      spires.HeightKnown(), # 1
-      spires.HeightKnown2(), # 1
-      spires.KillerCombosAdjustHeight(), # 1
-      spires.ImpossibleHeight(), # 1
-      basic.RegionIsComplete(), # 1
-      basic.OneWayOut(), # 1
-      basic.OneWayOutSubregion(), # 1
-      basic.Surrounded(), # 1 
-      basic.SharedDigits(), # 1
-      fregs.OnlyPossibleRegionConnection(), # 1
-      fregs.OnlyPossibleRegionForCell(), # 1
-      basic.OneWayOut2(), # 3
-      basic.Surrounded2(), #3
-      classic.NakedDoubles(), # 3
-      classic.LockedSets(), # 3
-      classic.NakedTriples(), # 3
-      spires.ImpossibleHeight2(), # 3
-      spires.SpiresMustMeet(), # 3
-      classic.XWing(), # 3
-      basic.SharedDigits2(), # 3
-      spires.SmallCluesInCorners(), # 3
-      spires.KillerCombosInSpire(3), # 3 
-      spires.KillerCombosInBetweenSpires(3), # 3
-      spires.KillerLockedDigits(3), # 3
-      spires.KillerComboCombos(3), # 3
-      spires.KillerComboCombos2(3), # 3
-      spires.KillerForcing(3), # 3
-      fregs.NineDisconnectedRegions(), # 3
-      spires.SmotheredFives(), # 3
-      fregs.Seeding1(), # 5
-      classic.Swordfish(), # 5
-      basic.OnlyDigitInReach(), # 5
-      spires.LastCellOutOfSpire(), # 5
-      spires.CornerSums(), #5
-      spires.MinimumCellsOutOfSpire(), # 5
-      misc.LockedInReachable(), # 5
-      basic.NeedCellToReachDigit(), # 5
-      spires.KillerCombosInSpire(5), # 5
-      spires.KillerCombosInBetweenSpires(5), # 5
-      spires.KillerLockedDigits(5), # 5
-      spires.KillerComboCombos(5), # 5
-      spires.KillerComboCombos2(5), # 5
-      spires.KillerForcing(5), # 5
-      spires.KillerInteractions(5), # 5
-    ]
-    return list_of_techniques
-    
-  def check_tech(self,puzzle):
-    for reg1 in puzzle.get_big_regions():
-      if not (2 <= len(puzzle.get_region_coords(reg1)) <= 8):
-        continue
-      print("TryCombiningRegions --- trying region "+str(reg1))
-      for reg2 in puzzle.get_big_regions():
-        if reg1==reg2:
-          continue
-        if not (2 <= len(puzzle.get_region_coords(reg2)) <= 8):
-          continue
-        if reg2 in puzzle.get_disconnected_regions(reg1):
-          continue
-        print("--- trying to combine with "+str(reg2))
-        puzzle_copy = quick_copy(puzzle)
-        puzzle_copy.combine_regions([reg1,reg2])
-        list_of_techniques = self.gen_techs()
-        progress = True
-        m = 0
-        while progress and (m<self.max_iter):
-          if not puzzle_copy.is_valid_state():
-            break
-          progress = False
-          m += 1
-          print("------- trying iter "+str(m))
-          for tech in list_of_techniques:
-            if tech.apply(puzzle_copy):
-              progress = True
-              break
-        if not puzzle_copy.is_valid_state():
-          self.message="TryCombiningRegions: Attempt to combine two large regions => find contradiction"
-          self.message = self.message + " (" + str(m) + " iters)"
-          puzzle.disconnect_regions(reg1,reg2)
-          self.post_disconnect_regions(reg1,reg2)
-          return True
-    
-    return False  
+
+  def assume(self,puzzle_copy,reg1,reg2):
+    print("--- trying to combine with "+str(reg2),flush=True)
+    puzzle_copy.combine_regions([reg1,reg2])
+
+  def conclude(self,puzzle,reg1,reg2):
+    puzzle.disconnect_regions(reg1,reg2)
+    self.post_disconnect_regions(reg1,reg2)
 
 
-
-class TryDisconnectingRegions(Technique):
+class TryDisconnectingRegions(RegionPairForcing):
   def __init__(self,max_iter=50):
     super().__init__(
       message="Try Disconnecting Regions: Attempt to disconnect two regions => find contradiction",
-      difficulty=9
+      found_message="TryDisconnectingRegions: Attempt to disconnect two regions => find contradiction",
+      label="TryDisconnectingRegions",
+      max_iter=max_iter
     )
-    self.max_iter = max_iter
-    
-  def gen_techs(self):
-    list_of_techniques = [
-      classic.NakedSingles(), # 1
-      classic.HiddenSingles(), # 1
-      classic.SolvedInRegion(), # 1
-      spires.StartingSpires(), # 1
-      spires.SmallClues(), # 1
-      spires.LastCellInSum(), # 1
-      spires.SumMatchesClue(), # 1
-      spires.ConnectionExtendsHeight(), # 1
-      spires.HeightKnown(), # 1
-      spires.HeightKnown2(), # 1
-      spires.KillerCombosAdjustHeight(), # 1
-      spires.ImpossibleHeight(), # 1
-      basic.RegionIsComplete(), # 1
-      basic.OneWayOut(), # 1
-      basic.OneWayOutSubregion(), # 1
-      basic.Surrounded(), # 1 
-      basic.SharedDigits(), # 1
-      fregs.OnlyPossibleRegionConnection(), # 1
-      fregs.OnlyPossibleRegionForCell(), # 1
-      basic.OneWayOut2(), # 3
-      basic.Surrounded2(), #3
-      classic.NakedDoubles(), # 3
-      classic.LockedSets(), # 3
-      classic.NakedTriples(), # 3
-      spires.ImpossibleHeight2(), # 3
-      spires.SpiresMustMeet(), # 3
-      classic.XWing(), # 3
-      basic.SharedDigits2(), # 3
-      spires.SmallCluesInCorners(), # 3
-      spires.KillerCombosInSpire(3), # 3 
-      spires.KillerCombosInBetweenSpires(3), # 3
-      spires.KillerLockedDigits(3), # 3
-      spires.KillerComboCombos(3), # 3
-      spires.KillerComboCombos2(3), # 3
-      spires.KillerForcing(3), # 3
-      fregs.NineDisconnectedRegions(), # 3
-      spires.SmotheredFives(), # 3
-      fregs.Seeding1(), # 5
-      classic.Swordfish(), # 5
-      basic.OnlyDigitInReach(), # 5
-      spires.LastCellOutOfSpire(), # 5
-      spires.CornerSums(), #5
-      spires.MinimumCellsOutOfSpire(), # 5
-      misc.LockedInReachable(), # 5
-      basic.NeedCellToReachDigit(), # 5
-      spires.KillerCombosInSpire(5), # 5
-      spires.KillerCombosInBetweenSpires(5), # 5
-      spires.KillerLockedDigits(5), # 5
-      spires.KillerComboCombos(5), # 5
-      spires.KillerComboCombos2(5), # 5
-      spires.KillerForcing(5), # 5
-      spires.KillerInteractions(5), # 5
-    ]
-    return list_of_techniques
-    
-  def check_tech(self,puzzle):
-    for reg1 in puzzle.get_big_regions():
-      if not (2 <= len(puzzle.get_region_coords(reg1)) <= 8):
-        continue
-      print("TryCombiningRegions --- trying region "+str(reg1))
-      for reg2 in puzzle.get_big_regions():
-        if reg1==reg2:
-          continue
-        if not (2 <= len(puzzle.get_region_coords(reg2)) <= 8):
-          continue
-        if reg2 in puzzle.get_disconnected_regions(reg1):
-          continue
-        print("--- trying to disconnect from "+str(reg2))
-        puzzle_copy = quick_copy(puzzle)
-        puzzle_copy.disconnect_regions(reg1,reg2)
-        list_of_techniques = self.gen_techs()
-        progress = True
-        m = 0
-        while progress and (m<self.max_iter):
-          if not puzzle_copy.is_valid_state():
-            break
-          progress = False
-          m += 1
-          print("------- trying iter "+str(m))
-          for tech in list_of_techniques:
-            if tech.apply(puzzle_copy):
-              progress = True
-              break
-        if not puzzle_copy.is_valid_state():
-          self.message="TryDisconnectingRegions: Attempt to disconnect two regions => find contradiction"
-          self.message = self.message + " (" + str(m) + " iters)"
-          puzzle.combine_regions([reg1,reg2])
-          self.post_combine_regions(reg1,reg2)
-          return True
-    
-    return False  
+
+  def assume(self,puzzle_copy,reg1,reg2):
+    print("--- trying to disconnect from "+str(reg2),flush=True)
+    puzzle_copy.disconnect_regions(reg1,reg2)
+
+  def conclude(self,puzzle,reg1,reg2):
+    puzzle.combine_regions([reg1,reg2])
+    self.post_combine_regions(reg1,reg2)
+
 
 class Bifurcation(Technique):
   def __init__(self,max_iter=50):
@@ -655,65 +506,9 @@ class Bifurcation(Technique):
       message="Bifurcation: Cells with two digits => try each digit to find contradiction",
       difficulty=9
     )
+    self.base_message = self.message
     self.max_iter = max_iter
-    
-  def gen_techs(self):
-    list_of_techniques = [
-      classic.NakedSingles(), # 1
-      classic.HiddenSingles(), # 1
-      classic.SolvedInRegion(), # 1
-      spires.StartingSpires(), # 1
-      spires.SmallClues(), # 1
-      spires.LastCellInSum(), # 1
-      spires.SumMatchesClue(), # 1
-      spires.ConnectionExtendsHeight(), # 1
-      spires.HeightKnown(), # 1
-      spires.HeightKnown2(), # 1
-      spires.KillerCombosAdjustHeight(), # 1
-      spires.ImpossibleHeight(), # 1
-      basic.RegionIsComplete(), # 1
-      basic.OneWayOut(), # 1
-      basic.OneWayOutSubregion(), # 1
-      basic.Surrounded(), # 1 
-      basic.SharedDigits(), # 1
-      fregs.OnlyPossibleRegionConnection(), # 1
-      fregs.OnlyPossibleRegionForCell(), # 1
-      basic.OneWayOut2(), # 3
-      basic.Surrounded2(), #3
-      classic.NakedDoubles(), # 3
-      classic.LockedSets(), # 3
-      classic.NakedTriples(), # 3
-      spires.ImpossibleHeight2(), # 3
-      spires.SpiresMustMeet(), # 3
-      classic.XWing(), # 3
-      basic.SharedDigits2(), # 3
-      spires.SmallCluesInCorners(), # 3
-      spires.KillerCombosInSpire(3), # 3 
-      spires.KillerCombosInBetweenSpires(3), # 3
-      spires.KillerLockedDigits(3), # 3
-      spires.KillerComboCombos(3), # 3
-      spires.KillerComboCombos2(3), # 3
-      spires.KillerForcing(3), # 3
-      fregs.NineDisconnectedRegions(), # 3
-      spires.SmotheredFives(), # 3
-      fregs.Seeding1(), # 5
-      classic.Swordfish(), # 5
-      basic.OnlyDigitInReach(), # 5
-      spires.LastCellOutOfSpire(), # 5
-      spires.CornerSums(), #5
-      spires.MinimumCellsOutOfSpire(), # 5
-      misc.LockedInReachable(), # 5
-      basic.NeedCellToReachDigit(), # 5
-      spires.KillerCombosInSpire(5), # 5
-      spires.KillerCombosInBetweenSpires(5), # 5
-      spires.KillerLockedDigits(5), # 5
-      spires.KillerComboCombos(5), # 5
-      spires.KillerComboCombos2(5), # 5
-      spires.KillerForcing(5), # 5
-      spires.KillerInteractions(5), # 5
-    ]
-    return list_of_techniques
-    
+
   def check_tech(self,puzzle):
     for i in range(9):
       for j in range(9):
@@ -721,38 +516,14 @@ class Bifurcation(Technique):
         if len(cands)==2:
           print("Bifurcation --- trying cell "+str((i,j)),flush=True)
           for d in cands:
-            print("--- trying digit "+str(d))
+            print("--- trying digit "+str(d),flush=True)
             puzzle_copy = quick_copy(puzzle)
             puzzle_copy.solve_digit(i,j,d)
-            list_of_techniques = self.gen_techs()
-            progress = True
-            m = 0
-            while progress and (m<self.max_iter):
-              if not puzzle_copy.is_valid_state():
-                break
-              progress = False
-              m += 1
-              print("------- trying iter "+str(m))
-              for tech in list_of_techniques:
-                if tech.apply(puzzle_copy):
-                  progress = True
-                  break
-            if not puzzle_copy.is_valid_state():
-              self.message="Bifurcation: Cells with two digits => try each digit to find contradiction"
-              self.message = self.message + " (" + str(m) + " iters)"
+            contradiction, m = run_until_contradiction(puzzle_copy,trial_techs(),self.max_iter)
+            if contradiction:
+              self.message = self.base_message + " (" + str(m) + " iters)"
               puzzle.unset_candidate(i,j,d)
               self.post_unset_candidate(i,j,d)
               return True
-    
-    return False  
 
-
-
-
-
-
-
-
-
-
-
+    return False

@@ -4,6 +4,8 @@ icon: lucide/rocket
 
 # Introduction
 
+You can run the solver directly in your browser: [open the solver](../index.html).
+
 Currently, this is not yet a proper python package.
 To use the solver, download `crust_solver.py` and
 everything in the `src` folder into the same place on your computer.
@@ -72,3 +74,8 @@ However, I am certainly still missing a LOT of techniques both classic and crust
 Immense gratitude for anyone willing to compare their personal solve to that of
 my solver and offer feedback on simpler solutions / missing techniques.
 
+## Contributors
+
+Thanks to everyone who has helped improve this solver:
+
+* [MoxxiManagarm](https://github.com/MoxxiManagarm): browser version of the solver, website structure, code cleanup
