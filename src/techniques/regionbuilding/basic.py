@@ -2,6 +2,7 @@
 import numpy as np
 from src.techniques.headclasses import *
 from src.techniques.helpers import get_cells_n_steps_away, get_disconnected_groups
+from src.crustpuzzle.crustpuzzle import mask_to_cells
 
 ### HELPERS ####################################################################
 
@@ -207,6 +208,9 @@ class SharedDigits2(Technique):
           thecandidates = set(puzzle.get_candidate_digits(i,j))
           cell_reg = puzzle.region_grid[i,j]
           for reg_id in puzzle.get_big_regions():
+            # a region can't be disconnected from itself
+            if reg_id == cell_reg:
+              continue
             if cell_reg not in puzzle.get_disconnected_regions(reg_id):
               solvedinreg = set(puzzle.get_solved_in_region(reg_id))
               remaining_digs = thecandidates - solvedinreg
@@ -393,7 +397,7 @@ class OnePossibleGrowthPath(Technique):
     for reg_id in puzzle.get_regions():
       if len(puzzle.get_region_coords(reg_id)) < 9:
         if len(puzzle.growth_paths[reg_id][0]) == 1:
-          for cell in puzzle.growth_paths[reg_id][0][0]:
+          for cell in mask_to_cells(puzzle.growth_paths[reg_id][0][0]):
             if puzzle.region_grid[cell]==0:
               puzzle.add_to_region(reg_id,cell)
               self.post_add_to_region(reg_id,cell)             
