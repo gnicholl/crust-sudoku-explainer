@@ -4,7 +4,7 @@ import itertools
 from src.techniques.headclasses import *
 from src.techniques.helpers import get_cells_n_steps_away
 import copy
-from src.crustpuzzle.crustpuzzle import CrustPuzzle
+from src.crustpuzzle.crustpuzzle import CrustPuzzle, PuzzleContradiction
 
 # helpers ######################################################################
 
@@ -232,10 +232,14 @@ def run_until_contradiction(puzzle_copy,list_of_techniques,max_iter):
     progress = False
     m += 1
     print("------- trying iter "+str(m),flush=True)
-    for tech in list_of_techniques:
-      if tech.apply(puzzle_copy):
-        progress = True
-        break
+    try:
+      for tech in list_of_techniques:
+        if tech.apply(puzzle_copy):
+          progress = True
+          break
+    except PuzzleContradiction:
+      # a technique ran into an impossible state => the assumption was wrong
+      return True, m
   return (not puzzle_copy.is_valid_state()), m
 
 
