@@ -344,6 +344,11 @@ class CrustPuzzle:
     return list(np.where(self.candidates[i,j])[0] + 1)
   
   def solve_digit(self,i,j,d):
+    if not (1 <= d <= 9 and self.is_candidate(i,j,d)):
+      raise PuzzleContradiction(
+        "cell " + str((i,j)) + " would have to be " + str(d)
+        + " (candidates: " + str(self.get_candidate_digits(i,j)) + ")"
+      )
     # set solution to d
     self.solution[i,j] = d
     for k in range(1,10):
