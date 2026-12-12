@@ -2,7 +2,7 @@
 import numpy as np
 import itertools
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_n_steps_away
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps
 import copy
 from src.crustpuzzle.crustpuzzle import CrustPuzzle, PuzzleContradiction
 
@@ -24,8 +24,7 @@ class LockedInReachable(Technique):
       cur_len = len(puzzle.get_region_coords(reg_id))
       if cur_len<9:
         all_coords = puzzle.get_region_coords(reg_id)
-        for n in range(1,9-cur_len+1):
-          all_coords = all_coords.union(get_cells_n_steps_away(puzzle,reg_id,n,{}))
+        all_coords = all_coords.union(get_cells_within_n_steps(puzzle,reg_id,9-cur_len))
         count_row = np.zeros((9,9),dtype=int)
         count_col = np.zeros((9,9),dtype=int)
         for cell in all_coords:

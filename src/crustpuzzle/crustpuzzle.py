@@ -5,7 +5,7 @@ import itertools
 import builtins
 import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap
-from collections import deque
+from collections import deque, OrderedDict
 
 
 # helpers ######################################################################
@@ -59,6 +59,26 @@ def mask_to_cells(mask):
     cells.add(ALL_CELLS[lowest.bit_length() - 1])
     mask ^= lowest
   return cells
+
+# Growth paths of a region only depend on the puzzle state the region can
+# reach while growing to 9 cells. After a step most regions' surroundings are
+# unchanged, so their paths are kept here instead of being searched again.
+# Shared by all puzzle objects (also the copies made by trial & error), and
+# limited by the total number of stored paths so memory stays bounded.
+GROWTH_PATH_CACHE = OrderedDict()
+GROWTH_PATH_CACHE_MAX_PATHS = 1_000_000
+_growth_path_cache_n_paths = 0
+
+def _cache_growth_paths(key, results):
+  global _growth_path_cache_n_paths
+  n_paths = len(results[0])
+  if n_paths > GROWTH_PATH_CACHE_MAX_PATHS:
+    return
+  GROWTH_PATH_CACHE[key] = (results, n_paths)
+  _growth_path_cache_n_paths += n_paths
+  while _growth_path_cache_n_paths > GROWTH_PATH_CACHE_MAX_PATHS:
+    _, (_, n_old) = GROWTH_PATH_CACHE.popitem(last=False)
+    _growth_path_cache_n_paths -= n_old
 ################################################################################
 
 class PuzzleContradiction(Exception):
@@ -81,6 +101,10 @@ class CrustPuzzle:
     self.region_grid = np.zeros((9,9),dtype=int)
     self.region_candidates = np.ones((9,9,9),dtype=int)
     self.cell_connections = np.zeros((9,9,9,9),dtype=int)
+    # get_avail_neighs/get_connected_neighs results, valid as long as
+    # cell_connections is neither changed nor replaced (see _neigh_cache_for)
+    self._neigh_cache = {}
+    self._neigh_cache_owner = None
     self.disregions = []
     #self.growth_paths = []
     self.growth_paths = {}
@@ -430,10 +454,12 @@ class CrustPuzzle:
   def set_connected(self,i,j,i2,j2):
     self.cell_connections[i,j,i2,j2] = 1
     self.cell_connections[i2,j2,i,j] = 1
+    self._neigh_cache_owner = None
     
   def set_disconnected(self,i,j,i2,j2):
     self.cell_connections[i,j,i2,j2] = -1
     self.cell_connections[i2,j2,i,j] = -1
+    self._neigh_cache_owner = None
     
   #def disconnect_cells(self)
     
@@ -524,9 +550,9 @@ class CrustPuzzle:
     res = []
     for pair in self.disregions:
       if reg_id in pair:
-        pair_copy = pair.copy()
-        pair_copy.remove(reg_id)
-        res.append(list(pair_copy)[0])
+        for R in pair:
+          if R != reg_id:
+            res.append(R)
     return res
   
   def disconnect_regions(self,reg1,reg2):
@@ -687,19 +713,34 @@ class CrustPuzzle:
     
   # from neighbouring cells, returns ones which could be connected, but currently aren't
   # i.e. these are potential "growth paths" for a region
+  #
+  # Performance: these are called millions of times, and reading single
+  # entries of the numpy array is slow, so the results are cached until a
+  # connection changes. They return a copy, so callers may change it.
+  def _neigh_cache_for(self):
+    # also catches cell_connections being replaced, e.g. in quick_copy()
+    if self._neigh_cache_owner is not self.cell_connections:
+      self._neigh_cache = {}
+      self._neigh_cache_owner = self.cell_connections
+    return self._neigh_cache
+
   def get_avail_neighs(self,i,j):
-    neighbours = set()
-    for cell in one_step_from(i,j):
-      if self.possible_connection(i,j,*cell):
-        neighbours = neighbours.union({cell})      
-    return neighbours
+    cache = self._neigh_cache_for()
+    key = (i,j,0)
+    if key not in cache:
+      i,j = int(i),int(j)
+      conn = self.cell_connections[i,j]
+      cache[key] = {cell for cell in one_step_from(i,j) if conn[cell]==0}
+    return set(cache[key])
   
   def get_connected_neighs(self,i,j):
-    neighbours = set()
-    for cell in one_step_from(i,j):
-      if self.is_connected(i,j,*cell):
-        neighbours = neighbours.union({cell})      
-    return neighbours
+    cache = self._neigh_cache_for()
+    key = (i,j,1)
+    if key not in cache:
+      i,j = int(i),int(j)
+      conn = self.cell_connections[i,j]
+      cache[key] = {cell for cell in one_step_from(i,j) if conn[cell]==1}
+    return set(cache[key])
   
   def get_reg_avail_neighs(self,reg_id):
     neighbours = set()
@@ -911,6 +952,42 @@ class CrustPuzzle:
     region_cells = {R: self.get_region_coords(R) for R in self.get_regions()}
     region_mask = {R: cells_to_mask(cells) for R,cells in region_cells.items()}
     return neighbours, disconnected_mask, region_of, region_cells, region_mask
+
+  def _growth_path_key(self,reg_id,tables):
+    # Everything get_growth_paths_to_all(reg_id) reads, so equal keys mean
+    # equal results.
+    # A path adds at least one cell per step and ends at 9 cells, so from a
+    # region of n cells the search adds cells at most 9-n steps away, and looks
+    # at cells one step further (and rejects them as too big). "reach" is that
+    # area, where entering a region always takes the whole region along.
+    neighbours, disconnected_mask, region_of, region_cells, region_mask = tables
+    start_cells = self.get_region_coords(reg_id)
+    start_mask = cells_to_mask(start_cells)
+    reach = start_mask
+    layer = start_cells
+    for _ in range(10 - len(start_cells)):
+      new = 0
+      for cell in layer:
+        new |= cells_to_mask(neighbours[cell])
+      new &= ~reach
+      for cell in mask_to_cells(new):
+        if region_of[cell] != 0:
+          new |= region_mask[region_of[cell]]
+      new &= ~reach
+      if not new:
+        break
+      reach |= new
+      layer = mask_to_cells(new)
+    # cells are listed in a fixed order, so equal states give equal keys
+    cells = [cell for cell in ALL_CELLS if reach & CELL_BIT[cell]]
+    return (
+      reg_id, start_mask, reach,
+      # the first frontier also depends on disconnections from reg_id
+      tuple(self.is_disconnected_from_reg(cell,reg_id) for cell in cells),
+      tuple(int(region_of[cell]) for cell in cells),
+      tuple(cells_to_mask(neighbours[cell]) for cell in cells),
+      tuple(disconnected_mask[cell] & reach for cell in cells),
+    )
   
   def get_growth_paths_to_all(self,reg_id,tables=None):
     # Finds every way region reg_id can grow to 9 cells.
@@ -929,8 +1006,8 @@ class CrustPuzzle:
     #    states is then a single integer operation
     #  - neighbours, disconnected cells and regions are looked up in tables
     #    built once beforehand (the puzzle doesn't change during the search)
-    # The frontier (cells that could be added next) is still a set of
-    # coordinates built exactly as before, so paths are found in the same order.
+    #  - the frontier (cells that could be added next) is a bitmask too, and
+    #    what a cell adds when it joins is looked up by its bit index
     
     if tables is None:
       tables = self._growth_path_tables()
@@ -940,28 +1017,46 @@ class CrustPuzzle:
     start_cells = self.get_region_coords(reg_id)
     initial_region = frozenset(start_cells)
     start_mask = cells_to_mask(start_cells)
+    # cells that already belong to some region
+    assigned_mask = 0
+    for mask in region_mask.values():
+      assigned_mask |= mask
     
-    initial_frontier = set()
+    initial_frontier = 0
     for cell in initial_region:
       for nb in neighbours[cell]:
         if nb not in initial_region:
           if not self.is_disconnected_from_reg(nb,reg_id):
-            initial_frontier.add(nb)
-            
+            initial_frontier |= CELL_BIT[nb]
+
+    # per cell (by bit index): the cells added when it joins (the cell, or its
+    # whole region), their neighbours, and the cells it is disconnected from
+    add_mask_of = []
+    add_neighbours_of = []
+    disconnected_of = []
+    for cell in ALL_CELLS:
+      R = region_of[cell]
+      add_cells = region_cells[R] if R != 0 else (cell,)
+      add_mask_of.append(region_mask[R] if R != 0 else CELL_BIT[cell])
+      nb_mask = 0
+      for c in add_cells:
+        for nb in neighbours[c]:
+          nb_mask |= CELL_BIT[nb]
+      add_neighbours_of.append(nb_mask)
+      disconnected_of.append(disconnected_mask[cell])
+
     results = {}
     results[0] = []
     seen_states = {start_mask}
     Q = deque([(start_mask,initial_frontier)])
     while Q:
       current_mask, frontier = Q.popleft()
-      for next_cell in frontier:
-        next_cell_reg = region_of[next_cell]
-        if next_cell_reg == 0:
-          add_cells = {next_cell}
-          add_mask = CELL_BIT[next_cell]
-        else:
-          add_cells = region_cells[next_cell_reg]
-          add_mask = region_mask[next_cell_reg]
+      todo = frontier
+      while todo:
+        lowest = todo & -todo
+        todo ^= lowest
+        k = lowest.bit_length() - 1
+        add_mask = add_mask_of[k]
         new_mask = current_mask | add_mask
         n_cells = new_mask.bit_count()
         if n_cells > target_size or new_mask in seen_states:
@@ -969,19 +1064,29 @@ class CrustPuzzle:
         seen_states.add(new_mask)
         if n_cells == target_size:
           path = new_mask & ~start_mask
-          regs_in_this = {region_of[c] for c in mask_to_cells(path)}
-          regs_in_this.add(reg_id)
+          # regions of the path's cells (0 for cells without a region),
+          # looking only at the few cells that have a region
+          regs_in_this = {reg_id}
+          if path & ~assigned_mask:
+            regs_in_this.add(0)
+          rest = path & assigned_mask
+          while rest:
+            low = rest & -rest
+            regs_in_this.add(region_of[ALL_CELLS[low.bit_length() - 1]])
+            rest ^= low
           for R in regs_in_this - {reg_id}:
             results.setdefault(R,[]).append(path)
           results[0].append(path)
           continue
-        new_frontier = set(frontier) - add_cells
-        for c in add_cells:
-          for nb in neighbours[c]:
-            # nb can join unless it is already in the region,
-            # or some cell of the region is disconnected from it
-            if not (new_mask & (CELL_BIT[nb] | disconnected_mask[nb])):
-              new_frontier.add(nb)
+        # cells still in the frontier stay there; a new neighbour can join
+        # unless some cell of the region is disconnected from it
+        new_frontier = frontier & ~add_mask
+        new_cells = add_neighbours_of[k] & ~new_mask & ~new_frontier
+        while new_cells:
+          low = new_cells & -new_cells
+          new_cells ^= low
+          if not (new_mask & disconnected_of[low.bit_length() - 1]):
+            new_frontier |= low
         Q.append((new_mask,new_frontier))
         
     return results
@@ -998,7 +1103,15 @@ class CrustPuzzle:
       tables = self._growth_path_tables()
       self.growth_paths = {}
       for reg_id in self.get_regions():
-        self.growth_paths[reg_id] = self.get_growth_paths_to_all(reg_id,tables)
+        key = self._growth_path_key(reg_id,tables)
+        cached = GROWTH_PATH_CACHE.get(key)
+        if cached is not None:
+          GROWTH_PATH_CACHE.move_to_end(key)
+          self.growth_paths[reg_id] = cached[0]
+        else:
+          results = self.get_growth_paths_to_all(reg_id,tables)
+          _cache_growth_paths(key,results)
+          self.growth_paths[reg_id] = results
     finally:
       if gc_was_enabled:
         gc.enable()

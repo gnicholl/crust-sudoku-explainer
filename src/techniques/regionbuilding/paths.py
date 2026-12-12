@@ -2,7 +2,7 @@
 from collections import deque
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import one_step_from, cells_to_mask, mask_to_cells
-from src.techniques.helpers import get_cells_n_steps_away, get_disconnected_groups
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups
 
 # helpers ######################################################################
 
@@ -433,11 +433,8 @@ def smother_regions(puzzle,hyp_reg):
     if not (puzzle.get_region_coords(reg_id) & hyp_reg):
       cur_len = len(puzzle.get_region_coords(reg_id))
       if cur_len < 9:
-        all_cells = set()
-        for n in range(1,9-cur_len+1):
-          all_cells = all_cells.union(get_cells_n_steps_away(puzzle,reg_id,n,hyp_reg))
-          if (cur_len + len(all_cells))>=9:
-            break
+        # the region is smothered if it can't reach enough cells to grow to 9
+        all_cells = get_cells_within_n_steps(puzzle,reg_id,9-cur_len,hyp_reg,limit=9-cur_len)
         if (cur_len + len(all_cells))<9:
           return True
   return False
