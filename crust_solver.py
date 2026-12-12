@@ -13,6 +13,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 #   the list of techniques and the solving loop live in src/solver.py,
 #   so that this script and the browser version behave the same way
 from src.solver import (
+  PuzzleContradiction,
   build_techniques,
   puzzle_from_file,
   solve,
@@ -37,8 +38,12 @@ puzzle.draw()
 
 # the main loop: tries techniques in order until none of them make progress
 # (set verbose=False if you don't want text output of the steps being taken)
-solved = solve(puzzle, list_of_techniques, verbose=True)
-print("puzzle solved!" if solved else "solver got stuck, puzzle not solved", flush=True)
+# (if the clues have no solution, the solver stops with a contradiction)
+try:
+  solved = solve(puzzle, list_of_techniques, verbose=True)
+  print("puzzle solved!" if solved else "solver got stuck, puzzle not solved", flush=True)
+except PuzzleContradiction as e:
+  print(e, flush=True)
 
 # gives a breakdown of each technique used, how many times used, and their difficulty levels
 print_summary(list_of_techniques)

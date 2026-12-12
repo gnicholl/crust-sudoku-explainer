@@ -61,6 +61,13 @@ def mask_to_cells(mask):
   return cells
 ################################################################################
 
+class PuzzleContradiction(Exception):
+  # raised when the puzzle reaches a state that no solution can have,
+  # e.g. a spire whose minimum height is larger than its maximum height.
+  # On the real puzzle this means the clues have no solution; inside a
+  # trial & error copy it means the assumption that was tried is wrong.
+  pass
+
 # CrustPuzzle class ############################################################
 
 class CrustPuzzle:
@@ -250,6 +257,11 @@ class CrustPuzzle:
       return self.right_max[i]
     
   def set_min(self,side,i,new):
+    if new > self.get_max(side,i):
+      raise PuzzleContradiction(
+        "spire " + str((side,i)) + " would need at least " + str(new)
+        + " cells but has at most " + str(self.get_max(side,i))
+      )
     if side=="bottom":
       self.bottom_min[i] = new
     if side=="top":
@@ -261,6 +273,11 @@ class CrustPuzzle:
     self.spires[(side,i)].set_min(new)
   
   def set_max(self,side,i,new):
+    if new < self.get_min(side,i):
+      raise PuzzleContradiction(
+        "spire " + str((side,i)) + " would have at most " + str(new)
+        + " cells but needs at least " + str(self.get_min(side,i))
+      )
     if side=="bottom":
       self.bottom_max[i] = new
     if side=="top":
@@ -727,6 +744,11 @@ class CrustPuzzle:
         if sum(self.candidates[i,j])==0:
           return False
         
+    # check if any spire's minimum height is above its maximum height
+    for side,i in self.spires.keys():
+      if self.get_min(side,i) > self.get_max(side,i):
+        return False
+
     # check if any spires go beyond maximum height
     for side,i in self.spires.keys():
       thecoords = self.get_side_coords(side,i)

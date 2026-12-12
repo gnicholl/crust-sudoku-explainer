@@ -10,7 +10,7 @@ import io
 
 import matplotlib.pyplot as plt
 
-from src.crustpuzzle.crustpuzzle import CrustPuzzle
+from src.crustpuzzle.crustpuzzle import CrustPuzzle, PuzzleContradiction
 import src.techniques.classic as classic
 import src.techniques.spires as spires
 import src.techniques.regionbuilding.basic as basic
@@ -182,19 +182,22 @@ def puzzle_from_file(filename):
 
 # solving ######################################################################
 
-class PuzzleContradiction(Exception):
-  pass
-
-
 def solve_step(puzzle, techniques, verbose=True):
   # applies the first technique (in list order) that makes progress
   # returns that technique, or None if no technique applies
   # techniques assume a consistent grid, so stop before running them on a contradiction
   if not puzzle.is_valid_state():
     raise PuzzleContradiction("the grid has reached a contradiction, so the puzzle has no solution")
+  # a technique can also run into a contradiction itself (raises PuzzleContradiction)
   for tech in techniques:
     #print("trying " + type(tech).__name__ + "....",flush=True)
-    if tech.apply(puzzle):
+    try:
+      applied = tech.apply(puzzle)
+    except PuzzleContradiction as e:
+      raise PuzzleContradiction(
+        "the puzzle has no solution, " + type(tech).__name__ + " found a contradiction: " + str(e)
+      ) from None
+    if applied:
       if verbose:
         tech.msg() # prints the step that was taken
       return tech

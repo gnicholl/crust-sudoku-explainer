@@ -4,7 +4,7 @@ import numpy as np
 import itertools
 import builtins
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import min_cells
+from src.crustpuzzle.crustpuzzle import min_cells, PuzzleContradiction
 
 # helpers ######################################################################
 
@@ -398,6 +398,12 @@ class KillerCombosAdjustHeight(Technique):
           
         for L in to_remove:  
           thespire.remove_length(L)
+        
+        if not thespire.killer_combos:
+          raise PuzzleContradiction(
+            "no killer combo fits spire " + str((side,i))
+            + " (clue " + str(thespire.get_clue()) + ")"
+          )
             
         if new_min > thespire.min_len:
           puzzle.set_min(side,i,new_min)
