@@ -2,6 +2,7 @@
 import numpy as np
 import builtins
 from src.techniques.headclasses import *
+from src.techniques.helpers import get_cells_n_steps_away
 
 
 # Naked Singles
@@ -763,14 +764,38 @@ class XYZWing(Technique):
 
 
 ### X-CHAINS ###################################################################
+def can_be_d(puzzle, cell, d):
+  return puzzle.solution[cell] == d or (not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d))
+
+
+def region_is_complete_for_digit(puzzle, reg_id, d):
+  # A complete region holds its d. An incomplete region still needs a d too:
+  # if none of the cells it can still reach can be d, its d must be among its
+  # current cells, so for d it is "pseudo complete".
+  region = puzzle.get_region_coords(reg_id)
+  if puzzle.is_complete_region(reg_id):
+    return True
+  reachable = set()
+  for n in range(1, 9-len(region)+1):
+    reachable |= get_cells_n_steps_away(puzzle, reg_id, n)
+  return not any(can_be_d(puzzle, cell, d) for cell in reachable - set(region))
+
+
 def strong_link_houses(puzzle, d):
   # houses where d is not solved yet and has exactly two candidate cells left:
   # one of the two cells must be d (a "strong link").
-  # Regions only count once they are complete, otherwise d could still be in
-  # a cell that isn't known to belong to the region yet.
+  # Regions count once they are complete or pseudo complete for d (see
+  # region_is_complete_for_digit), otherwise d could still be in a cell
+  # that isn't known to belong to the region yet.
   houses = [[(i,j) for j in range(9)] for i in range(9)]
   houses += [[(i,j) for i in range(9)] for j in range(9)]
-  houses += [puzzle.get_region_coords(reg_id) for reg_id in puzzle.get_regions() if puzzle.is_complete_region(reg_id)]
+  for reg_id in puzzle.get_regions():
+    region = puzzle.get_region_coords(reg_id)
+    # cheap checks first: the reach search is only needed for a possible strong link
+    d_cells = [cell for cell in region if can_be_d(puzzle, cell, d)]
+    if len(d_cells) == 2 and all(puzzle.solution[cell] != d for cell in d_cells):
+      if region_is_complete_for_digit(puzzle, reg_id, d):
+        houses.append(region)
   pairs = []
   for house in houses:
     if any(puzzle.solution[cell] == d for cell in house):
