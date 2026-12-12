@@ -597,7 +597,7 @@ class CrustPuzzle:
         else:
           oth_reg_list.append(reg_id)
       if len(fin_reg_list)>1:
-        raise ValueError("combine_regions: trying to combine two final regions")
+        raise PuzzleContradiction("two final regions would have to be combined: " + str(fin_reg_list))
       if len(fin_reg_list)==1:
         reglist = fin_reg_list + oth_reg_list # make sure final region is first
     

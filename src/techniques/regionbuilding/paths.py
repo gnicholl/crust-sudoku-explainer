@@ -315,6 +315,13 @@ class AllPathsLead(Technique):
       puzzle.init_growth_paths()
       puzzle.need_to_update_paths = False
     
+    # Collect every pair first and combine them all in one step: each pair is
+    # a valid conclusion from the same grid, and the paths take long to
+    # rebuild after every single combine (e.g. when a whole corner can only be
+    # reached through one cell, see issue #17).
+    # Regions are remembered by one of their cells, since combining changes
+    # region ids.
+    pairs = []
     for reg1 in puzzle.get_regions():
       if len(puzzle.get_region_coords(reg1)) < 9:
         
@@ -322,11 +329,19 @@ class AllPathsLead(Technique):
         for reg2 in puzzle.growth_paths[reg1].keys():
           if reg2>0:
             if len(puzzle.growth_paths[reg1][reg2]) == len(puzzle.growth_paths[reg1][0]):
-              self.post_combine_regions(reg1,reg2)
-              puzzle.combine_regions([reg1,reg2]) 
-              return True
+              pairs.append((
+                next(iter(puzzle.get_region_coords(reg1))),
+                next(iter(puzzle.get_region_coords(reg2))),
+              ))
+    
+    for cell1,cell2 in pairs:
+      reg1 = puzzle.region_grid[cell1]
+      reg2 = puzzle.region_grid[cell2]
+      if reg1 != reg2:
+        self.post_combine_regions(reg1,reg2)
+        puzzle.combine_regions([reg1,reg2])
             
-    return False
+    return bool(pairs)
             
 # class DisconnectedReg2Cell(Technique):
 #   def __init__(self):
