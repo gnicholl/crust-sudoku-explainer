@@ -5,6 +5,7 @@ import itertools
 import builtins
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import min_cells, PuzzleContradiction
+from src.techniques.helpers import spire_lengths_in_region
 
 # helpers ######################################################################
 
@@ -1185,6 +1186,76 @@ class KillerCombosInBetweenSpires(Technique):
       for combo in all_combos
       if d in combo
     )
+
+
+
+class BlindSpotSums(Technique):
+  def __init__(self,difficulty):
+    super().__init__(
+      message="Blind Spot Sum: in a complete region, the cells outside one side's spires sum to 45 minus that side's clues",
+      difficulty=difficulty
+    )
+    if self.difficulty==3:
+      # this represents the naive number of combos for a 9 (or 36) clue
+      self.max_n_combos = 4
+      
+    elif self.difficulty==5:
+      # this represents the naive number of combos for a 14 (or 31) clue
+      self.max_n_combos = 8
+      
+    elif self.difficulty==7:
+      # 23 is the maximum number of combos (seen for clues 21 to 24)
+      self.max_n_combos = 16
+      
+    elif self.difficulty==9:
+      self.max_n_combos = math.inf
+      
+    else:
+      raise ValueError("BlindSpotSums(): difficulty is 3, 5, 7, or 9")
+    
+  def check_tech(self,puzzle):
+    # In a complete region the height of every spire starting in it is known:
+    # it runs until the line leaves the region. Looking from one side, the
+    # region's cells outside that side's spires (its "blind spots", e.g. the
+    # cells of a spire without a clue) hold the remaining digits, so they sum
+    # to 45 minus that side's clues: a killer cage of their own (issue #37).
+    flag = False
+    
+    for reg_id in puzzle.get_completed_regions():
+      coords = set(puzzle.get_region_coords(reg_id))
+      lengths = spire_lengths_in_region(puzzle,coords)
+      
+      for side in ["top","bottom","left","right"]:
+        side_spires = [(i,L) for (spire_side,i),L in lengths.items() if spire_side == side]
+        if not side_spires:
+          continue
+        blind_spots = set(coords)
+        for i,L in side_spires:
+          blind_spots -= set(puzzle.get_side_coords(side,i)[:L])
+        if not blind_spots:
+          continue
+        blind_spots = sorted(blind_spots)
+        target_sum = 45 - sum(puzzle.get_clue(side,i) for i,L in side_spires)
+        
+        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in blind_spots}
+        allowed_digits = set().union(*cands.values())
+        all_combos = killer_combos2(len(blind_spots),target_sum,allowed_digits)
+        if len(all_combos) > self.max_n_combos:
+          continue
+        
+        for cell in blind_spots:
+          other_cands = [cands[other] for other in blind_spots if other != cell]
+          for d in sorted(cands[cell]):
+            if not any(
+              is_valid_combo(combo - {d},other_cands)
+              for combo in all_combos
+              if d in combo
+            ):
+              puzzle.unset_candidate(*cell,d)
+              self.post_unset_candidate(*cell,d)
+              flag = True
+              
+    return flag
 
 
 

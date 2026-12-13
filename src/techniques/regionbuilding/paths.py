@@ -3,7 +3,7 @@ import numpy as np
 from collections import deque
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import one_step_from, cells_to_mask, mask_to_cells, ALL_CELLS
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region
 
 # helpers ######################################################################
 
@@ -112,20 +112,6 @@ def max_sum_lessthan_45(puzzle,hyp_reg):
 
 
 
-
-
-def spire_lengths_in_region(puzzle,hyp_reg):
-  # (side,i) -> height of every spire whose first cell is in the complete
-  # region hyp_reg: the spire runs until the line leaves the region
-  lengths = {}
-  for side,i in puzzle.spires.keys():
-    side_coords = puzzle.get_side_coords(side,i)
-    if side_coords[0] in hyp_reg:
-      L = 0
-      while L < 9 and side_coords[L] in hyp_reg:
-        L += 1
-      lengths[(side,i)] = L
-  return lengths
 
 
 def distinct_digits_can_sum(digit_sets,target):
