@@ -663,6 +663,50 @@ class KillerLockedDigits(Technique):
     return flag  
 
 
+class KillerLockedDigitsByHeight(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Locked in Killer Combos by height: a digit fits no height of the spire, neither in the spire nor beyond it",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    # For a cell in the line of a spire whose height isn't known yet (between
+    # its minimum and maximum height), try every height the spire can still
+    # have: if the cell is in the spire, a digit must be in one of the killer
+    # combos of that height; if it is beyond the spire, a digit that is in all
+    # combos of that height is already used in the line. A digit that fits no
+    # height can't be in the cell (issue #43).
+    # E.g. Crust of Void III: the 20 at the top of C8 is 3 long with R1C8-R3C8
+    # = 5+6+9 or 5+7+8, or 4 long with R3C8 + R4C8 = 1+4 or 2+3. R4C8 can't be
+    # 5: with height 4 it is in the spire, which has no 5, with height 3 the 5
+    # is in R1C8-R3C8.
+    flag = False
+    for side,i in puzzle.spires.keys():
+      puzzle.update_spire(side,i)
+      thespire = puzzle.spires[(side,i)]
+      lengths = list(thespire.get_cur_lengths())
+      if len(lengths) < 2:
+        continue
+      thecoords = puzzle.get_side_coords(side,i)
+      in_spire = {L: set().union(*thespire.killer_combos[L]) for L in lengths}
+      in_all = {L: set.intersection(*[set(combo) for combo in thespire.killer_combos[L]]) if thespire.killer_combos[L] else set(range(1,10)) for L in lengths}
+      for k in range(min(lengths),max(lengths)):
+        cell = thecoords[k]
+        for d in puzzle.get_candidate_digits(*cell):
+          fits = any(
+            (d in in_spire[L]) if k < L else (d not in in_all[L])
+            for L in lengths
+          )
+          if not fits:
+            puzzle.unset_candidate(*cell,d)
+            self.post_unset_candidate(*cell,d)
+            flag = True
+      if flag:
+        return True
+    return False
+
+
 class KillerForcing(Technique):
   def __init__(self,difficulty):
     super().__init__(
@@ -958,6 +1002,71 @@ class KillerComboCombos(Technique):
                   
     return flag  
 
+
+
+class KillerCombosCrossing(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Killer Combos Crossing: a row spire and a column spire of the same region share exactly the digit of their crossing cell",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    # A row spire and a column spire headed in the same region: all their
+    # cells are in the region, so a digit in both spires is in the cell where
+    # they cross (if both reach it), and nowhere else. A pair of combos fits
+    # only if it shares exactly one digit (a candidate of the crossing cell)
+    # when both spires reach that cell, and no digit when they don't. Combos
+    # (of any height) without a fitting combo of the other spire go (issue #43).
+    # E.g. Crust of Void III: 20 at the bottom of C8 (569 or 578 when 3 long,
+    # 1469, 1478, 2369 or 2378 when 4 long) and 20 on the right of R9 (crossing
+    # at R9C8, a 6-9). R9 being 4 long (1469, 1478, 2369, 2378) would share
+    # both 6 and 9 (or 7 and 8) or none of them with any combo of C8.
+    for reg_id in puzzle.get_regions():
+      row_spires = []
+      col_spires = []
+      for side in ["left","right"]:
+        row_spires += puzzle.get_region_spire_ids(reg_id,side)
+      for side in ["top","bottom"]:
+        col_spires += puzzle.get_region_spire_ids(reg_id,side)
+      for key1 in row_spires:
+        for key2 in col_spires:
+          for key in [key1,key2]:
+            puzzle.update_spire(*key)
+          spire1 = puzzle.spires[key1]
+          spire2 = puzzle.spires[key2]
+          coords1 = puzzle.get_side_coords(*key1)
+          coords2 = puzzle.get_side_coords(*key2)
+          cross = (key1[1],key2[1])
+          k1 = coords1.index(cross)
+          k2 = coords2.index(cross)
+          cross_cands = set(puzzle.get_candidate_digits(*cross))
+          fits1 = set()
+          fits2 = set()
+          for L1 in spire1.get_cur_lengths():
+            for combo1 in spire1.killer_combos[L1]:
+              for L2 in spire2.get_cur_lengths():
+                for combo2 in spire2.killer_combos[L2]:
+                  shared = set(combo1) & set(combo2)
+                  if k1 < L1 and k2 < L2:
+                    ok = len(shared) == 1 and shared <= cross_cands
+                  else:
+                    ok = not shared
+                  if ok:
+                    fits1.add((L1,frozenset(combo1)))
+                    fits2.add((L2,frozenset(combo2)))
+          flag = False
+          for key,spire,fits in [(key1,spire1,fits1),(key2,spire2,fits2)]:
+            for L in list(spire.get_cur_lengths()):
+              keep_combos = [combo for combo in spire.killer_combos[L] if (L,frozenset(combo)) in fits]
+              rm_combos = [combo for combo in spire.killer_combos[L] if (L,frozenset(combo)) not in fits]
+              if rm_combos:
+                spire.killer_combos[L] = keep_combos
+                self.post_rm_killer_combos(*key,rm_combos)
+                flag = True
+          if flag:
+            return True
+    return False
 
 
 class KillerComboCombos2(Technique):

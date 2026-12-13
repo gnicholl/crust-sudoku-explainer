@@ -76,6 +76,7 @@ def build_techniques():
     paths.EnclosedAreas(), # 3
     fregs.Seeding1(), # 5
     classic.Swordfish(), # 5
+    classic.NakedQuads(), # 5
     classic.JigsawSwordfish(), # 5
     classic.FinnedXWing(), # 5
     classic.YWing(), # 5
@@ -97,7 +98,9 @@ def build_techniques():
     spires.SpireOverlapMinSums(), # 5
     spires.BlindSpotMax(), # 5
     spires.KillerLockedDigits(5), # 5
+    spires.KillerLockedDigitsByHeight(), # 5
     spires.KillerComboCombos(5), # 5
+    spires.KillerCombosCrossing(), # 5
     spires.KillerComboCombos2(5), # 5
     spires.KillerForcing(5), # 5
     spires.KillerInteractions(5), # 5

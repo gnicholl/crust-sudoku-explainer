@@ -1,4 +1,5 @@
 
+import itertools
 import numpy as np
 import builtins
 from src.techniques.headclasses import *
@@ -992,3 +993,38 @@ class FinnedXWing(Technique):
 
 
 
+
+
+# Naked Quads
+
+class NakedQuads(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Classic technique: naked quads",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    # four cells of a row, column or region with only four candidates between
+    # them: those four digits go there and nowhere else in the row, column or
+    # region. E.g. Crust of Void III: R1C8, R2C8, R8C8 and R9C8 are all 6789.
+    houses = [[(i,j) for j in range(9)] for i in range(9)]
+    houses += [[(i,j) for i in range(9)] for j in range(9)]
+    houses += [sorted(puzzle.get_region_coords(reg_id)) for reg_id in puzzle.get_regions()]
+    for cells in houses:
+      free = [cell for cell in cells if len(puzzle.get_candidate_digits(*cell)) > 1]
+      for quad in itertools.combinations(free,4):
+        digits = set().union(*[set(puzzle.get_candidate_digits(*cell)) for cell in quad])
+        if len(digits) != 4:
+          continue
+        flag = False
+        for cell in cells:
+          if cell in quad:
+            continue
+          for d in sorted(digits & set(puzzle.get_candidate_digits(*cell))):
+            puzzle.unset_candidate(*cell,d)
+            self.post_unset_candidate(*cell,d)
+            flag = True
+        if flag:
+          return True
+    return False

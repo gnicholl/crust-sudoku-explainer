@@ -104,8 +104,14 @@ There are a few different ways we use killer combos:
 	* e.g. in Crust of Void III, the same holds for the region with 20 on the right of R8 and R9 and 20 at the bottom of C8: R8C8 + R9C8 ≥ 15. All four cells are in C8, and 6+7+8+9 = 30, so both pairs are exactly 15. Both regions are just their three 20-spires, and R7C8 (+ R6C8) = 20 - 15 = 5.
 * Killer Locked Digits
 	* If all combos in a spire contain the same digit, we can eliminate that digit from elsewhere in the row/column and the spire's region.
+* Killer Locked Digits by height
+	* for a cell that is in the spire for some heights and beyond it for others: a digit can't be in the cell if, for every height, it is in none of the combos (cell in the spire) or in all of them (cell beyond the spire, the digit is already used in the line).
+	* e.g. in Crust of Void III, the 20 at the top of C8 is R1C8-R3C8 = 569 or 578, or R1C8-R4C8 = 1469, 1478, 2369 or 2378. R4C8 can't be 5: if the spire is 4 long, it has no 5; if it is 3 long, the 5 is in R1C8-R3C8.
 * Killer Combo Combos
 	* Looks at combinations of killer combos from two spires to see if any are invalid.
+* Killer Combos Crossing
+	* a row spire and a column spire headed in the same region: all their cells are in the region, so they share a digit only in the cell where they cross. A pair of combos fits only if it shares exactly one digit (a candidate of the crossing cell) when both spires reach that cell, and no digit when they don't. Combos (of any height) without a fitting combo of the other spire are removed.
+	* e.g. in Crust of Void III, the 20 at the bottom of C8 is 569 or 578 (3 long) or 1469, 1478, 2369 or 2378 (4 long), and crosses the 20 on the right of R9 at R9C8 (6-9). If R9 were 4 long (1469, 1478, 2369 or 2378), it would share two digits (6 and 9 or 7 and 8) or none with every combo of C8. So R9 is 3 long and the bottom right region can't take R9C6.
 * Killer Combo Combos II
 	* Same, but looks at two spires across from each other in the same row or column
 * Killer Forcing
