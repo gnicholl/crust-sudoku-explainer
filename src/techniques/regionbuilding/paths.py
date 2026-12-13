@@ -114,6 +114,82 @@ def max_sum_lessthan_45(puzzle,hyp_reg):
 
 
 
+def spire_lengths_in_region(puzzle,hyp_reg):
+  # (side,i) -> height of every spire whose first cell is in the complete
+  # region hyp_reg: the spire runs until the line leaves the region
+  lengths = {}
+  for side,i in puzzle.spires.keys():
+    side_coords = puzzle.get_side_coords(side,i)
+    if side_coords[0] in hyp_reg:
+      L = 0
+      while L < 9 and side_coords[L] in hyp_reg:
+        L += 1
+      lengths[(side,i)] = L
+  return lengths
+
+
+def distinct_digits_can_sum(digit_sets,target):
+  # can each set give a different digit, with the digits summing to target?
+  digit_sets = sorted(digit_sets,key=len)
+  n = len(digit_sets)
+  failed = set()
+  def search(k,used,remaining):
+    if k == n:
+      return remaining == 0
+    if (k,used,remaining) in failed:
+      return False
+    for d in digit_sets[k]:
+      if d <= remaining and not used & (1 << d):
+        if search(k+1,used | (1 << d),remaining-d):
+          return True
+    failed.add((k,used,remaining))
+    return False
+  return search(0,0,target)
+
+
+def blind_spot_sum_invalid(puzzle,hyp_reg):
+  # For a complete region, the height of each spire starting in it is known:
+  # it runs until the line leaves the region. Looking from one side, the
+  # region's cells outside that side's spires ("blind spots") must sum to 45
+  # minus the side's clues. Their digits are also limited by the spires from
+  # the other sides that cover them, at their now known heights.
+  # E.g. (issue #31) a region of R6C7 + R6789C89 has 24 and 15 at the bottom
+  # of C8 and C9, so the blind spot R6C7 is 45-24-15 = 6, but it is also in
+  # the 24 from the right of R6, which has 3 cells (7,8,9) => contradiction.
+  hyp_reg = set(hyp_reg)
+  if len(hyp_reg) != 9:
+    return False
+  lengths = spire_lengths_in_region(puzzle,hyp_reg)
+  
+  # digits each cell can have: its candidates, limited by every spire covering it
+  allowed = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in hyp_reg}
+  for (side,i),L in lengths.items():
+    combos = puzzle.spires[(side,i)].killer_combos.get(L,[])
+    spire_digits = set().union(*combos)
+    for cell in puzzle.get_side_coords(side,i)[:L]:
+      allowed[cell] &= spire_digits
+  if any(not digits for digits in allowed.values()):
+    return True
+  
+  for side in ["top","bottom","left","right"]:
+    spire_sum = 0
+    blind_spots = set(hyp_reg)
+    for (spire_side,i),L in lengths.items():
+      if spire_side == side:
+        spire_sum += puzzle.get_clue(side,i)
+        blind_spots -= set(puzzle.get_side_coords(side,i)[:L])
+    if spire_sum == 0:
+      continue
+    if not distinct_digits_can_sum([allowed[cell] for cell in blind_spots],45-spire_sum):
+      return True
+  return False
+
+
+
+
+
+
+
 class PathChecking(Technique):
   def __init__(self,difficulty):
     super().__init__(
@@ -125,13 +201,13 @@ class PathChecking(Technique):
       self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45]
     elif self.difficulty==5:
       self.max_naive_paths = 10
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==7:
       self.max_naive_paths = 15
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==9:
       self.max_naive_paths = 50
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     else:
       raise ValueError("bad!")
     
@@ -211,13 +287,13 @@ class HeightChecking(Technique):
       self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45]
     elif self.difficulty==5:
       self.max_naive_paths = 10
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==7:
       self.max_naive_paths = 15
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==9:
       self.max_naive_paths = 50
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     else:
       raise ValueError("bad!")
     
