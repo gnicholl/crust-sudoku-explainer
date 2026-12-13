@@ -116,6 +116,20 @@ The difference is that for each spire, we try to extend it to its maximum possib
 height to see if this results in 0 valid paths. If so, then the maximum height is not possible.
 Difficulty levels and the types of validity checks are all the same.
 
+## Enclosed Areas
+
+Path checking only looks at regions with few enough paths. For regions with many paths,
+this checks single cells instead: what would happen if the region took a cell next to it?
+
+* every other region lies within one group of the cells outside the region. So a group of fewer than 9 cells
+that the region cuts off can't hold another region: all of its cells have to join the region.
+Cells that join take their whole region along, which can cut off more cells.
+* the cell is impossible for the region if it would then have more than 9 cells, two cells that are
+disconnected from each other, or a spire taller than its maximum height.
+* e.g. a region of R1C5-R3C5 with a complete region at R1C1-R4C2 + R4C3. If it took R3C4, it would cut off
+R1C3-R3C3 and R1C4-R2C4, which would have to join it. Then the 4 at the top of C4 would have 3 cells
+(R1C4-R3C4), but it has at most 2. So R3C4 is disconnected from the region.
+
 
 
 
