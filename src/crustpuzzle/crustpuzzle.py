@@ -42,6 +42,14 @@ def one_step_from(i,j):
 
 ALL_DIGITS = tuple(range(1,10))
 
+# the cells of each row/column, listed from the given side's edge inwards
+SIDE_COORDS = {}
+for _i in range(9):
+  SIDE_COORDS[("bottom",_i)] = [(8-j,_i) for j in range(9)]
+  SIDE_COORDS[("top",_i)] = [(j,_i) for j in range(9)]
+  SIDE_COORDS[("left",_i)] = [(_i,j) for j in range(9)]
+  SIDE_COORDS[("right",_i)] = [(_i,8-j) for j in range(9)]
+
 # cells as bits of an int (cell (i,j) -> bit 9*i+j), used to store sets of
 # cells compactly where performance matters
 ALL_CELLS = [(i,j) for i in range(9) for j in range(9)]
@@ -108,6 +116,10 @@ class CrustPuzzle:
     self._neigh_cache = {}
     self._neigh_cache_owner = None
     self.disregions = []
+    # region -> regions it is disconnected from, built from disregions when
+    # needed (see _disregion_index_for)
+    self._disregion_index = None
+    self._disregion_index_owner = None
     #self.growth_paths = []
     self.growth_paths = {}
     self.need_to_update_paths = True
@@ -158,14 +170,13 @@ class CrustPuzzle:
         self.cell_connections[i,j,i,j] = 1
         
     # cells must be disconnected if 9 or more steps away
-    for i in range(9):
-      for j in range(9):
-        for i2 in range(9):
-          for j2 in range(9):
-            if (i > i2) | (j > j2):
-              if (abs(i-i2) + abs(j-j2)) > 8:
-                self.cell_connections[i,j,i2,j2] = -1
-                self.cell_connections[i2,j2,i,j] = -1
+    # (all pairs of cells at once, as this also runs for every trial & error copy)
+    rows = np.arange(9)
+    distance = (
+      abs(rows[:,None,None,None] - rows[None,None,:,None])
+      + abs(rows[None,:,None,None] - rows[None,None,None,:])
+    )
+    self.cell_connections[distance > 8] = -1
                 
     # "solve" given digits
     givens = [[int(givens[i+9*j]) for i in range(9)] for j in range(9)]
@@ -180,6 +191,7 @@ class CrustPuzzle:
         for i in range(len(self.disregions)-1,-1,-1):
           if R in self.disregions[i]:
             del self.disregions[i]
+            self._disregion_index = None
             
   def get_regions(self):
     return [i+1 for i in range(len(self.regions)) if self.regions[i]]
@@ -227,6 +239,10 @@ class CrustPuzzle:
       return self.right[i]
     
   def get_side_coords(self,side,i):
+    # called millions of times: copy the list from the table instead of building it
+    coords = SIDE_COORDS.get((side,i))
+    if coords is not None:
+      return list(coords)
     if side=="bottom":
       return [(8-j,i) for j in range(9)]
     if side=="top":
@@ -549,18 +565,31 @@ class CrustPuzzle:
     self.regions.pop()
     #self.growth_paths.pop()
         
-  def get_disconnected_regions(self,reg_id):
-    res = []
-    for pair in self.disregions:
-      if reg_id in pair:
+  def _disregion_index_for(self):
+    # Performance: get_disconnected_regions() is called very often, and
+    # searching all pairs each time is slow. The index is rebuilt after
+    # disregions changed (or was replaced, e.g. in quick_copy()), and lists the
+    # regions in the same order as the pairs.
+    if self._disregion_index is None or self._disregion_index_owner is not self.disregions:
+      index = {}
+      for pair in self.disregions:
         for R in pair:
-          if R != reg_id:
-            res.append(R)
-    return res
+          index.setdefault(R,[]).extend(S for S in pair if S != R)
+      self._disregion_index = index
+      self._disregion_index_owner = self.disregions
+    return self._disregion_index
+
+  def get_disconnected_regions(self,reg_id):
+    return list(self._disregion_index_for().get(reg_id,()))
   
   def disconnect_regions(self,reg1,reg2):
-    if set([reg1,reg2]) not in self.disregions:
+    if reg1 == reg2:
+      already_disconnected = set([reg1,reg2]) in self.disregions
+    else:
+      already_disconnected = reg2 in self._disregion_index_for().get(reg1,())
+    if not already_disconnected:
       self.disregions.append(set([reg1,reg2]))
+      self._disregion_index = None
       
     for c1 in self.get_region_coords(reg1):
       for c2 in self.get_region_coords(reg2):
@@ -1258,6 +1287,20 @@ class Spire:
     
     self.locked_digits = self.get_locked_digits()
   
+  def copy(self):
+    # Performance: much faster than copy.deepcopy() (used for every trial &
+    # error copy of the puzzle). The lists and sets that can change are
+    # copied; the combos themselves are never changed in place, only
+    # filtered into new lists, so they are shared.
+    new = Spire.__new__(Spire)
+    new.__dict__.update(self.__dict__)
+    new.cells = list(self.cells)
+    new.cell_candidates = [set(digs) for digs in self.cell_candidates]
+    new.allowed_digits = set(self.allowed_digits)
+    new.killer_combos = {L: list(combos) for L,combos in self.killer_combos.items()}
+    new.locked_digits = set(self.locked_digits)
+    return new
+
   def get_killer_combos(self, cage_size, target_sum, allowed_digits):
     return [
         set(comb)

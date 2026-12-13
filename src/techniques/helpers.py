@@ -91,3 +91,17 @@ def get_disconnected_groups(coords):
     subgroups.append(current_subgroup)
 
   return subgroups
+
+
+def spire_lengths_in_region(puzzle,hyp_reg):
+  # (side,i) -> height of every spire whose first cell is in the complete
+  # region hyp_reg (real or hypothetical): the spire runs until the line leaves the region
+  lengths = {}
+  for side,i in puzzle.spires.keys():
+    side_coords = puzzle.get_side_coords(side,i)
+    if side_coords[0] in hyp_reg:
+      L = 0
+      while L < 9 and side_coords[L] in hyp_reg:
+        L += 1
+      lengths[(side,i)] = L
+  return lengths
