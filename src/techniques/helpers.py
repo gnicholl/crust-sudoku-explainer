@@ -1,4 +1,5 @@
 # Helpers shared by several technique modules.
+import itertools
 from collections import deque
 
 from src.crustpuzzle.crustpuzzle import one_step_from
@@ -105,3 +106,102 @@ def spire_lengths_in_region(puzzle,hyp_reg):
         L += 1
       lengths[(side,i)] = L
   return lengths
+
+
+# region sum cages ##############################################################
+#
+# In a complete region (real or hypothetical) every spire starting in it has a
+# known height. Adding up the clues of some of these spires counts every cell of
+# the region once per spire it is in, and the region's digits sum to 45, so
+#   sum over the region of (times counted - 1) * digit = clues - 45.
+# Cells counted once drop out. Such a weighted sum is a "region sum cage":
+#   - all spires of one side: the cells outside them sum to 45 - clues
+#     (the blind spots, see BlindSpotSums)
+#   - spires from different sides: cells where a row spire crosses a column
+#     spire count twice (see SpireOverlapSums)
+
+def region_sum_cages(puzzle,hyp_reg,lengths=None):
+  # the cages of the complete region hyp_reg as (spires, weights, target),
+  # weights maps each cell that doesn't drop out to its weight (never 0)
+  if lengths is None:
+    lengths = spire_lengths_in_region(puzzle,set(hyp_reg))
+  spire_ids = sorted(lengths.keys())
+  subsets = []
+  for side in ["top","bottom","left","right"]:
+    side_spires = tuple(spire for spire in spire_ids if spire[0] == side)
+    if side_spires:
+      subsets.append(side_spires)
+  for n in range(2,len(spire_ids)+1):
+    for subset in itertools.combinations(spire_ids,n):
+      if len({side for side,i in subset}) >= 2:
+        subsets.append(subset)
+  
+  cages = []
+  for subset in subsets:
+    weights = {cell: -1 for cell in hyp_reg}
+    for side,i in subset:
+      for cell in puzzle.get_side_coords(side,i)[:lengths[(side,i)]]:
+        weights[cell] += 1
+    weights = {cell: w for cell,w in weights.items() if w != 0}
+    if not weights:
+      continue
+    if len({side for side,i in subset}) >= 2 and not any(w > 0 for w in weights.values()):
+      # spires of different sides that don't cross: weaker than the blind spots
+      continue
+    target = sum(puzzle.get_clue(side,i) for side,i in subset) - 45
+    cages.append((subset,weights,target))
+  return cages
+
+
+def weighted_digit_combos(groups,target_sum,allowed_digits):
+  # groups: [(weight, number of cells)]. Every way to give the cells distinct
+  # digits from allowed_digits with sum(weight*digit) == target_sum, as one
+  # frozenset of digits per group (the order within a group doesn't matter).
+  combos = []
+  def search(k,used,rest,picked):
+    if k == len(groups):
+      if rest == 0:
+        combos.append(tuple(picked))
+      return
+    weight,n = groups[k]
+    for digits in itertools.combinations(sorted(allowed_digits - used),n):
+      search(k+1,used | set(digits),rest - weight*sum(digits),picked + [frozenset(digits)])
+  search(0,set(),target_sum,[])
+  return combos
+
+
+def cage_assignments(cells,weights,cands,target_sum,limit=None):
+  # every way to give the cells (all in one region) distinct digits from their
+  # candidates with sum(weight*digit) == target_sum, as tuples in the order
+  # of cells. None if there are more than limit.
+  # The rest of the sum the remaining cells can still reach bounds the search.
+  n = len(cells)
+  bounds = [(0,0)]*(n+1)
+  for k in range(n-1,-1,-1):
+    w = weights[cells[k]]
+    lo,hi = bounds[k+1]
+    values = [w*d for d in cands[cells[k]]] or [0]
+    bounds[k] = (lo + min(values),hi + max(values))
+  results = []
+  chosen = []
+  def search(k,used,rest):
+    if limit is not None and len(results) > limit:
+      return
+    if k == n:
+      if rest == 0:
+        results.append(tuple(chosen))
+      return
+    lo,hi = bounds[k]
+    if not lo <= rest <= hi:
+      return
+    w = weights[cells[k]]
+    for d in cands[cells[k]]:
+      if d in used:
+        continue
+      chosen.append(d)
+      search(k+1,used | {d},rest - w*d)
+      chosen.pop()
+  search(0,frozenset(),target_sum)
+  if limit is not None and len(results) > limit:
+    return None
+  return results

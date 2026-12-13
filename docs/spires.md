@@ -91,6 +91,10 @@ There are a few different ways we use killer combos:
 	* the same for a region that isn't complete yet: the spires starting in it use up their clues of the region's 45. The region's cells that can't be in one of these spires (beyond their maximum height, or in lines without such a spire) sum to at most the rest.
 	* this holds whatever cells the region still gets: a cell that turns out to be in a spire whose first cell joins the region later is paid for by that spire's clue.
 	* e.g. a region with 20 and 20 on the right of R8 and R9 that also has R7C8 (R7 has no clue on the right): R7C8 is at most 45 - 20 - 20 = 5.
+* Spire Overlap Sums
+	* the rule of 45 for spires from different sides of a complete region. Adding up their clues counts every cell of the region once per spire it is in: a cell where a row spire crosses a column spire counts twice, a cell in none of them not at all. As the region's digits sum to 45, the crossing cells minus the cells in none of the spires equal the clues minus 45.
+	* e.g. a complete region of R7C4 + R8C1-4 + R9C1-4 with 24 on the left of R8 and 22 at the bottom of C4: they cross at R8C4, and R9C1-3 are in neither. So R8C4 - (R9C1+R9C2+R9C3) = 24 + 22 - 45 = 1. R9C1-3 are at least 1+2+3, so R8C4 is at least 7, and as R8C4 is at most 9, R9C1-3 are 1+2+3, 1+2+4, 1+2+5 or 1+3+4.
+	* the number of combos counted for the difficulty is the number of ways to pick the digits of the crossing cells and of the cells in none of the spires.
 * Killer Locked Digits
 	* If all combos in a spire contain the same digit, we can eliminate that digit from elsewhere in the row/column and the spire's region.
 * Killer Combo Combos

@@ -3,7 +3,7 @@ import numpy as np
 from collections import deque
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import one_step_from, cells_to_mask, mask_to_cells, ALL_CELLS
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments
 
 # helpers ######################################################################
 
@@ -133,6 +133,103 @@ def distinct_digits_can_sum(digit_sets,target):
   return search(0,0,target)
 
 
+def allowed_in_complete_region(puzzle,hyp_reg,lengths):
+  # digits each cell of a complete region can have: its candidates,
+  # limited by every spire covering it at its now known height
+  allowed = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in hyp_reg}
+  for (side,i),L in lengths.items():
+    combos = puzzle.spires[(side,i)].killer_combos.get(L,[])
+    spire_digits = set().union(*combos)
+    for cell in puzzle.get_side_coords(side,i)[:L]:
+      allowed[cell] &= spire_digits
+  return allowed
+
+
+# a cage with more ways to fill it than this is skipped
+MAX_CAGE_ASSIGNMENTS = 300
+
+# (region cells, their candidates) -> the region's cages with the ways to fill them
+_complete_region_cages_cache = {}
+
+def cages_with_assignments(puzzle,hyp_reg,allowed,lengths):
+  # [(cells, ways to fill them)] for the region sum cages of the complete
+  # region hyp_reg; None if a cage can't be filled at all
+  result = []
+  for subset,weights,target in region_sum_cages(puzzle,hyp_reg,lengths):
+    cells = sorted(weights.keys(),key=lambda cell: len(allowed[cell]))
+    assignments = cage_assignments(cells,weights,allowed,target,limit=MAX_CAGE_ASSIGNMENTS)
+    if assignments is None:
+      continue
+    if not assignments:
+      return None
+    result.append((cells,assignments))
+  return result
+
+
+def real_region_cages(puzzle,coords):
+  # cages_with_assignments of a complete region of the puzzle, cached as
+  # long as the candidates of its cells don't change
+  cells = sorted(coords)
+  key = (tuple(cells),puzzle.candidates[tuple(zip(*cells))].tobytes())
+  if key not in _complete_region_cages_cache:
+    if len(_complete_region_cages_cache) > 2000:
+      _complete_region_cages_cache.clear()
+    lengths = spire_lengths_in_region(puzzle,set(cells))
+    allowed = allowed_in_complete_region(puzzle,cells,lengths)
+    _complete_region_cages_cache[key] = cages_with_assignments(puzzle,cells,allowed,lengths) or []
+  return _complete_region_cages_cache[key]
+
+
+def digits_in_line(cells,assignments,line_cells):
+  # the sets of digits that the ways to fill a cage put into the cells of a line
+  positions = [k for k,cell in enumerate(cells) if cell in line_cells]
+  return {frozenset(digits[k] for k in positions) for digits in assignments}
+
+
+def cages_clash_in_line(puzzle,hyp_reg):
+  # The region sum cages (see region_sum_cages) of the complete region
+  # hyp_reg against those of the complete regions: two cages that share a row
+  # or column must put different digits into it. If no way to fill a cage of
+  # hyp_reg fits with any way to fill a cage of another region in the same
+  # line, the region is invalid (issue #43).
+  # E.g. a region of R7C6 + R8C5-6 + R9C5-6 + R7C8-R9C8 + R9C7 with 14 and 24
+  # at the bottom of C6 and C8: its blind spots R8C5+R9C5+R9C7 are
+  # 45-14-24 = 7 = 1+2+4, so R9C5 and R9C7 are two of 1, 2 and 4. But the
+  # complete region R7C4 + R8C1-4 + R9C1-4 has R8C4 - (R9C1+R9C2+R9C3) = 1
+  # with R8C4 at most 9, so R9C1-3 are 1+2+3, 1+2+4, 1+2+5 or 1+3+4, which
+  # always use two of 1, 2 and 4 as well.
+  hyp_reg = set(hyp_reg)
+  if len(hyp_reg) != 9:
+    return False
+  lengths = spire_lengths_in_region(puzzle,hyp_reg)
+  allowed = allowed_in_complete_region(puzzle,hyp_reg,lengths)
+  hyp_cages = cages_with_assignments(puzzle,hyp_reg,allowed,lengths)
+  if hyp_cages is None:
+    return True
+  if not hyp_cages:
+    return False
+  
+  other_cages = []
+  for reg_id in puzzle.get_completed_regions():
+    coords = puzzle.get_region_coords(reg_id)
+    if not hyp_reg & set(coords):
+      other_cages.extend(real_region_cages(puzzle,coords))
+  if not other_cages:
+    return False
+  
+  for hyp_cells,hyp_assignments in hyp_cages:
+    for other_cells,other_assignments in other_cages:
+      for idx in (0,1):
+        # rows (idx 0) or columns (idx 1) both cages are in
+        for k in {cell[idx] for cell in hyp_cells} & {cell[idx] for cell in other_cells}:
+          line_cells = {cell for cell in hyp_cells + other_cells if cell[idx] == k}
+          hyp_digits = digits_in_line(hyp_cells,hyp_assignments,line_cells)
+          other_digits = digits_in_line(other_cells,other_assignments,line_cells)
+          if not any(a.isdisjoint(b) for a in hyp_digits for b in other_digits):
+            return True
+  return False
+
+
 def blind_spot_sum_invalid(puzzle,hyp_reg):
   # For a complete region, the height of each spire starting in it is known:
   # it runs until the line leaves the region. Looking from one side, the
@@ -146,14 +243,7 @@ def blind_spot_sum_invalid(puzzle,hyp_reg):
   if len(hyp_reg) != 9:
     return False
   lengths = spire_lengths_in_region(puzzle,hyp_reg)
-  
-  # digits each cell can have: its candidates, limited by every spire covering it
-  allowed = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in hyp_reg}
-  for (side,i),L in lengths.items():
-    combos = puzzle.spires[(side,i)].killer_combos.get(L,[])
-    spire_digits = set().union(*combos)
-    for cell in puzzle.get_side_coords(side,i)[:L]:
-      allowed[cell] &= spire_digits
+  allowed = allowed_in_complete_region(puzzle,hyp_reg,lengths)
   if any(not digits for digits in allowed.values()):
     return True
   
@@ -190,10 +280,10 @@ class PathChecking(Technique):
       self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==7:
       self.max_naive_paths = 15
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid,cages_clash_in_line]
     elif self.difficulty==9:
       self.max_naive_paths = 50
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid,cages_clash_in_line]
     else:
       raise ValueError("bad!")
     
@@ -276,10 +366,10 @@ class HeightChecking(Technique):
       self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==7:
       self.max_naive_paths = 15
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid,cages_clash_in_line]
     elif self.difficulty==9:
       self.max_naive_paths = 50
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid,cages_clash_in_line]
     else:
       raise ValueError("bad!")
     
