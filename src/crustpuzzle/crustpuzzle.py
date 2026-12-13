@@ -1091,6 +1091,9 @@ class CrustPuzzle:
       start_blocks |= disconnected_mask[c]
     # region of each cell by bit index, for the cells of finished paths
     region_by_bit = [region_of[cell] for cell in ALL_CELLS]
+    region_mask_by_bit = [region_mask[R] if R != 0 else 0 for R in region_by_bit]
+    # cells of the regions that already have a list in results
+    keyed_cells = 0
 
     results = {}
     all_paths = results[0] = []
@@ -1098,36 +1101,56 @@ class CrustPuzzle:
     # bound methods are looked up once, the loop below runs millions of times
     seen_add = seen_states.add
     add_path = all_paths.append
-    Q = deque([(start_mask,initial_frontier,start_blocks)])
+    # number of cells each cell adds when it joins: a cell in the frontier is
+    # never in the region yet, and regions join whole, so this is also the
+    # number of new cells
+    add_size_of = [mask.bit_count() for mask in add_mask_of]
+    Q = deque([(start_mask,initial_frontier,start_blocks,start_mask.bit_count())])
     Q_append = Q.append
     Q_popleft = Q.popleft
     while Q:
-      current_mask, frontier, blocked = Q_popleft()
+      current_mask, frontier, blocked, current_size = Q_popleft()
       todo = frontier
       while todo:
         lowest = todo & -todo
         todo ^= lowest
         k = lowest.bit_length() - 1
+        n_cells = current_size + add_size_of[k]
+        if n_cells > target_size:
+          continue
         add_mask = add_mask_of[k]
         new_mask = current_mask | add_mask
-        n_cells = new_mask.bit_count()
-        if n_cells > target_size or new_mask in seen_states:
+        if new_mask in seen_states:
           continue
         seen_add(new_mask)
         if n_cells == target_size:
           path = new_mask & ~start_mask
-          # regions of the path's cells (0 for cells without a region),
-          # looking only at the few cells that have a region
-          regs_in_this = {reg_id}
-          if path & ~assigned_mask:
-            regs_in_this.add(0)
           rest = path & assigned_mask
-          while rest:
-            low = rest & -rest
-            regs_in_this.add(region_by_bit[low.bit_length() - 1])
-            rest ^= low
-          for R in regs_in_this - {reg_id}:
-            results.setdefault(R,[]).append(path)
+          if path & ~assigned_mask or rest & ~keyed_cells:
+            # a cell without a region, or a region without a list yet: the
+            # lists are added in the order of this set
+            # regions of the path's cells (0 for cells without a region),
+            # looking only at the few cells that have a region
+            regs_in_this = {reg_id}
+            if path & ~assigned_mask:
+              regs_in_this.add(0)
+            while rest:
+              low = rest & -rest
+              regs_in_this.add(region_by_bit[low.bit_length() - 1])
+              rest ^= low
+            for R in regs_in_this - {reg_id}:
+              results.setdefault(R,[]).append(path)
+              if R != 0:
+                keyed_cells |= region_mask[R]
+          else:
+            # Performance: most paths only have regions that already have a
+            # list, so the path is added to them directly, once per region
+            # (regions join whole, so all of a region's cells are skipped)
+            while rest:
+              low = rest & -rest
+              k_low = low.bit_length() - 1
+              results[region_by_bit[k_low]].append(path)
+              rest &= ~region_mask_by_bit[k_low]
           add_path(path)
           if limit is not None and len(all_paths) >= limit:
             return results
@@ -1137,7 +1160,7 @@ class CrustPuzzle:
         new_blocked = blocked | add_blocks_of[k]
         new_frontier = frontier & ~add_mask
         new_frontier |= add_neighbours_of[k] & ~new_mask & ~new_frontier & ~new_blocked
-        Q_append((new_mask,new_frontier,new_blocked))
+        Q_append((new_mask,new_frontier,new_blocked,n_cells))
         
     return results
   
