@@ -105,6 +105,9 @@ For difficulties of 5 or above, I also do these checks:
 	* the resulting region would not contain all 9 digits
 * region_clears_digit
 	* the resulting region would cause a row/column to be missing a digit
+* blind_spot_sum_invalid
+	* in the resulting region every spire has a known height: it runs until the line leaves the region. Looking from one side, the cells of the region outside that side's spires ("blind spots") must sum to 45 minus that side's clues. Their digits are also limited by the killer combos of the spires from the other sides that cover them. If no digits fit, the region is invalid.
+	* e.g. a region of R6C7 + R6789C89 with 24 and 15 at the bottom of C8 and C9: the blind spot R6C7 would be 45-24-15 = 6. But R6C7 is also in the 24 from the right of R6, which has 3 cells in this region and so can only be 7, 8 or 9.
 
 ## Height Checking
 

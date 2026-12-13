@@ -2,7 +2,7 @@
 import numpy as np
 from collections import deque
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import one_step_from, cells_to_mask, mask_to_cells
+from src.crustpuzzle.crustpuzzle import one_step_from, cells_to_mask, mask_to_cells, ALL_CELLS
 from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups
 
 # helpers ######################################################################
@@ -114,6 +114,82 @@ def max_sum_lessthan_45(puzzle,hyp_reg):
 
 
 
+def spire_lengths_in_region(puzzle,hyp_reg):
+  # (side,i) -> height of every spire whose first cell is in the complete
+  # region hyp_reg: the spire runs until the line leaves the region
+  lengths = {}
+  for side,i in puzzle.spires.keys():
+    side_coords = puzzle.get_side_coords(side,i)
+    if side_coords[0] in hyp_reg:
+      L = 0
+      while L < 9 and side_coords[L] in hyp_reg:
+        L += 1
+      lengths[(side,i)] = L
+  return lengths
+
+
+def distinct_digits_can_sum(digit_sets,target):
+  # can each set give a different digit, with the digits summing to target?
+  digit_sets = sorted(digit_sets,key=len)
+  n = len(digit_sets)
+  failed = set()
+  def search(k,used,remaining):
+    if k == n:
+      return remaining == 0
+    if (k,used,remaining) in failed:
+      return False
+    for d in digit_sets[k]:
+      if d <= remaining and not used & (1 << d):
+        if search(k+1,used | (1 << d),remaining-d):
+          return True
+    failed.add((k,used,remaining))
+    return False
+  return search(0,0,target)
+
+
+def blind_spot_sum_invalid(puzzle,hyp_reg):
+  # For a complete region, the height of each spire starting in it is known:
+  # it runs until the line leaves the region. Looking from one side, the
+  # region's cells outside that side's spires ("blind spots") must sum to 45
+  # minus the side's clues. Their digits are also limited by the spires from
+  # the other sides that cover them, at their now known heights.
+  # E.g. (issue #31) a region of R6C7 + R6789C89 has 24 and 15 at the bottom
+  # of C8 and C9, so the blind spot R6C7 is 45-24-15 = 6, but it is also in
+  # the 24 from the right of R6, which has 3 cells (7,8,9) => contradiction.
+  hyp_reg = set(hyp_reg)
+  if len(hyp_reg) != 9:
+    return False
+  lengths = spire_lengths_in_region(puzzle,hyp_reg)
+  
+  # digits each cell can have: its candidates, limited by every spire covering it
+  allowed = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in hyp_reg}
+  for (side,i),L in lengths.items():
+    combos = puzzle.spires[(side,i)].killer_combos.get(L,[])
+    spire_digits = set().union(*combos)
+    for cell in puzzle.get_side_coords(side,i)[:L]:
+      allowed[cell] &= spire_digits
+  if any(not digits for digits in allowed.values()):
+    return True
+  
+  for side in ["top","bottom","left","right"]:
+    spire_sum = 0
+    blind_spots = set(hyp_reg)
+    for (spire_side,i),L in lengths.items():
+      if spire_side == side:
+        spire_sum += puzzle.get_clue(side,i)
+        blind_spots -= set(puzzle.get_side_coords(side,i)[:L])
+    if spire_sum == 0:
+      continue
+    if not distinct_digits_can_sum([allowed[cell] for cell in blind_spots],45-spire_sum):
+      return True
+  return False
+
+
+
+
+
+
+
 class PathChecking(Technique):
   def __init__(self,difficulty):
     super().__init__(
@@ -125,13 +201,13 @@ class PathChecking(Technique):
       self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45]
     elif self.difficulty==5:
       self.max_naive_paths = 10
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==7:
       self.max_naive_paths = 15
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==9:
       self.max_naive_paths = 50
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     else:
       raise ValueError("bad!")
     
@@ -211,13 +287,13 @@ class HeightChecking(Technique):
       self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45]
     elif self.difficulty==5:
       self.max_naive_paths = 10
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==7:
       self.max_naive_paths = 15
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     elif self.difficulty==9:
       self.max_naive_paths = 50
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit]
+      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
     else:
       raise ValueError("bad!")
     
@@ -416,42 +492,108 @@ class AllPathsLead(Technique):
 ###############################################
 
 # region would cause isolated cells ###########
+# bitmask of the cells next to each cell (by bit index) in the grid
+GRID_NEIGHBOUR_MASKS = [cells_to_mask(one_step_from(*cell)) for cell in ALL_CELLS]
+
 def region_causes_isolated_cells(puzzle,hyp_reg):
-  blocked = set(hyp_reg)
-  visited = set()
-
-  for path_cell in hyp_reg:
-    for r,c in one_step_from(*path_cell):
-      if (r,c) not in blocked and (r,c) not in visited:
-
-        component_size = 0
-        Q = deque([(r,c)])
-        visited.add((r,c))
-
-        while Q:
-          cur_r, cur_c = Q.popleft()
-          component_size += 1
-
-          all_neighbours = puzzle.get_avail_neighs(cur_r, cur_c)
-          all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(cur_r, cur_c))
-          for nr,nc in all_neighbours:
-            if (nr,nc) not in blocked and (nr,nc) not in visited:
-              visited.add((nr,nc))
-              Q.append((nr,nc))
-
-        if component_size % 9 != 0:
-          return True
+  # True if a group of cells next to the region, that is cut off by the
+  # region, can't be split into full regions (its size isn't a multiple of 9)
+  #
+  # Performance: this runs for every path that is checked, so the groups are
+  # grown with bitmasks (see reach_neighbour_masks)
+  neighbour_masks = reach_neighbour_masks(puzzle)
+  blocked = cells_to_mask(hyp_reg)
+  starts = 0
+  for cell in hyp_reg:
+    starts |= GRID_NEIGHBOUR_MASKS[9*cell[0] + cell[1]]
+  starts &= ~blocked
+  while starts:
+    group = layer = starts & -starts
+    while layer:
+      new = 0
+      while layer:
+        low = layer & -layer
+        layer ^= low
+        new |= neighbour_masks[low.bit_length() - 1]
+      layer = new & ~blocked & ~group
+      group |= layer
+    if group.bit_count() % 9 != 0:
+      return True
+    starts &= ~group
   return False
 
 
+def reach_neighbour_masks(puzzle):
+  # bitmask of the neighbours each cell (by bit index) could still be
+  # connected to, as in get_avail_neighs() + get_connected_neighs().
+  # Kept with the puzzle's neighbour cache, which is cleared whenever a
+  # connection changes.
+  cache = puzzle._neigh_cache_for()
+  masks = cache.get("reach_neighbour_masks")
+  if masks is None:
+    masks = [
+      cells_to_mask(puzzle.get_avail_neighs(*cell) | puzzle.get_connected_neighs(*cell))
+      for cell in ALL_CELLS
+    ]
+    cache["reach_neighbour_masks"] = masks
+  return masks
+
+
+def disconnected_from_reg_mask(puzzle,reg_id):
+  # bitmask of the cells disconnected from region reg_id. Also kept with the
+  # neighbour cache; regions can change without a connection changing, so
+  # the region's cells are stored along with it and compared on every lookup.
+  cache = puzzle._neigh_cache_for()
+  coords = puzzle.get_region_coords(reg_id)
+  key = ("disconnected_from_reg_mask",reg_id)
+  entry = cache.get(key)
+  if entry is None or entry[0] != coords:
+    mask = cells_to_mask(
+      cell for cell in ALL_CELLS
+      if puzzle.is_disconnected_from_reg(cell,reg_id)
+    )
+    entry = (frozenset(coords),mask)
+    cache[key] = entry
+  return entry[1]
+
+
+def count_cells_within_n_steps(puzzle,reg_id,n,block_mask,limit):
+  # min(limit, len(get_cells_within_n_steps(puzzle,reg_id,n,blockcells))),
+  # searched one layer at a time with bitmasks
+  neighbour_masks = reach_neighbour_masks(puzzle)
+  visited = cells_to_mask(puzzle.get_region_coords(reg_id))
+  excluded = visited | block_mask | disconnected_from_reg_mask(puzzle,reg_id)
+  layer = visited
+  count = 0
+  for _ in range(n):
+    new = 0
+    while layer:
+      low = layer & -layer
+      layer ^= low
+      new |= neighbour_masks[low.bit_length() - 1]
+    new &= ~excluded
+    if not new:
+      break
+    excluded |= new
+    count += new.bit_count()
+    if count >= limit:
+      return limit
+    layer = new
+  return count
+
+
 def smother_regions(puzzle,hyp_reg):
+  # Performance: this runs for every path that is checked, and for every
+  # region, so the search is done with bitmasks and tables that are built
+  # once per puzzle state.
+  hyp_mask = cells_to_mask(hyp_reg)
   for reg_id in puzzle.get_regions():
     if not (puzzle.get_region_coords(reg_id) & hyp_reg):
       cur_len = len(puzzle.get_region_coords(reg_id))
       if cur_len < 9:
         # the region is smothered if it can't reach enough cells to grow to 9
-        all_cells = get_cells_within_n_steps(puzzle,reg_id,9-cur_len,hyp_reg,limit=9-cur_len)
-        if (cur_len + len(all_cells))<9:
+        n_cells = count_cells_within_n_steps(puzzle,reg_id,9-cur_len,hyp_mask,limit=9-cur_len)
+        if (cur_len + n_cells)<9:
           return True
   return False
 ###################################################
@@ -541,6 +683,19 @@ def can_connect_subregions(puzzle,reg_id,from_cells,to_cells,block_cells):
     
   return False 
   
+def get_subregions(puzzle,reg_id):
+  # the orthogonally connected groups of region reg_id's cells. They don't
+  # depend on the path, so they are kept with the neighbour cache, along with
+  # the region's cells they were found for.
+  cache = puzzle._neigh_cache_for()
+  coords = puzzle.get_region_coords(reg_id)
+  key = ("subregions",reg_id)
+  entry = cache.get(key)
+  if entry is None or entry[0] != coords:
+    entry = (frozenset(coords),get_disconnected_groups(coords))
+    cache[key] = entry
+  return entry[1]
+
 # asks whether 
 def cuts_off_subregions(puzzle,hyp_reg):
   # get regions associated with hyp_reg
@@ -552,7 +707,7 @@ def cuts_off_subregions(puzzle,hyp_reg):
   for reg_id in puzzle.get_regions():
     if reg_id in avoid_regs:
       continue
-    subregions = get_disconnected_groups(puzzle.get_region_coords(reg_id))
+    subregions = get_subregions(puzzle,reg_id)
     for g1 in range(len(subregions)):
       for g2 in range(len(subregions)):
         if g2>g1:
