@@ -25,12 +25,14 @@ class LockedInReachable(Technique):
       if cur_len<9:
         all_coords = puzzle.get_region_coords(reg_id)
         all_coords = all_coords.union(get_cells_within_n_steps(puzzle,reg_id,9-cur_len))
-        count_row = np.zeros((9,9),dtype=int)
-        count_col = np.zeros((9,9),dtype=int)
+        # [row or column, d-1]: number of cells in reach that can be d
+        # (counted for all cells and digits at once with numpy)
+        in_reach = np.zeros((9,9),dtype=bool)
         for cell in all_coords:
-          for d in range(9):
-            count_row[cell[0],d] += puzzle.candidates[cell][d]
-            count_col[cell[1],d] += puzzle.candidates[cell][d]
+          in_reach[cell] = True
+        cands_in_reach = puzzle.candidates * in_reach[:,:,None]
+        count_row = cands_in_reach.sum(axis=1)
+        count_col = cands_in_reach.sum(axis=0)
         for d in range(9):
           # by row
           appears_in = np.where(count_row[:,d])[0]
@@ -389,7 +391,7 @@ def quick_copy(puzzle):
   puzzle_copy.left_max = puzzle.left_max.copy()
   puzzle_copy.right_max = puzzle.right_max.copy()
   puzzle_copy.bottom_max = puzzle.bottom_max.copy()
-  puzzle_copy.spires = copy.deepcopy(puzzle.spires)
+  puzzle_copy.spires = {key: spire.copy() for key,spire in puzzle.spires.items()}
   return puzzle_copy
 
 def geometric_techs():
