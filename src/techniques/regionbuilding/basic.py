@@ -395,15 +395,23 @@ class OnePossibleGrowthPath(Technique):
     )
     
   def check_tech(self,puzzle):
-    
-    if puzzle.need_to_update_paths:
-      puzzle.init_growth_paths()
-      puzzle.need_to_update_paths = False
-    
+    # Performance: this only needs to know whether a region has exactly one
+    # path, so unless all paths are known already, each region's search
+    # stops at its second path, and regions after the first one found aren't
+    # searched at all. The techniques that need all paths search them
+    # themselves (e.g. in the trial copies of GeometricForcing, this is the
+    # only technique that uses paths).
+    tables = None
     for reg_id in puzzle.get_regions():
       if len(puzzle.get_region_coords(reg_id)) < 9:
-        if len(puzzle.growth_paths[reg_id][0]) == 1:
-          for cell in mask_to_cells(puzzle.growth_paths[reg_id][0][0]):
+        if not puzzle.need_to_update_paths:
+          paths = puzzle.growth_paths[reg_id][0]
+        else:
+          if tables is None:
+            tables = puzzle._growth_path_tables()
+          paths = puzzle.get_first_growth_paths(reg_id,2,tables)
+        if len(paths) == 1:
+          for cell in mask_to_cells(paths[0]):
             if puzzle.region_grid[cell]==0:
               puzzle.add_to_region(reg_id,cell)
               self.post_add_to_region(reg_id,cell)             
