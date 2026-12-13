@@ -183,11 +183,16 @@ class SharedDigits(Technique):
   def check_tech(self,puzzle):
     flag = False
     if not puzzle.final_regions:
-      for R1 in puzzle.get_regions():
-        for R2 in puzzle.get_regions():
+      regions = puzzle.get_regions()
+      # disconnecting two regions doesn't solve any digits, so look them up once
+      solved = {R: set(puzzle.get_solved_in_region(R)) for R in regions}
+      for R1 in regions:
+        # only the pairs (R1,R2) are disconnected below, so this stays up to date for R1
+        disconnected = set(puzzle.get_disconnected_regions(R1))
+        for R2 in regions:
           if R2 > R1:
-            if R2 not in puzzle.get_disconnected_regions(R1):
-              if set(puzzle.get_solved_in_region(R1)) & set(puzzle.get_solved_in_region(R2)):
+            if R2 not in disconnected:
+              if solved[R1] & solved[R2]:
                 puzzle.disconnect_regions(R1,R2)
                 self.post_disconnect_regions(R1,R2)
                 flag = True
@@ -202,18 +207,21 @@ class SharedDigits2(Technique):
     )
     
   def check_tech(self,puzzle):
+    # the puzzle only changes right before returning, so look these up once
+    big_regions = puzzle.get_big_regions()
+    disconnected = {R: set(puzzle.get_disconnected_regions(R)) for R in big_regions}
+    solved = {R: set(puzzle.get_solved_in_region(R)) for R in big_regions}
     for i in range(9):
       for j in range(9):
         if not puzzle.is_solved(i,j):
           thecandidates = set(puzzle.get_candidate_digits(i,j))
           cell_reg = puzzle.region_grid[i,j]
-          for reg_id in puzzle.get_big_regions():
+          for reg_id in big_regions:
             # a region can't be disconnected from itself
             if reg_id == cell_reg:
               continue
-            if cell_reg not in puzzle.get_disconnected_regions(reg_id):
-              solvedinreg = set(puzzle.get_solved_in_region(reg_id))
-              remaining_digs = thecandidates - solvedinreg
+            if cell_reg not in disconnected[reg_id]:
+              remaining_digs = thecandidates - solved[reg_id]
               if not remaining_digs:
                 puzzle.disconnect_regions(reg_id,cell_reg)
                 self.post_disconnect_regions(reg_id,cell_reg)

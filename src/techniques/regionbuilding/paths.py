@@ -1,4 +1,5 @@
 
+import numpy as np
 from collections import deque
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import one_step_from, cells_to_mask, mask_to_cells
@@ -481,61 +482,25 @@ def region_missing_digits(puzzle,hyp_reg):
 
 # region would cause row or column to be mising digit #
 def region_clears_digit(puzzle,hyp_reg):
-  # set of all relevant rows/columns in region
-  rows = set()
-  cols = set()
+  # True if, for some digit, the region would contain every cell of the digit
+  # in two of its rows (or two of its columns). A row without any cell for
+  # the digit counts as well, as in the original cell-by-cell comparison.
+  #
+  # Performance: this runs for every path that is checked, so it looks at the
+  # candidates of all digits at once with numpy instead of cell by cell.
+  rows = sorted({cell[0] for cell in hyp_reg})
+  cols = sorted({cell[1] for cell in hyp_reg})
+  in_region = np.zeros((9,9),dtype=bool)
   for cell in hyp_reg:
-    rows.add(cell[0])
-    cols.add(cell[1])
-    
-  for d in range(1,10):
-    # all cells in each row containing digit
-    row_cells_with_d = {}
-    for r in rows:
-      row_cells_with_d[r] = set()
-      for c in range(9):
-        if puzzle.is_candidate(r,c,d):
-          row_cells_with_d[r].add((r,c))
-          
-    # all cells in each column containing digit
-    col_cells_with_d = {}
-    for c in cols:
-      col_cells_with_d[c] = set()
-      for r in range(9):
-        if d in puzzle.get_candidate_digits(r,c):
-          col_cells_with_d[c].add((r,c))
-          
-    # now find cells in region containing each digit by row and column
-    REG_row_cells_with_d = {}
-    REG_col_cells_with_d = {}
-    for r in rows:
-      REG_row_cells_with_d[r] = set()
-    for c in cols:
-      REG_col_cells_with_d[c] = set()
-    for cell in hyp_reg:
-      if puzzle.is_candidate(*cell,d):
-        REG_row_cells_with_d[cell[0]].add(cell)
-        REG_col_cells_with_d[cell[1]].add(cell)
-        
-    # count number of rows where all d-cells contained in region
-    count = 0
-    for r in rows:
-      if row_cells_with_d[r] == REG_row_cells_with_d[r]:
-        count+=1
-        
-    if count>1:
-      return True
-        
-    # count number of cols where all d-cells contained in region
-    count = 0
-    for c in cols:
-      if col_cells_with_d[c] == REG_col_cells_with_d[c]:
-        count+=1
-        
-    if count>1:
-      return True
-    
-  return False
+    in_region[cell] = True
+  # [r,c,d-1]: cell (r,c) outside the region can still be d
+  outside = (puzzle.candidates == 1) & ~in_region[:,:,None]
+  # [row, d-1]: no cell of the row outside the region can be d
+  rows_cleared = ~outside[rows].any(axis=1)
+  if (rows_cleared.sum(axis=0) > 1).any():
+    return True
+  cols_cleared = ~outside[:,cols].any(axis=0)
+  return bool((cols_cleared.sum(axis=0) > 1).any())
 
 # class InvalidPaths_ClearsDigit(InvalidPaths):
 #   def __init__(self):
