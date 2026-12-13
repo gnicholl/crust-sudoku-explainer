@@ -2,7 +2,7 @@
 import numpy as np
 from collections import deque
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import one_step_from, cells_to_mask, mask_to_cells
+from src.crustpuzzle.crustpuzzle import one_step_from, cells_to_mask, mask_to_cells, ALL_CELLS
 from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups
 
 # helpers ######################################################################
@@ -492,42 +492,108 @@ class AllPathsLead(Technique):
 ###############################################
 
 # region would cause isolated cells ###########
+# bitmask of the cells next to each cell (by bit index) in the grid
+GRID_NEIGHBOUR_MASKS = [cells_to_mask(one_step_from(*cell)) for cell in ALL_CELLS]
+
 def region_causes_isolated_cells(puzzle,hyp_reg):
-  blocked = set(hyp_reg)
-  visited = set()
-
-  for path_cell in hyp_reg:
-    for r,c in one_step_from(*path_cell):
-      if (r,c) not in blocked and (r,c) not in visited:
-
-        component_size = 0
-        Q = deque([(r,c)])
-        visited.add((r,c))
-
-        while Q:
-          cur_r, cur_c = Q.popleft()
-          component_size += 1
-
-          all_neighbours = puzzle.get_avail_neighs(cur_r, cur_c)
-          all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(cur_r, cur_c))
-          for nr,nc in all_neighbours:
-            if (nr,nc) not in blocked and (nr,nc) not in visited:
-              visited.add((nr,nc))
-              Q.append((nr,nc))
-
-        if component_size % 9 != 0:
-          return True
+  # True if a group of cells next to the region, that is cut off by the
+  # region, can't be split into full regions (its size isn't a multiple of 9)
+  #
+  # Performance: this runs for every path that is checked, so the groups are
+  # grown with bitmasks (see reach_neighbour_masks)
+  neighbour_masks = reach_neighbour_masks(puzzle)
+  blocked = cells_to_mask(hyp_reg)
+  starts = 0
+  for cell in hyp_reg:
+    starts |= GRID_NEIGHBOUR_MASKS[9*cell[0] + cell[1]]
+  starts &= ~blocked
+  while starts:
+    group = layer = starts & -starts
+    while layer:
+      new = 0
+      while layer:
+        low = layer & -layer
+        layer ^= low
+        new |= neighbour_masks[low.bit_length() - 1]
+      layer = new & ~blocked & ~group
+      group |= layer
+    if group.bit_count() % 9 != 0:
+      return True
+    starts &= ~group
   return False
 
 
+def reach_neighbour_masks(puzzle):
+  # bitmask of the neighbours each cell (by bit index) could still be
+  # connected to, as in get_avail_neighs() + get_connected_neighs().
+  # Kept with the puzzle's neighbour cache, which is cleared whenever a
+  # connection changes.
+  cache = puzzle._neigh_cache_for()
+  masks = cache.get("reach_neighbour_masks")
+  if masks is None:
+    masks = [
+      cells_to_mask(puzzle.get_avail_neighs(*cell) | puzzle.get_connected_neighs(*cell))
+      for cell in ALL_CELLS
+    ]
+    cache["reach_neighbour_masks"] = masks
+  return masks
+
+
+def disconnected_from_reg_mask(puzzle,reg_id):
+  # bitmask of the cells disconnected from region reg_id. Also kept with the
+  # neighbour cache; regions can change without a connection changing, so
+  # the region's cells are stored along with it and compared on every lookup.
+  cache = puzzle._neigh_cache_for()
+  coords = puzzle.get_region_coords(reg_id)
+  key = ("disconnected_from_reg_mask",reg_id)
+  entry = cache.get(key)
+  if entry is None or entry[0] != coords:
+    mask = cells_to_mask(
+      cell for cell in ALL_CELLS
+      if puzzle.is_disconnected_from_reg(cell,reg_id)
+    )
+    entry = (frozenset(coords),mask)
+    cache[key] = entry
+  return entry[1]
+
+
+def count_cells_within_n_steps(puzzle,reg_id,n,block_mask,limit):
+  # min(limit, len(get_cells_within_n_steps(puzzle,reg_id,n,blockcells))),
+  # searched one layer at a time with bitmasks
+  neighbour_masks = reach_neighbour_masks(puzzle)
+  visited = cells_to_mask(puzzle.get_region_coords(reg_id))
+  excluded = visited | block_mask | disconnected_from_reg_mask(puzzle,reg_id)
+  layer = visited
+  count = 0
+  for _ in range(n):
+    new = 0
+    while layer:
+      low = layer & -layer
+      layer ^= low
+      new |= neighbour_masks[low.bit_length() - 1]
+    new &= ~excluded
+    if not new:
+      break
+    excluded |= new
+    count += new.bit_count()
+    if count >= limit:
+      return limit
+    layer = new
+  return count
+
+
 def smother_regions(puzzle,hyp_reg):
+  # Performance: this runs for every path that is checked, and for every
+  # region, so the search is done with bitmasks and tables that are built
+  # once per puzzle state.
+  hyp_mask = cells_to_mask(hyp_reg)
   for reg_id in puzzle.get_regions():
     if not (puzzle.get_region_coords(reg_id) & hyp_reg):
       cur_len = len(puzzle.get_region_coords(reg_id))
       if cur_len < 9:
         # the region is smothered if it can't reach enough cells to grow to 9
-        all_cells = get_cells_within_n_steps(puzzle,reg_id,9-cur_len,hyp_reg,limit=9-cur_len)
-        if (cur_len + len(all_cells))<9:
+        n_cells = count_cells_within_n_steps(puzzle,reg_id,9-cur_len,hyp_mask,limit=9-cur_len)
+        if (cur_len + n_cells)<9:
           return True
   return False
 ###################################################
@@ -617,6 +683,19 @@ def can_connect_subregions(puzzle,reg_id,from_cells,to_cells,block_cells):
     
   return False 
   
+def get_subregions(puzzle,reg_id):
+  # the orthogonally connected groups of region reg_id's cells. They don't
+  # depend on the path, so they are kept with the neighbour cache, along with
+  # the region's cells they were found for.
+  cache = puzzle._neigh_cache_for()
+  coords = puzzle.get_region_coords(reg_id)
+  key = ("subregions",reg_id)
+  entry = cache.get(key)
+  if entry is None or entry[0] != coords:
+    entry = (frozenset(coords),get_disconnected_groups(coords))
+    cache[key] = entry
+  return entry[1]
+
 # asks whether 
 def cuts_off_subregions(puzzle,hyp_reg):
   # get regions associated with hyp_reg
@@ -628,7 +707,7 @@ def cuts_off_subregions(puzzle,hyp_reg):
   for reg_id in puzzle.get_regions():
     if reg_id in avoid_regs:
       continue
-    subregions = get_disconnected_groups(puzzle.get_region_coords(reg_id))
+    subregions = get_subregions(puzzle,reg_id)
     for g1 in range(len(subregions)):
       for g2 in range(len(subregions)):
         if g2>g1:
