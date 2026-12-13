@@ -95,6 +95,13 @@ There are a few different ways we use killer combos:
 	* the rule of 45 for spires from different sides of a complete region. Adding up their clues counts every cell of the region once per spire it is in: a cell where a row spire crosses a column spire counts twice, a cell in none of them not at all. As the region's digits sum to 45, the crossing cells minus the cells in none of the spires equal the clues minus 45.
 	* e.g. a complete region of R7C4 + R8C1-4 + R9C1-4 with 24 on the left of R8 and 22 at the bottom of C4: they cross at R8C4, and R9C1-3 are in neither. So R8C4 - (R9C1+R9C2+R9C3) = 24 + 22 - 45 = 1. R9C1-3 are at least 1+2+3, so R8C4 is at least 7, and as R8C4 is at most 9, R9C1-3 are 1+2+3, 1+2+4, 1+2+5 or 1+3+4.
 	* the number of combos counted for the difficulty is the number of ways to pick the digits of the crossing cells and of the cells in none of the spires.
+* Spire Overlap Minimum
+	* the same for a region that isn't complete yet. The cells in none of the spires aren't known yet, but they sum to at least 0, so the crossing cells sum to at least the clues minus 45.
+	* only used when it's clear which cells are crossing cells: every cell that two of the spires can reach (within their maximum heights) must already be in them (within their minimum heights).
+	* e.g. in Crust of Void III, the region with 20 on the right of R1 and R2 and 20 at the top of C8 (each spire at least 3 long) has R1C8 + R2C8 ≥ 20 + 20 + 20 - 45 = 15, so both are 6, 7, 8 or 9.
+* Spire Overlap Minimum in a line
+	* two Spire Overlap Minimum cages of different regions in the same row or column need different digits in all their cells. If that keeps a cage at exactly its minimum, the region's cells in none of the spires sum to 0: the region has no cells outside its spires, and can't take a cell the spires can't reach. A spire that has all of the crossing cells keeps only the killer combos where they make exactly the minimum.
+	* e.g. in Crust of Void III, the same holds for the region with 20 on the right of R8 and R9 and 20 at the bottom of C8: R8C8 + R9C8 ≥ 15. All four cells are in C8, and 6+7+8+9 = 30, so both pairs are exactly 15. Both regions are just their three 20-spires, and R7C8 (+ R6C8) = 20 - 15 = 5.
 * Killer Locked Digits
 	* If all combos in a spire contain the same digit, we can eliminate that digit from elsewhere in the row/column and the spire's region.
 * Killer Combo Combos

@@ -153,6 +153,80 @@ def region_sum_cages(puzzle,hyp_reg,lengths=None):
   return cages
 
 
+def region_min_sum_cages(puzzle,reg_id):
+  # The region sum cages of spires from different sides of a region that isn't
+  # complete yet, as (spires, weights, minimum, reach).
+  # The rule of 45 still holds for the region's final cells, but cells that are
+  # in none of the spires are not known yet. They count -1 and sum to at least
+  # 0, so the crossing cells (weight = times counted - 1) sum to at least
+  # clues - 45: exactly that, if the region gets no cells outside the spires.
+  # A cage is only used if every cell that can be in two of the spires
+  # (within their maximum heights) is in all spires it can be in (within their
+  # minimum heights): then the crossing cells and their weights are known.
+  # reach: the cells the spires can reach, the only cells the region can have
+  # if the cells in none of the spires must sum to 0.
+  spire_ids = []
+  for side in ["top","bottom","left","right"]:
+    spire_ids += puzzle.get_region_spire_ids(reg_id,side)
+  cages = []
+  for n in range(2,len(spire_ids)+1):
+    for subset in itertools.combinations(spire_ids,n):
+      if len({side for side,i in subset}) < 2:
+        continue
+      certain = {}
+      possible = {}
+      for side,i in subset:
+        min_len,max_len = puzzle.get_minmax(side,i)
+        for k,cell in enumerate(puzzle.get_side_coords(side,i)[:max_len]):
+          possible[cell] = possible.get(cell,0) + 1
+          if k < min_len:
+            certain[cell] = certain.get(cell,0) + 1
+      if any(count >= 2 and certain.get(cell,0) != count for cell,count in possible.items()):
+        continue
+      weights = {cell: count-1 for cell,count in possible.items() if count >= 2}
+      if not weights:
+        continue
+      target = sum(puzzle.get_clue(side,i) for side,i in subset) - 45
+      cages.append((subset,weights,target,set(possible)))
+  return cages
+
+
+def min_sum_assignments(cells,weights,cands,min_sum):
+  # every way to give the cells (all in one region or one line) distinct digits
+  # from their candidates with sum(weight*digit) >= min_sum, as tuples in the
+  # order of cells
+  results = []
+  chosen = []
+  def search(k,used,total):
+    if k == len(cells):
+      if total >= min_sum:
+        results.append(tuple(chosen))
+      return
+    for d in cands[cells[k]]:
+      if d in used:
+        continue
+      chosen.append(d)
+      search(k+1,used | {d},total + weights[cells[k]]*d)
+      chosen.pop()
+  search(0,set(),0)
+  return results
+
+
+def combo_fits_cage(combo,cells,cands,weights,target_sum):
+  # can the digits of a killer combo go into the cells of a spire (one each,
+  # from their candidates) so that the cage cells among them (weights) sum to
+  # exactly target_sum?
+  def search(k,left,total):
+    if k == len(cells):
+      return total == target_sum
+    w = weights.get(cells[k],0)
+    for d in left & cands[cells[k]]:
+      if search(k+1,left - {d},total + w*d):
+        return True
+    return False
+  return search(0,frozenset(combo),0)
+
+
 def weighted_digit_combos(groups,target_sum,allowed_digits):
   # groups: [(weight, number of cells)]. Every way to give the cells distinct
   # digits from allowed_digits with sum(weight*digit) == target_sum, as one

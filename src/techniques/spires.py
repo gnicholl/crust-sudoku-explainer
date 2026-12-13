@@ -6,6 +6,7 @@ import builtins
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import min_cells, PuzzleContradiction
 from src.techniques.helpers import spire_lengths_in_region, region_sum_cages, weighted_digit_combos, cage_assignments
+from src.techniques.helpers import region_min_sum_cages, min_sum_assignments, get_cells_within_n_steps, combo_fits_cage
 
 # helpers ######################################################################
 
@@ -1317,8 +1318,137 @@ class SpireOverlapSums(Technique):
             flag = True
         if flag:
           return True
-              
+
     return flag
+
+
+class SpireOverlapMinSums(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Spire Overlap Minimum: in a region that isn't complete yet, the cells in two of its spires sum to at least the clues minus 45",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    # Spire Overlap Sums for a region that isn't complete yet (issue #43).
+    # The region's final cells still sum to 45, but the cells in none of the
+    # spires aren't known yet, they only add to the crossing cells:
+    #   crossing cells = clues - 45 + (cells in none of the spires) >= clues - 45
+    # E.g. Crust of Void III: the region with 20 on the right of R1 and R2 and
+    # 20 at the top of C8 (each spire at least 3 long) has R1C8 + R2C8 >= 15,
+    # so both are 6-9. See region_min_sum_cages for when the crossing cells are known.
+    flag = False
+    for reg_id in puzzle.get_big_regions():
+      if puzzle.is_complete_region(reg_id):
+        # exact: Spire Overlap Sums
+        continue
+      for subset,weights,min_sum,reach in region_min_sum_cages(puzzle,reg_id):
+        cells = sorted(weights.keys())
+        cands = {cell: puzzle.get_candidate_digits(*cell) for cell in cells}
+        assignments = min_sum_assignments(cells,weights,cands,min_sum)
+        if not assignments:
+          raise PuzzleContradiction(
+            "region " + str(reg_id) + ": the cells in two of the spires " + str(list(subset))
+            + " can't sum to " + str(min_sum)
+          )
+        for k,cell in enumerate(cells):
+          fits = {digits[k] for digits in assignments}
+          for d in sorted(set(cands[cell]) - fits):
+            puzzle.unset_candidate(*cell,d)
+            self.post_unset_candidate(*cell,d)
+            flag = True
+        if flag:
+          return True
+    return flag
+
+
+class SpireOverlapMinSumsInLine(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Spire Overlap Minimum in a line: two regions' minimum spire overlap sums in one row or column force a region to have no cells outside its spires",
+      difficulty=7
+    )
+
+  def check_tech(self,puzzle):
+    # Two cages of Spire Overlap Minimum (of different regions) in one row or
+    # column: all their cells need different digits, which can keep a cage
+    # from going above its minimum. Then the cells in none of the region's
+    # spires sum to 0: the region has no such cells, and can't take any cell
+    # its spires can't reach.
+    # E.g. Crust of Void III: R1C8 + R2C8 >= 15 and R8C8 + R9C8 >= 15 (other
+    # region), all four in C8. They are at most 6+7+8+9 = 30, so both are
+    # exactly 15, and both regions consist of their three 20-spires only.
+    # The digits that don't fit together are removed as well.
+    cages = []
+    for reg_id in puzzle.get_big_regions():
+      if not puzzle.is_complete_region(reg_id):
+        for subset,weights,min_sum,reach in region_min_sum_cages(puzzle,reg_id):
+          cages.append((reg_id,subset,weights,min_sum,reach))
+
+    for (reg_a,subset_a,weights_a,min_a,reach_a),(reg_b,subset_b,weights_b,min_b,reach_b) in itertools.permutations(cages,2):
+      if reg_a == reg_b:
+        continue
+      cells = sorted(weights_a.keys()) + sorted(weights_b.keys())
+      if len({r for r,c in cells}) > 1 and len({c for r,c in cells}) > 1:
+        continue
+      # all cells in one line: every digit is different, the cages are checked together
+      cands = {cell: puzzle.get_candidate_digits(*cell) for cell in cells}
+      weights = {**weights_a,**weights_b}
+      n_a = len(weights_a)
+      fits = []
+      for digits in min_sum_assignments(cells,weights,cands,0):
+        sum_a = sum(weights[cell]*d for cell,d in zip(cells[:n_a],digits[:n_a]))
+        sum_b = sum(weights[cell]*d for cell,d in zip(cells[n_a:],digits[n_a:]))
+        if sum_a >= min_a and sum_b >= min_b:
+          fits.append((digits,sum_a))
+      if not fits:
+        raise PuzzleContradiction(
+          "regions " + str(reg_a) + " and " + str(reg_b) + ": the spire overlap sums of "
+          + str(list(subset_a)) + " and " + str(list(subset_b)) + " don't fit in one line"
+        )
+
+      flag = False
+      for k,cell in enumerate(cells):
+        possible = {digits[k] for digits,s in fits}
+        for d in sorted(set(cands[cell]) - possible):
+          puzzle.unset_candidate(*cell,d)
+          self.post_unset_candidate(*cell,d)
+          flag = True
+
+      if max(s for digits,s in fits) == min_a:
+        # the cells in none of the spires of region a sum to 0: there are none
+        size = len(puzzle.get_region_coords(reg_a))
+        for coord in sorted(get_cells_within_n_steps(puzzle,reg_a,9-size)):
+          if coord not in reach_a:
+            puzzle.disconnect_from_reg(coord,reg_a)
+            self.post_disconnect_from_reg(coord,reg_a)
+            flag = True
+        # and the crossing cells sum to exactly min_a: a spire with all of them
+        # keeps only the killer combos that allow this. E.g. the 20 at the
+        # bottom of C8 with R8C8 + R9C8 = 15: R7C8 (+ R6C8) = 5.
+        for side,i in subset_a:
+          coords = puzzle.get_side_coords(side,i)
+          if not all(cell in coords[:puzzle.get_min(side,i)] for cell in weights_a):
+            continue
+          puzzle.update_spire(side,i)
+          thespire = puzzle.spires[(side,i)]
+          for L in list(thespire.get_cur_lengths()):
+            spire_cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in coords[:L]}
+            keep_combos = []
+            rm_combos = []
+            for combo in thespire.killer_combos[L]:
+              if combo_fits_cage(combo,coords[:L],spire_cands,weights_a,min_a):
+                keep_combos.append(combo)
+              else:
+                rm_combos.append(combo)
+            if rm_combos:
+              thespire.killer_combos[L] = keep_combos
+              self.post_rm_killer_combos(side,i,rm_combos)
+              flag = True
+
+      if flag:
+        return True
+    return False
 
 
 
