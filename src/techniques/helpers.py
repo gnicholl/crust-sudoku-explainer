@@ -35,6 +35,39 @@ def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
   return res
 
 
+def get_cells_within_n_steps(puzzle,reg_id,n,blockcells=(),limit=None):
+  # cells 1 to n steps away from region reg_id: the same cells as the union of
+  # get_cells_n_steps_away(puzzle,reg_id,k,blockcells) for k = 1..n,
+  # but with one search instead of n.
+  # With limit, stops as soon as that many cells are found (for callers that
+  # only need to know whether there are at least limit cells).
+  Q = deque()
+  visited = set()
+  for cell in puzzle.get_region_coords(reg_id):
+    Q.append((cell,0))
+    visited.add(cell)
+
+  disconnected = {}
+  res = set()
+  while Q:
+    (r,c),dist = Q.popleft()
+    if dist==n:
+      continue
+    all_neighbours = puzzle.get_avail_neighs(r,c)
+    all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(r,c))
+    for nb in all_neighbours:
+      if nb not in visited and nb not in blockcells:
+        if nb not in disconnected:
+          disconnected[nb] = puzzle.is_disconnected_from_reg(nb,reg_id)
+        if not disconnected[nb]:
+          visited.add(nb)
+          res.add(nb)
+          if limit is not None and len(res)>=limit:
+            return res
+          Q.append((nb,dist+1))
+  return res
+
+
 def get_disconnected_groups(coords):
   # splits a set of cells into orthogonally connected groups
   visited = set()

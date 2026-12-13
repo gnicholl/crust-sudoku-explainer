@@ -1,7 +1,7 @@
 
 import numpy as np
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_n_steps_away, get_disconnected_groups
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups
 from src.crustpuzzle.crustpuzzle import mask_to_cells
 
 ### HELPERS ####################################################################
@@ -243,9 +243,7 @@ class OnlyDigitInReach(Technique):
         
         missing_digs = set([1,2,3,4,5,6,7,8,9]) - cur_digs
         cur_len = len(puzzle.get_region_coords(reg_id))
-        reachable_cells = set()
-        for n in range(1,9-cur_len+1):
-          reachable_cells = reachable_cells.union(get_cells_n_steps_away(puzzle,reg_id,n,{}))
+        reachable_cells = get_cells_within_n_steps(puzzle,reg_id,9-cur_len)
         for d in missing_digs:
           cells_with_d = set()
           for cell in reachable_cells:
