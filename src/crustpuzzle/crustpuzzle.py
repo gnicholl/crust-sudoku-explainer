@@ -40,6 +40,8 @@ def one_step_from(i,j):
     res.append((i,j+1))
   return res
 
+ALL_DIGITS = tuple(range(1,10))
+
 # cells as bits of an int (cell (i,j) -> bit 9*i+j), used to store sets of
 # cells compactly where performance matters
 ALL_CELLS = [(i,j) for i in range(9) for j in range(9)]
@@ -365,7 +367,8 @@ class CrustPuzzle:
     self.candidates[i,j][d-1] = 0
     
   def get_candidate_digits(self,i,j):
-    return list(np.where(self.candidates[i,j])[0] + 1)
+    # called millions of times: tolist() and a plain loop are faster than np.where
+    return [d for d,is_cand in zip(ALL_DIGITS,self.candidates[i,j].tolist()) if is_cand]
   
   def solve_digit(self,i,j,d):
     if not (1 <= d <= 9 and self.is_candidate(i,j,d)):
@@ -1008,6 +1011,8 @@ class CrustPuzzle:
     #    built once beforehand (the puzzle doesn't change during the search)
     #  - the frontier (cells that could be added next) is a bitmask too, and
     #    what a cell adds when it joins is looked up by its bit index
+    #  - each state also keeps the bitmask of cells disconnected from it, so
+    #    new neighbours are checked all at once instead of one by one
     
     if tables is None:
       tables = self._growth_path_tables()
@@ -1030,27 +1035,42 @@ class CrustPuzzle:
             initial_frontier |= CELL_BIT[nb]
 
     # per cell (by bit index): the cells added when it joins (the cell, or its
-    # whole region), their neighbours, and the cells it is disconnected from
+    # whole region), their neighbours, and the cells that can't join any more
+    # once they have joined (the cells they are disconnected from;
+    # cell_connections is symmetric, so disconnected_mask[c] is also the set
+    # of cells c is disconnected from)
     add_mask_of = []
     add_neighbours_of = []
-    disconnected_of = []
+    add_blocks_of = []
     for cell in ALL_CELLS:
       R = region_of[cell]
       add_cells = region_cells[R] if R != 0 else (cell,)
       add_mask_of.append(region_mask[R] if R != 0 else CELL_BIT[cell])
       nb_mask = 0
+      blocks = 0
       for c in add_cells:
+        blocks |= disconnected_mask[c]
         for nb in neighbours[c]:
           nb_mask |= CELL_BIT[nb]
       add_neighbours_of.append(nb_mask)
-      disconnected_of.append(disconnected_mask[cell])
+      add_blocks_of.append(blocks)
+    start_blocks = 0
+    for c in start_cells:
+      start_blocks |= disconnected_mask[c]
+    # region of each cell by bit index, for the cells of finished paths
+    region_by_bit = [region_of[cell] for cell in ALL_CELLS]
 
     results = {}
-    results[0] = []
+    all_paths = results[0] = []
     seen_states = {start_mask}
-    Q = deque([(start_mask,initial_frontier)])
+    # bound methods are looked up once, the loop below runs millions of times
+    seen_add = seen_states.add
+    add_path = all_paths.append
+    Q = deque([(start_mask,initial_frontier,start_blocks)])
+    Q_append = Q.append
+    Q_popleft = Q.popleft
     while Q:
-      current_mask, frontier = Q.popleft()
+      current_mask, frontier, blocked = Q_popleft()
       todo = frontier
       while todo:
         lowest = todo & -todo
@@ -1061,7 +1081,7 @@ class CrustPuzzle:
         n_cells = new_mask.bit_count()
         if n_cells > target_size or new_mask in seen_states:
           continue
-        seen_states.add(new_mask)
+        seen_add(new_mask)
         if n_cells == target_size:
           path = new_mask & ~start_mask
           # regions of the path's cells (0 for cells without a region),
@@ -1072,22 +1092,18 @@ class CrustPuzzle:
           rest = path & assigned_mask
           while rest:
             low = rest & -rest
-            regs_in_this.add(region_of[ALL_CELLS[low.bit_length() - 1]])
+            regs_in_this.add(region_by_bit[low.bit_length() - 1])
             rest ^= low
           for R in regs_in_this - {reg_id}:
             results.setdefault(R,[]).append(path)
-          results[0].append(path)
+          add_path(path)
           continue
         # cells still in the frontier stay there; a new neighbour can join
         # unless some cell of the region is disconnected from it
+        new_blocked = blocked | add_blocks_of[k]
         new_frontier = frontier & ~add_mask
-        new_cells = add_neighbours_of[k] & ~new_mask & ~new_frontier
-        while new_cells:
-          low = new_cells & -new_cells
-          new_cells ^= low
-          if not (new_mask & disconnected_of[low.bit_length() - 1]):
-            new_frontier |= low
-        Q.append((new_mask,new_frontier))
+        new_frontier |= add_neighbours_of[k] & ~new_mask & ~new_frontier & ~new_blocked
+        Q_append((new_mask,new_frontier,new_blocked))
         
     return results
   

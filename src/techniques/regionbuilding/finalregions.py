@@ -1,10 +1,42 @@
 
 import numpy as np
-import math
-import itertools
 from src.techniques.headclasses import *
 
 ### HELPERS ####################################################################
+
+def get_disconnected_region_sets(puzzle):
+  # region id -> set of the regions it is disconnected from
+  # (the same as puzzle.get_disconnected_regions(), for all regions at once)
+  disconnected = {}
+  for pair in puzzle.disregions:
+    for R in pair:
+      disconnected.setdefault(R,set()).update(pair - {R})
+  return disconnected
+
+
+def mutually_disconnected_combos(regs,k,disconnected):
+  # every combination of k regions out of regs whose regions are all
+  # disconnected from each other, in the same order as
+  # itertools.combinations(regs,k) lists them.
+  #
+  # Performance: there can be millions of combinations, but only very few
+  # of them are mutually disconnected. Building them one region at a time,
+  # and only from regions disconnected from all regions chosen so far,
+  # skips the others without looking at them.
+  if k < 0:
+    return
+  def extend(chosen,candidates):
+    if len(chosen) == k:
+      yield tuple(chosen)
+      return
+    for idx,R in enumerate(candidates):
+      if len(chosen) + len(candidates) - idx < k:
+        return
+      yield from extend(
+        chosen + [R],
+        [S for S in candidates[idx+1:] if S in disconnected.get(R,())]
+      )
+  yield from extend([],list(regs))
 
 ################################################################################
 
@@ -30,14 +62,10 @@ class NineDisconnectedRegions(Technique):
     complete_regs = set(puzzle.get_completed_regions())
     n_complete = len(complete_regs)
     
-    for reg_combo in itertools.combinations(big_regs - complete_regs, 9-n_complete):
-      all_pairs = []
-      for pair in puzzle.disregions:
-        if pair.issubset(set(reg_combo)):
-          all_pairs.append(pair)
-      if len(all_pairs)==math.comb(9-n_complete,2):
-        puzzle.set_final_regions(list(complete_regs) + list(reg_combo))
-        return True
+    disconnected = get_disconnected_region_sets(puzzle)
+    for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, 9-n_complete, disconnected):
+      puzzle.set_final_regions(list(complete_regs) + list(reg_combo))
+      return True
     return False
 
 
@@ -62,22 +90,18 @@ class Seeding1(Technique):
     
     onecell_regs = set(puzzle.get_onecell_regions())
     
-    for reg_combo in itertools.combinations(big_regs - complete_regs, 8-n_complete):
-      all_pairs = []
-      for pair in puzzle.disregions:
-        if pair.issubset(set(reg_combo)):
-          all_pairs.append(pair)
-      if len(all_pairs)==math.comb(8-n_complete,2):
-        for cell in onecell_regs:
-          for reg_id in reg_combo:
-            flag = True
-            if cell not in puzzle.get_disconnected_regions(reg_id):
-              flag = False
-              break
-          if flag:
-            puzzle.set_final_regions(list(complete_regs) + list(reg_combo) + [cell])
-            return True
-              
+    disconnected = get_disconnected_region_sets(puzzle)
+    for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, 8-n_complete, disconnected):
+      for cell in onecell_regs:
+        for reg_id in reg_combo:
+          flag = True
+          if cell not in disconnected.get(reg_id,()):
+            flag = False
+            break
+        if flag:
+          puzzle.set_final_regions(list(complete_regs) + list(reg_combo) + [cell])
+          return True
+            
     return False
 
 class Seeding2(Technique):
@@ -101,28 +125,24 @@ class Seeding2(Technique):
     
     onecell_regs = set(puzzle.get_onecell_regions())
     
-    for reg_combo in itertools.combinations(big_regs - complete_regs, 7-n_complete):
-      all_pairs = []
-      for pair in puzzle.disregions:
-        if pair.issubset(set(reg_combo)):
-          all_pairs.append(pair)
-      if len(all_pairs)==math.comb(7-n_complete,2):
-        for cell1 in onecell_regs:
-          for cell2 in onecell_regs:
-            if cell2>cell1:
-              if cell1 in puzzle.get_disconnected_regions(cell2):
-                for reg_id in reg_combo:
-                  flag = True
-                  if cell1 not in puzzle.get_disconnected_regions(reg_id):
-                    flag = False
-                    break
-                  if cell2 not in puzzle.get_disconnected_regions(reg_id):
-                    flag = False
-                    break
-                if flag:
-                  puzzle.set_final_regions(list(complete_regs) + list(reg_combo) + [cell1,cell2])
-                  return True
-              
+    disconnected = get_disconnected_region_sets(puzzle)
+    for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, 7-n_complete, disconnected):
+      for cell1 in onecell_regs:
+        for cell2 in onecell_regs:
+          if cell2>cell1:
+            if cell1 in disconnected.get(cell2,()):
+              for reg_id in reg_combo:
+                flag = True
+                if cell1 not in disconnected.get(reg_id,()):
+                  flag = False
+                  break
+                if cell2 not in disconnected.get(reg_id,()):
+                  flag = False
+                  break
+              if flag:
+                puzzle.set_final_regions(list(complete_regs) + list(reg_combo) + [cell1,cell2])
+                return True
+            
     return False
 ################################################################################  
 

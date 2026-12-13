@@ -1097,7 +1097,7 @@ def killer_combos2(cage_size, target_sum, allowed_digits):
 class KillerCombosInBetweenSpires(Technique):
   def __init__(self,difficulty):
     super().__init__(
-      message="Killer Combos in between two completed spires",
+      message="Sandwich Sum: the cells in between two opposite spires sum to 45 minus both clues",
       difficulty=difficulty
     )
     if self.difficulty==3:
@@ -1120,76 +1120,71 @@ class KillerCombosInBetweenSpires(Technique):
       raise ValueError("KillerCombosInBetweenSpires(): difficulty is 3, 5, 7, or 9")
     
   def check_tech(self,puzzle):
+    # Two spires at opposite ends of a row/column: the cells in between them
+    # (the "sandwich") hold the digits that are in neither spire, so they sum
+    # to 45 minus both clues. The heights of the spires don't need to be known:
+    # each possible pair of heights gives a sandwich of its own size, and a cell
+    # beyond the maximum height of both spires is in the sandwich either way.
+    # Such a cell can only be a digit that fits a killer combo of some sandwich.
     flag = False
     
     for side in ["top","left"]:
       opp_side = opposite_side(side)
       for i in range(9):
-        if (side,i) in puzzle.spires.keys() and (opp_side,i) in puzzle.spires.keys():
-          this_spire = puzzle.spires[(side,i)]
-          that_spire = puzzle.spires[(opp_side,i)]
-          if this_spire.is_known_height() and that_spire.is_known_height():
-            
-            spire_sum = this_spire.clue + that_spire.clue
-            remain_sum = 45 - spire_sum
-            
-            n_spire_cells = this_spire.get_max() + that_spire.get_max()
-            n_remain_cells = 9 - n_spire_cells
-            # the spires overlap (the whole line is one region, e.g. 45 on both ends): no cells in between
-            if n_remain_cells < 0:
+        if (side,i) not in puzzle.spires or (opp_side,i) not in puzzle.spires:
+          continue
+        this_spire = puzzle.spires[(side,i)]
+        that_spire = puzzle.spires[(opp_side,i)]
+        line = puzzle.get_side_coords(side,i)
+        
+        # cells in between the spires whatever their heights
+        sure_cells = line[this_spire.get_max():9-that_spire.get_max()]
+        if not sure_cells:
+          continue
+        
+        remain_sum = 45 - this_spire.clue - that_spire.clue
+        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
+        
+        # the sandwich and its killer combos for each possible pair of heights
+        # (as the spires can't reach each other, every sandwich contains sure_cells)
+        sandwiches = []
+        n_combos = 0
+        for L1 in this_spire.get_cur_lengths():
+          if not this_spire.killer_combos[L1]:
+            continue
+          for L2 in that_spire.get_cur_lengths():
+            if not that_spire.killer_combos[L2]:
               continue
-
-            in_between_cells = set(puzzle.get_side_coords(side,i)[this_spire.get_min():]) & set(puzzle.get_side_coords(opp_side,i)[that_spire.get_min():])
+            in_between_cells = line[L1:9-L2]
+            allowed_digits = set().union(*(cands[cell] for cell in in_between_cells))
+            all_combos = killer_combos2(len(in_between_cells),remain_sum,allowed_digits)
+            n_combos += len(all_combos)
+            sandwiches.append((in_between_cells,all_combos))
             
-            allowed_digits = set()
-            for cell in in_between_cells:
-              allowed_digits = allowed_digits | set(puzzle.get_candidate_digits(*cell))
-            
-            all_combos = killer_combos2(n_remain_cells,remain_sum,allowed_digits)
-            
-            if len(all_combos) <= self.max_n_combos:
-          
-              # step 1: remove invalid killer combos based on candidates in cells
-              thecands = [
-                set(puzzle.get_candidate_digits(*cell))
-                for cell in in_between_cells
-              ]
-              all_combos = [
-                combo for combo in all_combos
-                if is_valid_combo(combo,thecands)
-              ]
-              
-              # step 2: remove invalid candidates
-              for cell in in_between_cells:
-                for d in puzzle.get_candidate_digits(*cell):
-                  digit_is_possible = False
-                      
-                  remaining_cands = [
-                    set(puzzle.get_candidate_digits(*other_cell)) - {d}
-                    for other_cell in in_between_cells
-                    if other_cell != cell
-                  ]
-                  
-                  for combo in all_combos:
-                    if d in combo:
-                      remaining_combo = [
-                        digit
-                        for digit in combo
-                        if digit != d
-                      ]
-                      if is_valid_combo(remaining_combo,remaining_cands):
-                        digit_is_possible = True
-                        break
-                    
-                  if digit_is_possible:
-                    break
-                      
-                  if not digit_is_possible:
-                    puzzle.unset_candidate(*cell,d)
-                    self.post_unset_candidate(*cell,d)
-                    flag = True
+        if n_combos > self.max_n_combos:
+          continue
+        
+        for cell in sure_cells:
+          for d in sorted(cands[cell]):
+            if not any(
+              self.digit_fits(d,cell,in_between_cells,all_combos,cands)
+              for in_between_cells,all_combos in sandwiches
+            ):
+              puzzle.unset_candidate(*cell,d)
+              self.post_unset_candidate(*cell,d)
+              flag = True
                       
     return flag
+  
+  @staticmethod
+  def digit_fits(d,cell,in_between_cells,all_combos,cands):
+    # can cell be d, with the other cells of the sandwich taking the rest of one of its combos?
+    other_cands = [cands[other] for other in in_between_cells if other != cell]
+    return any(
+      is_valid_combo(combo - {d},other_cands)
+      for combo in all_combos
+      if d in combo
+    )
 
 
 
