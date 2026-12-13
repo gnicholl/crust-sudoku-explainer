@@ -80,7 +80,10 @@ There are a few different ways we use killer combos:
 * Killer Combos In Spire
 	* this is the most basic one: consider combos within a single spire and eliminates digits from the spire if don't match any combos.
 * Killer Combos In Between Spires
-	* when two spires across from each other in the same row/column have known height, then the sum of the cells in between them must be 45 minus their clues. So we can apply killer combinations on this middle area.
+	* the cells in between two spires across from each other in the same row/column (the "sandwich") hold the digits that are in neither spire, so they must sum to 45 minus both clues. So we can apply killer combinations on this middle area.
+	* the heights of the spires don't need to be known: every possible pair of heights gives a sandwich of its own size, and a cell beyond the maximum height of both spires is in the sandwich either way. Such a cell can only hold a digit that fits a killer combo of one of these sandwiches.
+	* e.g. column 8 with 15 at the top (at most 3 cells) and 24 at the bottom (at most 4 cells): the sandwich sums to 45 - 15 - 24 = 6 and has 2 to 4 cells, so its combos are (1,5), (2,4) and (1,2,3). R4C8 is in the sandwich whatever the heights, so it can't be 6 or more.
+	* the number of combos counted for the difficulty is summed over all possible sandwiches.
 * Killer Locked Digits
 	* If all combos in a spire contain the same digit, we can eliminate that digit from elsewhere in the row/column and the spire's region.
 * Killer Combo Combos
