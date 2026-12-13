@@ -1,0 +1,7 @@
+title="Touchy Hidden Jigsaw"
+author="MoxxiManagarm"
+id="9m1r"
+top=[21,24,9,6,21,13,4,8,20]
+bottom=[17,10,18,30,9,28,26,1,18]
+left=[8,5,15,15,2,10,3,13,19]
+right=[15,23,7,10,15,3,8,2,15]
