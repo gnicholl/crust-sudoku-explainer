@@ -87,6 +87,10 @@ There are a few different ways we use killer combos:
 * Blind Spot Sums
 	* in a complete region the height of every spire starting in it is known: it runs until the line leaves the region. Looking from one side, the region's cells outside that side's spires (its "blind spots") hold the remaining digits, so they sum to 45 minus that side's clues. So we can apply killer combinations on the blind spots.
 	* e.g. a complete region of R1C1-4, R2C1-2 and R3C1-3 with 25, 0 and 15 on the left: R2C1-2 (the spire without a clue) sum to 45 - 25 - 15 = 5, so they are (1,4) or (2,3).
+* Blind Spot Max
+	* the same for a region that isn't complete yet: the spires starting in it use up their clues of the region's 45. The region's cells that can't be in one of these spires (beyond their maximum height, or in lines without such a spire) sum to at most the rest.
+	* this holds whatever cells the region still gets: a cell that turns out to be in a spire whose first cell joins the region later is paid for by that spire's clue.
+	* e.g. a region with 20 and 20 on the right of R8 and R9 that also has R7C8 (R7 has no clue on the right): R7C8 is at most 45 - 20 - 20 = 5.
 * Killer Locked Digits
 	* If all combos in a spire contain the same digit, we can eliminate that digit from elsewhere in the row/column and the spire's region.
 * Killer Combo Combos

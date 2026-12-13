@@ -1021,7 +1021,7 @@ class CrustPuzzle:
       tuple(disconnected_mask[cell] & reach for cell in cells),
     )
   
-  def get_growth_paths_to_all(self,reg_id,tables=None):
+  def get_growth_paths_to_all(self,reg_id,tables=None,limit=None):
     # Finds every way region reg_id can grow to 9 cells.
     # Returns {0: all paths, R: paths that merge with region R, ...},
     # where a path is the bitmask of the cells added to the region
@@ -1043,6 +1043,9 @@ class CrustPuzzle:
     #  - each state also keeps the bitmask of cells disconnected from it, so
     #    new neighbours are checked all at once instead of one by one
     
+    # With limit, the search stops as soon as it found that many paths, and
+    # only results[0] (the paths found so far) is complete.
+
     if tables is None:
       tables = self._growth_path_tables()
     neighbours, disconnected_mask, region_of, region_cells, region_mask = tables
@@ -1126,6 +1129,8 @@ class CrustPuzzle:
           for R in regs_in_this - {reg_id}:
             results.setdefault(R,[]).append(path)
           add_path(path)
+          if limit is not None and len(all_paths) >= limit:
+            return results
           continue
         # cells still in the frontier stay there; a new neighbour can join
         # unless some cell of the region is disconnected from it
@@ -1136,6 +1141,24 @@ class CrustPuzzle:
         
     return results
   
+  def get_first_growth_paths(self,reg_id,limit,tables=None):
+    # the first `limit` growth paths of region reg_id (all of them if it has
+    # fewer), in the order get_growth_paths_to_all() lists them. Taken from
+    # the cache if all paths were found before; otherwise the search stops
+    # at the limit (and isn't cached, as it isn't complete).
+    if tables is None:
+      tables = self._growth_path_tables()
+    cached = GROWTH_PATH_CACHE.get(self._growth_path_key(reg_id,tables))
+    if cached is not None:
+      return cached[0][0][:limit]
+    gc_was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+      return self.get_growth_paths_to_all(reg_id,tables,limit=limit)[0]
+    finally:
+      if gc_was_enabled:
+        gc.enable()
+
   def init_growth_paths(self):
     
     # Performance: the path search creates millions of short-lived sets.

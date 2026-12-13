@@ -1259,6 +1259,88 @@ class BlindSpotSums(Technique):
 
 
 
+def distinct_digits_fit_under(digit_sets,max_sum):
+  # can each set give a different digit, with the digits summing to at most max_sum?
+  digit_sets = [sorted(digits) for digits in sorted(digit_sets,key=len)]
+  n = len(digit_sets)
+  failed = set()
+  def search(k,used,budget):
+    if k == n:
+      return True
+    if (k,used,budget) in failed:
+      return False
+    for d in digit_sets[k]:
+      if d > budget:
+        break
+      if not used & (1 << d):
+        if search(k+1,used | (1 << d),budget-d):
+          return True
+    failed.add((k,used,budget))
+    return False
+  return max_sum >= 0 and search(0,0,max_sum)
+
+
+class BlindSpotMax(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Blind Spot Max: the cells of a region outside one side's spires sum to at most 45 minus that side's clues",
+      difficulty=5
+    )
+    
+  def check_tech(self,puzzle):
+    # The blind spot sums (see BlindSpotSums) for regions that are not
+    # complete yet: looking from one side, the spires starting in the region
+    # use up their clues of the region's 45. The region's cells that can't be
+    # in one of these spires sum to at most the rest, whatever cells the region
+    # still gets: a cell that later turns out to be in a spire whose first cell
+    # joins the region later is paid for by that spire's clue (issue #39).
+    # E.g. a region with 20 and 20 on the right of R8 and R9, and R7C8 outside
+    # these spires: R7C8 is at most 45-20-20 = 5.
+    flag = False
+    
+    for reg_id in puzzle.get_regions():
+      coords = puzzle.get_region_coords(reg_id)
+      if len(coords) >= 9:
+        continue
+      
+      for side in ["top","bottom","left","right"]:
+        # spires of this side starting in the region
+        spire_sum = 0
+        for i in range(9):
+          if puzzle.get_clue(side,i) > 0 and puzzle.get_side_coords(side,i)[0] in coords:
+            spire_sum += puzzle.get_clue(side,i)
+        if spire_sum == 0:
+          continue
+        max_sum = 45 - spire_sum
+        
+        # the region's cells that are beyond the maximum height of these spires
+        # (cells in other lines are never in them)
+        blind_spots = []
+        for i in range(9):
+          side_coords = puzzle.get_side_coords(side,i)
+          if puzzle.get_clue(side,i) > 0 and side_coords[0] in coords:
+            line_cells = side_coords[puzzle.get_max(side,i):]
+          else:
+            line_cells = side_coords
+          blind_spots.extend(cell for cell in line_cells if cell in coords)
+        if not blind_spots:
+          continue
+        
+        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in blind_spots}
+        for cell in blind_spots:
+          other_cands = [cands[other] for other in blind_spots if other != cell]
+          for d in sorted(cands[cell],reverse=True):
+            if distinct_digits_fit_under([digits - {d} for digits in other_cands],max_sum-d):
+              # smaller digits fit as well
+              break
+            puzzle.unset_candidate(*cell,d)
+            self.post_unset_candidate(*cell,d)
+            flag = True
+              
+    return flag
+
+
+
 # class SmotheredRegion(Technique):
 #   def __init__(self):
 #     super().__init__(
