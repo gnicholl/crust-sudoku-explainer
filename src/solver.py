@@ -72,6 +72,7 @@ def build_techniques():
     basic.OnePossibleGrowthPath(), # 3
     paths.PathChecking(3), # 3
     paths.HeightChecking(3), # 3
+    paths.EnclosedAreas(), # 3
     fregs.Seeding1(), # 5
     classic.Swordfish(), # 5
     classic.JigsawSwordfish(), # 5

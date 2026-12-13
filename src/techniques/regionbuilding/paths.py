@@ -725,54 +725,120 @@ def spire_too_tall(puzzle,hyp_reg):
 
 
 
+### ENCLOSED AREAS #############################################################
+
+def disconnected_cell_masks(puzzle):
+  # bitmask of the cells each cell (by bit index) is disconnected from.
+  # Kept with the puzzle's neighbour cache, which is cleared whenever a
+  # connection changes.
+  cache = puzzle._neigh_cache_for()
+  masks = cache.get("disconnected_cell_masks")
+  if masks is None:
+    is_disconnected = puzzle.cell_connections == -1
+    masks = [
+      cells_to_mask((int(i),int(j)) for i,j in np.argwhere(is_disconnected[cell]))
+      for cell in ALL_CELLS
+    ]
+    cache["disconnected_cell_masks"] = masks
+  return masks
 
 
+def grow_mask(start,allowed,neighbour_masks):
+  # the cells of allowed connected to start (cells within allowed only)
+  group = layer = start & allowed
+  while layer:
+    new = 0
+    while layer:
+      low = layer & -layer
+      layer ^= low
+      new |= neighbour_masks[low.bit_length() - 1]
+    layer = new & allowed & ~group
+    group |= layer
+  return group
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+class EnclosedAreas(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Enclosed Areas: if the region took this cell, the cells it cuts off would have to join it as well => impossible",
+      difficulty=3
+    )
+    
+  def forced_region(self,puzzle,hyp_mask):
+    # The cells the region must have if it has the cells of hyp_mask, or
+    # None if that is impossible.
+    # Every other region lies within one group of the cells outside the
+    # region, so a group of fewer than 9 cells next to the region can't hold
+    # another region: all of its cells join the region. Cells that join take
+    # their whole region along.
+    neighbour_masks = reach_neighbour_masks(puzzle)
+    region_masks = {R: cells_to_mask(puzzle.get_region_coords(R)) for R in puzzle.get_regions()}
+    region_of_bit = [puzzle.region_grid[cell] for cell in ALL_CELLS]
+    all_cells = (1 << 81) - 1
+    
+    region = hyp_mask
+    changed = True
+    while changed:
+      changed = False
+      # whole regions
+      rest = region
+      while rest:
+        low = rest & -rest
+        rest ^= low
+        R = region_of_bit[low.bit_length() - 1]
+        if R != 0 and region_masks[R] & ~region:
+          region |= region_masks[R]
+          changed = True
+      if region.bit_count() > 9:
+        return None
+      # cut off groups next to the region
+      outside = all_cells & ~region
+      next_to_region = 0
+      rest = region
+      while rest:
+        low = rest & -rest
+        rest ^= low
+        next_to_region |= neighbour_masks[low.bit_length() - 1]
+      starts = next_to_region & outside
+      while starts:
+        group = grow_mask(starts & -starts,outside,neighbour_masks)
+        starts &= ~group
+        if group.bit_count() < 9:
+          region |= group
+          changed = True
+      if region.bit_count() > 9:
+        return None
+    return region
+    
+  def is_impossible(self,puzzle,region_mask):
+    if region_mask is None:
+      return True
+    # two of its cells are disconnected
+    disconnected_masks = disconnected_cell_masks(puzzle)
+    rest = region_mask
+    while rest:
+      low = rest & -rest
+      rest ^= low
+      if region_mask & disconnected_masks[low.bit_length() - 1]:
+        return True
+    # a spire starting in it would be taller than its maximum height
+    # (the region can only grow, so the spire can only get taller)
+    return spire_too_tall(puzzle,mask_to_cells(region_mask))
+    
+  def check_tech(self,puzzle):
+    for reg_id in puzzle.get_regions():
+      if len(puzzle.get_region_coords(reg_id)) >= 9:
+        continue
+      reg_mask = cells_to_mask(puzzle.get_region_coords(reg_id))
+      for coord in sorted(get_cells_n_steps_away(puzzle,reg_id,1)):
+        other_reg = puzzle.region_grid[coord]
+        hyp_mask = reg_mask | cells_to_mask([coord])
+        if self.is_impossible(puzzle,self.forced_region(puzzle,hyp_mask)):
+          if other_reg == 0:
+            puzzle.disconnect_from_reg(coord,reg_id)
+            self.post_disconnect_from_reg(coord,reg_id)
+          else:
+            puzzle.disconnect_regions(reg_id,other_reg)
+            self.post_disconnect_regions(reg_id,other_reg)
+          return True
+    return False
