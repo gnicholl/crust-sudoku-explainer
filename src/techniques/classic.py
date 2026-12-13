@@ -483,24 +483,36 @@ class JigsawFishState:
     self.open_regions = [int(r) for r in puzzle.final_regions if int(r) not in solved_regions]
     solved_lines = {self.line(c) for c in self.solved_cells}
     self.open_lines = [k for k in range(9) if k not in solved_lines]
+    # Performance: the fish searches below try many combinations of regions
+    # or lines, so the lines of each region's cells (cells where d can go or
+    # is placed) and the regions of each line's cells are collected once
+    self.open_lines_set = set(self.open_lines)
+    self.open_regions_set = set(self.open_regions)
+    self.lines_of_region = {}
+    for c in self.d_cells + self.solved_cells:
+      for r in self.reg_of[c]:
+        self.lines_of_region.setdefault(r,set()).add(self.line(c))
+    self.regions_of_line = {}
+    for c in self.d_cells:
+      self.regions_of_line.setdefault(self.line(c),set()).update(self.reg_of[c])
 
   def line(self, c):
     return c[0] if self.by_row else c[1]
 
   def region_base_fishes(self, fishsize):
     # k regions whose d can only be in k lines: they take all k d's of these lines
+    empty = set()
     for base in combinations(self.open_regions, fishsize):
-      base_cells = [c for c in self.d_cells + self.solved_cells if self.reg_of[c] & set(base)]
-      cover = {self.line(c) for c in base_cells}
-      if len(cover) == fishsize and cover <= set(self.open_lines):
+      cover = set().union(*(self.lines_of_region.get(r,empty) for r in base))
+      if len(cover) == fishsize and cover <= self.open_lines_set:
         yield list(base), cover
 
   def line_base_fishes(self, fishsize):
     # k lines whose d can only be in k regions: they take all k d's of these regions
+    empty = set()
     for base in combinations(self.open_lines, fishsize):
-      base_cells = [c for c in self.d_cells if self.line(c) in base]
-      cover = set().union(*(self.reg_of[c] for c in base_cells)) if base_cells else set()
-      if len(cover) == fishsize and cover <= set(self.open_regions):
+      cover = set().union(*(self.regions_of_line.get(k,empty) for k in base))
+      if len(cover) == fishsize and cover <= self.open_regions_set:
         yield list(base), cover
 
 
@@ -1012,9 +1024,11 @@ class NakedQuads(Technique):
     houses += [[(i,j) for i in range(9)] for j in range(9)]
     houses += [sorted(puzzle.get_region_coords(reg_id)) for reg_id in puzzle.get_regions()]
     for cells in houses:
-      free = [cell for cell in cells if len(puzzle.get_candidate_digits(*cell)) > 1]
+      # only cells with 2 to 4 candidates can be part of a quad
+      cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in cells}
+      free = [cell for cell in cells if 1 < len(cands[cell]) <= 4]
       for quad in itertools.combinations(free,4):
-        digits = set().union(*[set(puzzle.get_candidate_digits(*cell)) for cell in quad])
+        digits = cands[quad[0]] | cands[quad[1]] | cands[quad[2]] | cands[quad[3]]
         if len(digits) != 4:
           continue
         flag = False

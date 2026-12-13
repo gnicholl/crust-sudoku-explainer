@@ -16,6 +16,8 @@ def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
     visited[(r,c)] = 0
 
   res = set()
+  # whether a cell is disconnected from the region, looked up once per cell
+  disconnected = {}
 
   while Q:
     r,c,dist = Q.popleft()
@@ -29,7 +31,10 @@ def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
     for nr,nc in all_neighbours:
       if (nr,nc) not in visited:
         if (nr,nc) not in blockcells:
-          if not puzzle.is_disconnected_from_reg((nr,nc),reg_id):
+          nb = (nr,nc)
+          if nb not in disconnected:
+            disconnected[nb] = puzzle.is_disconnected_from_reg(nb,reg_id)
+          if not disconnected[nb]:
             visited[(nr,nc)] = dist+1
             Q.append((nr,nc,dist+1))
 
@@ -250,32 +255,43 @@ def cage_assignments(cells,weights,cands,target_sum,limit=None):
   # of cells. None if there are more than limit.
   # The rest of the sum the remaining cells can still reach bounds the search.
   n = len(cells)
+  if n == 0:
+    return [()] if target_sum == 0 else []
   bounds = [(0,0)]*(n+1)
   for k in range(n-1,-1,-1):
     w = weights[cells[k]]
     lo,hi = bounds[k+1]
     values = [w*d for d in cands[cells[k]]] or [0]
     bounds[k] = (lo + min(values),hi + max(values))
+  # Performance: this runs millions of times in path checking, so the used
+  # digits are a bitmask, and the last cell is checked directly (at most one
+  # of its digits makes the sum) instead of going one level deeper.
+  cell_cands = [list(cands[cell]) for cell in cells]
+  cell_weights = [weights[cell] for cell in cells]
+  last = n - 1
+  last_w = cell_weights[last]
+  last_cands = cell_cands[last]
   results = []
   chosen = []
   def search(k,used,rest):
     if limit is not None and len(results) > limit:
       return
-    if k == n:
-      if rest == 0:
-        results.append(tuple(chosen))
-      return
     lo,hi = bounds[k]
     if not lo <= rest <= hi:
       return
-    w = weights[cells[k]]
-    for d in cands[cells[k]]:
-      if d in used:
+    if k == last:
+      for d in last_cands:
+        if last_w*d == rest and not used & (1 << d):
+          results.append((*chosen,d))
+      return
+    w = cell_weights[k]
+    for d in cell_cands[k]:
+      if used & (1 << d):
         continue
       chosen.append(d)
-      search(k+1,used | {d},rest - w*d)
+      search(k+1,used | (1 << d),rest - w*d)
       chosen.pop()
-  search(0,frozenset(),target_sum)
+  search(0,0,target_sum)
   if limit is not None and len(results) > limit:
     return None
   return results
