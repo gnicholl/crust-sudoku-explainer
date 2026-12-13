@@ -7,6 +7,7 @@ importScripts(`https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/pyodide
 // python files of the solver, relative to the repository root
 const SOURCE_FILES = [
   "src/solver.py",
+  "src/puzzleinput.py",
   "src/crustpuzzle/crustpuzzle.py",
   "src/techniques/headclasses.py",
   "src/techniques/helpers.py",
@@ -43,19 +44,45 @@ matplotlib.use("Agg")  # no screen in a web worker, draw to images instead
 
 from src import solver
 
+import copy
+
 puzzle = None
 techniques = None
+# (puzzle, techniques) before the last "One step", so it can be taken back once
+previous = None
 
 def web_load(text):
-    global puzzle, techniques
+    global puzzle, techniques, previous
     puzzle = solver.puzzle_from_text(text)
     techniques = solver.build_techniques()
-    return solver.puzzle_png_base64(puzzle)
+    previous = None
+    return {
+        "image": solver.puzzle_png_base64(puzzle),
+        "metadata": solver.metadata_line(puzzle),
+        # as a dict, e.g. to name the puzzle in the list of recent puzzles
+        "info": dict(puzzle.metadata),
+        "tags": list(puzzle.tags),
+    }
 
 def web_step():
+    global previous
+    # techniques count their uses, so they are copied together with the puzzle
+    snapshot = copy.deepcopy((puzzle, techniques))
     tech = solver.solve_step(puzzle, techniques)
+    if tech is not None:
+        previous = snapshot
+    return web_state(tech is not None)
+
+def web_step_back():
+    global puzzle, techniques, previous
+    puzzle, techniques = previous
+    previous = None
+    return web_state(True)
+
+def web_state(progress):
     return {
-        "progress": tech is not None,
+        "progress": progress,
+        "can_step_back": previous is not None,
         "solved": solver.is_solved(puzzle),
         "solution": solver.solution_string(puzzle),
         "image": solver.puzzle_png_base64(puzzle),
@@ -68,17 +95,25 @@ import js
 # at most every GRID_UPDATE_SECONDS instead of after every single step
 GRID_UPDATE_SECONDS = 1.0
 
-def web_solve():
+def web_solve(live_grid):
+    # live_grid=False only reports the number of steps, skipping the drawing makes solving faster
+    global previous
+    previous = None
     last_update = time.monotonic()
 
     def on_step(n_steps):
         nonlocal last_update
         if time.monotonic() - last_update >= GRID_UPDATE_SECONDS:
-            js.postProgress(solver.puzzle_png_base64(puzzle), n_steps)
+            image = solver.puzzle_png_base64(puzzle) if live_grid else None
+            js.postProgress(image, n_steps)
             last_update = time.monotonic()
 
+    # the solve time includes the grid updates while solving (if they are on),
+    # but not loading the puzzle or drawing the final grid
+    start = time.monotonic()
     solved = solver.solve(puzzle, techniques, on_step=on_step)
-    return web_result(solved)
+    seconds = time.monotonic() - start
+    return {**web_result(solved), "seconds": seconds}
 
 def web_result(solved):
     return {
@@ -102,7 +137,10 @@ self.postProgress = (image, steps) => post("progress", { image, steps });
 async function writeSources() {
   const base = await findSourceBase();
   for (const path of SOURCE_FILES) {
-    const response = await fetch(new URL(path, base));
+    // "no-cache": always ask the server whether the file changed (an unchanged file is not
+    // downloaded again), so after an update the browser doesn't mix a cached old solver.py
+    // with the new worker.js
+    const response = await fetch(new URL(path, base), { cache: "no-cache" });
     if (!response.ok) {
       throw new Error(`could not load ${path} (HTTP ${response.status})`);
     }
@@ -155,15 +193,17 @@ const ready = init().catch((error) => {
 
 self.onmessage = async (event) => {
   await ready;
-  const { action, text } = event.data;
+  const { action, text, liveGrid } = event.data;
   try {
     if (action === "load") {
-      post("loaded", { image: call("web_load", text) });
+      post("loaded", call("web_load", text));
     } else if (action === "step") {
       post("stepped", call("web_step"));
+    } else if (action === "step-back") {
+      post("stepped-back", call("web_step_back"));
     } else if (action === "solve") {
       post("status", { text: "Solving…" });
-      post("finished", call("web_solve"));
+      post("finished", call("web_solve", Boolean(liveGrid)));
     }
   } catch (error) {
     // python errors (e.g. a badly formatted puzzle) end up here

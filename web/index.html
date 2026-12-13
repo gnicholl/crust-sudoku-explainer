@@ -75,6 +75,61 @@
     }
     button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
     button:disabled { opacity: 0.5; cursor: default; }
+    .loader { margin-bottom: 16px; }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+    .tab {
+      position: relative;
+      padding: 5px 12px;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 6px 6px 0 0;
+      background: none;
+      color: var(--muted);
+      margin-bottom: -1px;
+    }
+    .tab[aria-selected="true"] {
+      color: var(--text);
+      font-weight: 600;
+      background: var(--surface);
+      border-color: var(--border);
+    }
+    .tab[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+    /* tooltip for tabs that are not available yet */
+    .tab[data-tooltip]:hover::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 4px);
+      transform: translateX(-50%);
+      white-space: nowrap;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: var(--text);
+      color: var(--bg);
+      font-size: 0.8rem;
+      font-weight: normal;
+      pointer-events: none;
+    }
+    .puzzle-list { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; }
+    .puzzle-list button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 5px 8px;
+      border: none;
+      border-radius: 4px;
+      background: none;
+    }
+    .puzzle-list button:hover, .puzzle-list button:focus-visible { background: var(--code-bg); }
+    .puzzle-list .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .puzzle-list .details { display: block; color: var(--muted); font-size: 0.8rem; }
+    .puzzle-list .tags { display: block; color: var(--accent); font-size: 0.8rem; }
+    .tag-filter { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+    .tag-toggle { padding: 1px 8px; border-radius: 999px; font-size: 0.8rem; color: var(--muted); }
+    .tag-toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    .link-button { border: none; background: none; padding: 0; color: var(--accent); font-size: 0.85rem; margin-top: 6px; }
+    .option { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-weight: normal; cursor: pointer; }
+    .option input { margin: 0; accent-color: var(--accent); }
     .status { margin-top: 12px; font-size: 0.9rem; color: var(--muted); min-height: 1.5em; }
     .status.ok { color: var(--ok); font-weight: 600; }
     .status.error { color: var(--warn); font-weight: 600; }
@@ -94,6 +149,7 @@
     .grid-image { display: flex; justify-content: center; min-height: 120px; }
     .grid-image img { max-width: 100%; height: auto; background: #fff; border-radius: 6px; }
     .placeholder { color: var(--muted); align-self: center; }
+    .metadata { margin: 0 0 10px; color: var(--muted); }
     h2 { font-size: 1rem; margin: 20px 0 8px; }
     table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
     th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); }
@@ -122,20 +178,49 @@
 
   <div class="layout">
     <section class="card">
+      <div class="loader">
+        <div class="tabs" role="tablist" aria-label="Load a puzzle">
+          <button class="tab" role="tab" id="tab-stored" aria-controls="panel-stored" aria-selected="true">Stored</button>
+          <button class="tab" role="tab" id="tab-recent" aria-controls="panel-recent" aria-selected="false" tabindex="-1">Recent</button>
+          <button class="tab" role="tab" id="tab-coach" aria-selected="false" aria-disabled="true" tabindex="-1" data-tooltip="Coming soon">Coach</button>
+        </div>
+        <div role="tabpanel" id="panel-stored" aria-labelledby="tab-stored">
+          <div class="tag-filter" id="stored-filter" role="group" aria-label="Show only puzzles with these tags" hidden></div>
+          <ul class="puzzle-list" id="stored-list"></ul>
+          <p class="hint" id="stored-hint">Loading the list…</p>
+        </div>
+        <div role="tabpanel" id="panel-recent" aria-labelledby="tab-recent" hidden>
+          <div class="tag-filter" id="recent-filter" role="group" aria-label="Show only puzzles with these tags" hidden></div>
+          <ul class="puzzle-list" id="recent-list"></ul>
+          <p class="hint" id="recent-hint">Puzzles you solve or step through appear here.</p>
+          <button class="link-button" id="clear-recent" type="button" hidden>Clear list</button>
+        </div>
+      </div>
+
       <label for="puzzle">Puzzle</label>
-      <textarea id="puzzle" spellcheck="false">top=[3,5,13,24,16,24,9,1,2]
-bottom=[4,1,12,8,5,9,2,20,30]
-left=[14,5,9,5,7,8,6,5,8]
-right=[20,17,15,13,19,3,9,5,7]</textarea>
+      <!-- filled with EMPTY_INPUT by the script below -->
+      <textarea id="puzzle" spellcheck="false"></textarea>
       <p class="hint">
         Clues from left to right (top/bottom) or top to bottom (left/right), 0 = no clue.
         Optional: <code>givens="…"</code> with 81 digits, row by row, 0 = empty.
+        Optional and only shown: <code>title="…"</code>, <code>author="…"</code>, <code>id="…"</code>.
+        Everything after <code>#</code> is ignored, e.g. to comment out a line.
       </p>
       <div class="buttons">
         <button id="solve" class="primary" disabled>Solve</button>
         <button id="step" disabled>One step</button>
+        <button id="step-back" disabled title="Take back the last &quot;One step&quot;">Step back</button>
         <button id="stop" disabled>Stop</button>
+        <button id="reset" type="button" title="Empty input and start over">Reset</button>
       </div>
+      <label class="option">
+        <input type="checkbox" id="live-grid" checked>
+        Update the grid while solving
+      </label>
+      <p class="hint">
+        Drawing the grid takes time, so "Solve" takes longer with this on.
+        Turn it off for the fastest solve, the final grid is shown either way.
+      </p>
       <div id="status" class="status" role="status">Starting…</div>
       <div id="solution-block" class="solution" hidden>
         <label for="solution">Solution (row by row)</label>
@@ -147,6 +232,7 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
     </section>
 
     <section class="card">
+      <p class="metadata" id="metadata" hidden></p>
       <div class="grid-image" id="grid"><span class="placeholder">The grid appears here.</span></div>
       <div id="summary-block" hidden>
         <h2 id="rating"></h2>
@@ -167,10 +253,261 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
   const solveButton = el("solve");
   const stepButton = el("step");
   const stopButton = el("stop");
+  const stepBackButton = el("step-back");
+  const resetButton = el("reset");
+
+  // the input the page starts with and "Reset" goes back to: an empty puzzle of size 9
+  // (example puzzles are in the "Stored" tab)
+  const EMPTY_INPUT = [
+    "top=[0,0,0,0,0,0,0,0,0]",
+    "bottom=[0,0,0,0,0,0,0,0,0]",
+    "left=[0,0,0,0,0,0,0,0,0]",
+    "right=[0,0,0,0,0,0,0,0,0]",
+    'givens="' + "0".repeat(81) + '"',
+  ].join("\n");
+  // after a reload the browser may put back the text from before, that is kept
+  if (!puzzleInput.value) puzzleInput.value = EMPTY_INPUT;
+  const liveGridInput = el("live-grid");
+
+  // remember the choice in this browser (storage can be unavailable, e.g. in a private window)
+  const LIVE_GRID_KEY = "crust-solver-live-grid";
+  try {
+    const saved = localStorage.getItem(LIVE_GRID_KEY);
+    if (saved !== null) liveGridInput.checked = saved === "true";
+  } catch {}
+  liveGridInput.addEventListener("change", () => {
+    try { localStorage.setItem(LIVE_GRID_KEY, String(liveGridInput.checked)); } catch {}
+  });
+
+  // loader: tabs with puzzles that can be put into the input field ##########
+
+  const TAB_KEY = "crust-solver-loader-tab";
+  const tabs = [el("tab-stored"), el("tab-recent"), el("tab-coach")];
+  const availableTabs = tabs.filter((tab) => tab.getAttribute("aria-disabled") !== "true");
+
+  function selectTab(tab, focus = false) {
+    for (const other of availableTabs) {
+      const selected = other === tab;
+      other.setAttribute("aria-selected", String(selected));
+      other.tabIndex = selected ? 0 : -1;
+      el(other.getAttribute("aria-controls")).hidden = !selected;
+    }
+    if (focus) tab.focus();
+    try { localStorage.setItem(TAB_KEY, tab.id); } catch {}
+  }
+
+  for (const tab of availableTabs) {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      const i = availableTabs.indexOf(tab);
+      selectTab(availableTabs[(i + step + availableTabs.length) % availableTabs.length], true);
+    });
+  }
+  try {
+    const saved = availableTabs.find((tab) => tab.id === localStorage.getItem(TAB_KEY));
+    if (saved) selectTab(saved);
+  } catch {}
+
+  // shown instead of missing metadata, as above the grid (NO_TITLE/NO_AUTHOR in src/puzzleinput.py);
+  // a missing id is left out
+  const NO_TITLE = "Untitled puzzle";
+  const NO_AUTHOR = "unknown author";
+
+  // "Classic Crust 4 (Hhg1)"
+  function puzzleName(info) {
+    return (info.title || NO_TITLE) + (info.id ? " (" + info.id + ")" : "");
+  }
+
+  // "by cyboogie"
+  function puzzleAuthor(info) {
+    return "by " + (info.author || NO_AUTHOR);
+  }
+
+  // tags such as "size9" and "givens" (see puzzle_tags in src/puzzleinput.py), shown as #size9
+  function tagsOf(entry) {
+    return Array.isArray(entry.tags) ? entry.tags : [];
+  }
+
+  // all tags of a list, the size first
+  function allTagsOf(entries) {
+    const isSize = (tag) => tag.startsWith("size");
+    return [...new Set(entries.flatMap(tagsOf))]
+      .sort((a, b) => isSize(b) - isSize(a) || a.localeCompare(b));
+  }
+
+  // a list entry shows the puzzle's metadata (title and id, the author below) and its tags
+  function puzzleListItem(name, details, tags, onClick) {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "name";
+    nameSpan.textContent = name;
+    button.append(nameSpan);
+    const shownDetails = details.filter(Boolean);
+    if (shownDetails.length) {
+      const detailsSpan = document.createElement("span");
+      detailsSpan.className = "details";
+      detailsSpan.textContent = shownDetails.join(" · ");
+      button.append(detailsSpan);
+    }
+    if (tags.length) {
+      const tagsSpan = document.createElement("span");
+      tagsSpan.className = "tags";
+      tagsSpan.textContent = tags.map((tag) => "#" + tag).join(" ");
+      button.append(tagsSpan);
+    }
+    button.addEventListener("click", onClick);
+    li.append(button);
+    return li;
+  }
+
+  // tag filter above a list: only puzzles that have all selected tags are shown
+  function createTagFilter(filterEl, onChange) {
+    const selected = new Set();
+    return {
+      matches: (entry) => [...selected].every((tag) => tagsOf(entry).includes(tag)),
+      // a toggle for every tag in the list; a selected tag that is no longer in the list is dropped
+      render(allTags) {
+        for (const tag of selected) if (!allTags.includes(tag)) selected.delete(tag);
+        const buttons = allTags.map((tag) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "tag-toggle";
+          button.textContent = "#" + tag;
+          button.setAttribute("aria-pressed", String(selected.has(tag)));
+          button.addEventListener("click", () => {
+            if (selected.has(tag)) selected.delete(tag);
+            else selected.add(tag);
+            onChange();
+          });
+          return button;
+        });
+        filterEl.replaceChildren(...buttons);
+        filterEl.hidden = allTags.length === 0;
+      },
+    };
+  }
+
+  function setHint(id, text) {
+    el(id).textContent = text;
+    el(id).hidden = !text;
+  }
+
+  const NO_MATCH = "No puzzles with all selected tags.";
+
+  function putIntoInput(text, name) {
+    puzzleInput.value = text;
+    setStatus("“" + name + "” is in the input field, press Solve or One step.");
+  }
+
+  // Stored: the example puzzles, listed in examples/index.json by build_site.py
+  // (on the website examples/ is next to this page, served from the repository it is one folder up)
+  let storedExamples = [];
+  let storedListUrl = null;
+  const storedFilter = createTagFilter(el("stored-filter"), showStoredList);
+
+  async function loadStoredList() {
+    for (const base of ["./", "../"]) {
+      const listUrl = new URL(base + "examples/index.json", location.href);
+      try {
+        // "no-cache": ask the server, so puzzles added in an update show up right away
+        const response = await fetch(listUrl, { cache: "no-cache" });
+        if (!response.ok) continue;
+        storedExamples = await response.json();
+      } catch {
+        continue;
+      }
+      storedListUrl = listUrl;
+      showStoredList();
+      return;
+    }
+    setHint("stored-hint", "The list of stored puzzles is created when the website is built (python build_site.py).");
+  }
+
+  function showStoredList() {
+    storedFilter.render(allTagsOf(storedExamples));
+    const shown = storedExamples.filter(storedFilter.matches);
+    const items = shown.map((example) => {
+      const name = puzzleName(example);
+      // without a title, the file name tells the puzzles apart
+      const details = [puzzleAuthor(example), example.title ? "" : example.file];
+      return puzzleListItem(name, details, tagsOf(example), async () => {
+        try {
+          const response = await fetch(new URL(example.file, storedListUrl));
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          putIntoInput(await response.text(), name);
+        } catch (error) {
+          setStatus("Could not load " + example.file + ": " + error.message, "error");
+        }
+      });
+    });
+    el("stored-list").replaceChildren(...items);
+    setHint("stored-hint", storedExamples.length === 0 ? "No stored puzzles." : items.length === 0 ? NO_MATCH : "");
+  }
+
+  // Recent: inputs that were solved or stepped through, newest first, kept in this browser
+  const RECENT_KEY = "crust-solver-recent";
+  const RECENT_MAX = 20;
+  const recentFilter = createTagFilter(el("recent-filter"), showRecentList);
+
+  function readRecent() {
+    try {
+      const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+      return Array.isArray(list) ? list.filter((entry) => typeof entry?.text === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeRecent(list) {
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch {}
+  }
+
+  // the same puzzle with other trailing spaces or blank lines is not a new entry
+  function normalizeInput(text) {
+    return text.split("\n").map((line) => line.trimEnd()).join("\n").trim();
+  }
+
+  // called once the worker could read the input, so invalid inputs are not kept
+  function addRecent(text, info, tags) {
+    const normalized = normalizeInput(text);
+    const list = readRecent().filter((entry) => normalizeInput(entry.text) !== normalized);
+    list.unshift({ text: normalized, ...info, tags, usedAt: new Date().toISOString() });
+    writeRecent(list.slice(0, RECENT_MAX));
+    showRecentList();
+  }
+
+  function showRecentList() {
+    const list = readRecent();
+    recentFilter.render(allTagsOf(list));
+    const items = list.filter(recentFilter.matches).map((entry) => {
+      const name = puzzleName(entry);
+      const used = entry.usedAt ? new Date(entry.usedAt).toLocaleString() : "";
+      return puzzleListItem(name, [puzzleAuthor(entry), used], tagsOf(entry), () => putIntoInput(entry.text, name));
+    });
+    el("recent-list").replaceChildren(...items);
+    setHint("recent-hint", list.length === 0 ? "Puzzles you solve or step through appear here." : items.length === 0 ? NO_MATCH : "");
+    el("clear-recent").hidden = list.length === 0;
+  }
+
+  el("clear-recent").addEventListener("click", () => {
+    writeRecent([]);
+    showRecentList();
+  });
+
+  loadStoredList();
+  showRecentList();
+
+  // solver ###################################################################
 
   let worker = null;
   let isReady = false;
   let isBusy = false;
+  // the worker keeps the state before the last "One step", so one step can be taken back
+  let canStepBack = false;
   // text of the puzzle the worker currently holds (null = nothing loaded)
   let loadedText = null;
   // what to do once a puzzle has been (re)loaded
@@ -187,6 +524,9 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
     solveButton.disabled = !isReady || isBusy;
     stepButton.disabled = !isReady || isBusy;
     stopButton.disabled = !isBusy;
+    stepBackButton.disabled = !isReady || isBusy || !canStepBack;
+    // the choice is passed when "Solve" starts, so changing it while solving would have no effect
+    liveGridInput.disabled = isBusy;
   }
 
   function setBusy(busy) {
@@ -208,6 +548,20 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
         if (atBottom) log.scrollTop = log.scrollHeight;
       });
     }
+  }
+
+  // "4.2 s", or "2 min 05 s" from one minute on
+  function formatDuration(seconds) {
+    if (seconds < 60) return seconds.toFixed(1) + " s";
+    const whole = Math.round(seconds);
+    return Math.floor(whole / 60) + " min " + String(whole % 60).padStart(2, "0") + " s";
+  }
+
+  function showGridPlaceholder() {
+    const placeholder = document.createElement("span");
+    placeholder.className = "placeholder";
+    placeholder.textContent = "The grid appears here.";
+    el("grid").replaceChildren(placeholder);
   }
 
   function clearOutput() {
@@ -243,6 +597,13 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
     el("grid").replaceChildren(img);
   }
 
+  // title/author/id from the input, purely informative
+  // e.g. "Classic Crust 4 (Hhg1) by cyboogie", with placeholders for missing metadata
+  function showMetadata(line) {
+    el("metadata").textContent = line;
+    el("metadata").hidden = !line;
+  }
+
   function showSummary(result) {
     el("rating").textContent = result.rating
       ? "Difficulty rating: " + result.rating
@@ -264,6 +625,7 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
   function startWorker() {
     isReady = false;
     loadedText = null;
+    canStepBack = false;
     worker = new Worker("worker.js");
     worker.onmessage = (event) => handleMessage(event.data);
     worker.onerror = (event) => {
@@ -291,6 +653,9 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
         break;
       case "loaded":
         showImage(msg.image);
+        showMetadata(msg.metadata);
+        // loading happens on "Solve" and on "One step" with a changed input
+        addRecent(loadedText, msg.info, msg.tags);
         if (afterLoad) {
           const next = afterLoad;
           afterLoad = null;
@@ -298,29 +663,39 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
         }
         break;
       case "progress":
-        // intermediate state while "Solve" is running
-        showImage(msg.image);
+        // intermediate state while "Solve" is running (no image if grid updates are off)
+        if (msg.image) showImage(msg.image);
         setStatus("Solving… (" + msg.steps + " steps so far)");
         break;
       case "stepped":
         showImage(msg.image);
+        canStepBack = msg.can_step_back;
         setBusy(false);
         showSolution(msg.solved ? msg.solution : null);
         if (msg.solved) setStatus("Solved!", "ok");
         else if (msg.progress) setStatus("Step done.");
         else setStatus("No technique makes progress, the solver is stuck.", "error");
         break;
+      case "stepped-back":
+        showImage(msg.image);
+        canStepBack = msg.can_step_back;
+        setBusy(false);
+        showSolution(msg.solved ? msg.solution : null);
+        appendLog("--- took back the last step ---");
+        setStatus("Went back one step.");
+        break;
       case "finished":
         showImage(msg.image);
         showSummary(msg);
         setBusy(false);
         showSolution(msg.solved ? msg.solution : null);
-        if (msg.solved) setStatus("Solved!", "ok");
-        else setStatus("The solver got stuck, puzzle not solved.", "error");
+        if (msg.solved) setStatus("Solved in " + formatDuration(msg.seconds) + ".", "ok");
+        else setStatus("The solver got stuck after " + formatDuration(msg.seconds) + ", puzzle not solved.", "error");
         break;
       case "error":
         loadedText = null;
         afterLoad = null;
+        canStepBack = false;
         setBusy(false);
         setStatus("Error: " + msg.message, "error");
         break;
@@ -336,6 +711,7 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
     }
     clearOutput();
     loadedText = text;
+    canStepBack = false;
     afterLoad = next;
     worker.postMessage({ action: "load", text });
   }
@@ -343,13 +719,19 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
   solveButton.addEventListener("click", () => {
     setBusy(true);
     // "Solve" always starts from the beginning, so the summary covers the whole solve
-    withPuzzle(() => worker.postMessage({ action: "solve" }), true);
+    const liveGrid = liveGridInput.checked;
+    withPuzzle(() => worker.postMessage({ action: "solve", liveGrid }), true);
   });
 
   stepButton.addEventListener("click", () => {
     setBusy(true);
     setStatus("Working…");
     withPuzzle(() => worker.postMessage({ action: "step" }), false);
+  });
+
+  stepBackButton.addEventListener("click", () => {
+    setBusy(true);
+    worker.postMessage({ action: "step-back" });
   });
 
   el("copy-solution").addEventListener("click", copySolution);
@@ -361,6 +743,26 @@ right=[20,17,15,13,19,3,9,5,7]</textarea>
     afterLoad = null;
     appendLog("--- stopped ---");
     startWorker();
+  });
+
+  // back to the start: empty input, no puzzle loaded, no output
+  resetButton.addEventListener("click", () => {
+    if (isBusy) {
+      // a running python call can't be interrupted, so restart the worker (as "Stop" does)
+      worker.terminate();
+      setBusy(false);
+      startWorker();
+    }
+    afterLoad = null;
+    loadedText = null;
+    canStepBack = false;
+    puzzleInput.value = EMPTY_INPUT;
+    clearOutput();
+    showGridPlaceholder();
+    showMetadata("");
+    updateButtons();
+    // while the worker (re)starts, it reports its own status
+    if (isReady) setStatus("Ready.");
   });
 
   startWorker();
