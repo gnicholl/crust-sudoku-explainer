@@ -1012,10 +1012,16 @@ class CrustPuzzle:
       layer = mask_to_cells(new)
     # cells are listed in a fixed order, so equal states give equal keys
     cells = [cell for cell in ALL_CELLS if reach & CELL_BIT[cell]]
+    # cells disconnected from reg_id, as is_disconnected_from_reg() (the
+    # connections are symmetric, so these are the cells some cell of the
+    # region is disconnected from)
+    reg_disconnected = 0
+    for cell in start_cells:
+      reg_disconnected |= disconnected_mask[cell]
     return (
       reg_id, start_mask, reach,
       # the first frontier also depends on disconnections from reg_id
-      tuple(self.is_disconnected_from_reg(cell,reg_id) for cell in cells),
+      tuple(bool(reg_disconnected & CELL_BIT[cell]) for cell in cells),
       tuple(int(region_of[cell]) for cell in cells),
       tuple(cells_to_mask(neighbours[cell]) for cell in cells),
       tuple(disconnected_mask[cell] & reach for cell in cells),
@@ -1059,11 +1065,16 @@ class CrustPuzzle:
     for mask in region_mask.values():
       assigned_mask |= mask
     
+    # cells disconnected from reg_id, as is_disconnected_from_reg() (see
+    # _growth_path_key)
+    reg_disconnected = 0
+    for cell in start_cells:
+      reg_disconnected |= disconnected_mask[cell]
     initial_frontier = 0
     for cell in initial_region:
       for nb in neighbours[cell]:
         if nb not in initial_region:
-          if not self.is_disconnected_from_reg(nb,reg_id):
+          if not reg_disconnected & CELL_BIT[nb]:
             initial_frontier |= CELL_BIT[nb]
 
     # per cell (by bit index): the cells added when it joins (the cell, or its
@@ -1086,9 +1097,7 @@ class CrustPuzzle:
           nb_mask |= CELL_BIT[nb]
       add_neighbours_of.append(nb_mask)
       add_blocks_of.append(blocks)
-    start_blocks = 0
-    for c in start_cells:
-      start_blocks |= disconnected_mask[c]
+    start_blocks = reg_disconnected
     # region of each cell by bit index, for the cells of finished paths
     region_by_bit = [region_of[cell] for cell in ALL_CELLS]
     region_mask_by_bit = [region_mask[R] if R != 0 else 0 for R in region_by_bit]
@@ -1105,19 +1114,24 @@ class CrustPuzzle:
     # never in the region yet, and regions join whole, so this is also the
     # number of new cells
     add_size_of = [mask.bit_count() for mask in add_mask_of]
+    # fits_mask[n]: the cells that add at most n cells when they join. Only
+    # these frontier cells are looked at, the others would make the region
+    # too big.
+    fits_mask = [0]*(target_size+1)
+    for k,size in enumerate(add_size_of):
+      for n in range(size,target_size+1):
+        fits_mask[n] |= 1 << k
     Q = deque([(start_mask,initial_frontier,start_blocks,start_mask.bit_count())])
     Q_append = Q.append
     Q_popleft = Q.popleft
     while Q:
       current_mask, frontier, blocked, current_size = Q_popleft()
-      todo = frontier
+      todo = frontier & fits_mask[target_size - current_size]
       while todo:
         lowest = todo & -todo
         todo ^= lowest
         k = lowest.bit_length() - 1
         n_cells = current_size + add_size_of[k]
-        if n_cells > target_size:
-          continue
         add_mask = add_mask_of[k]
         new_mask = current_mask | add_mask
         if new_mask in seen_states:
