@@ -25,10 +25,14 @@ in the real puzzle. The step's message tells how many steps the contradiction to
 * TryCombiningRegions (9)
 	* Tries to combine two regions and looks for contradiction
 	* if combining two regions (each with 2 to 8 cells) leads to a contradiction, they are disconnected.
-	* the copy uses the techniques up to difficulty 5 (without path checking), for at most 50 steps. The same goes for the next two techniques.
+	* the copy uses the techniques up to difficulty 5 (without path checking), for at most 50 steps. The same goes for the next three techniques.
 * TryDisconnectingRegions (9)
 	* Tries to disconnect two regions and looks for contradiction
 	* if disconnecting two regions (each with 2 to 8 cells) leads to a contradiction, they are combined.
+* TryExtendingRegion (9)
+	* Tries to add a neighbouring cell, which is still a region of its own, to a region with 2 to 8 cells and looks for contradiction
+	* like Geometric Forcing, but the copy also uses digits and sums (the same techniques as TryCombiningRegions). If adding the cell leads to a contradiction, the cell is disconnected from the region.
+	* e.g. in Crust of Void IV, region 17 has 8 cells and can only take R4C6 or R5C5. With R4C6 the top spire of column 5 stops at height 4, so R1C5 must be 6, which leads to a contradiction. So the region takes R5C5.
 * Bifurcation (9)
 	* Cell with only two possible values. Try one and look for contradiction.
 	* if a digit leads to a contradiction, it is removed from the cell, which leaves the other digit.

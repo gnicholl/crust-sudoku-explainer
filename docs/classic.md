@@ -18,6 +18,9 @@ I also give the python class associated with each one.
 * locked sets (3): LockedSets() 
 	* digits locked in an intersection of a row/column and region
 	* e.g. if every cell of row 3 that can still be a 5 is in the same region, the 5 of that region is in row 3, so 5 is removed from the region's cells outside row 3. Cells that don't belong to a region yet stop this, as the 5 could still be in a cell of another region.
+* all places see the cell (3): SeenByAllPlaces()
+	* if every place left for a digit in a row, column or complete region sees the same cell, the digit goes in one of these places, so that cell can't be the digit. This is locked sets for regions of any shape: the places don't need to share a region with the cell, it can see some of them through its row or column and the others through its region. A region that isn't complete yet counts if none of the cells it can still reach can be the digit (its digit must be among its current cells).
+	* e.g. in Crust of Void IV, the 2 in column 8 can only be in R5C8 or R6C8. R6C9 is in the same region as R5C8 and in the same row as R6C8, so it can't be 2. In Crust of Void II this avoids a bifurcation step.
 * naked triples (3): NakedTriples()
 	* the same as naked doubles with three cells that have only three candidates between them (each cell can have two or three of them).
 * x-wing (3): XWing()
