@@ -79,6 +79,7 @@ def build_techniques(puzzle_size=9):
     classic.FinnedXWing(), # 5
     classic.YWing(), # 5
     classic.XYZWing(), # 5
+    classic.WWing(), # 5
     classic.ShortXChain(), # 5
     basic.OnlyDigitInReach(), # 5
     spires.LastCellOutOfSpire(), # 5

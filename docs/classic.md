@@ -8,15 +8,22 @@ Here are the classic techniques currently implemented (difficulty level in brack
 I also give the python class associated with each one.
 
 * naked singles (1): NakedSingles()
+	* a cell with only one candidate left is that digit.
 * hidden singles (1): HiddenSingles()
+	* a digit that has only one place left in a row, column or complete region goes there. Regions only count once they have all 9 cells: before that, the digit could still be in a cell that joins the region later.
 * solved in region (1): SolvedInRegion()
 	* This is simply enforcing that digits don't repeat within each region. This is only required because when a digit is solved, we may not yet know all cells included in that region.
 * naked doubles (3): NakedDoubles()
+	* two cells of a row, column or region with the same two candidates: these two digits go there, so they are removed from the rest of the row, column or region. This also works in a region that isn't complete yet, as its cells can't repeat a digit either.
 * locked sets (3): LockedSets() 
 	* digits locked in an intersection of a row/column and region
+	* e.g. if every cell of row 3 that can still be a 5 is in the same region, the 5 of that region is in row 3, so 5 is removed from the region's cells outside row 3. Cells that don't belong to a region yet stop this, as the 5 could still be in a cell of another region.
 * naked triples (3): NakedTriples()
+	* the same as naked doubles with three cells that have only three candidates between them (each cell can have two or three of them).
 * x-wing (3): XWing()
+	* a digit has exactly two places left in each of two rows, and these are in the same two columns. The two rows take that digit in these two columns, so it is removed from the rest of both columns. The same works with columns and rows swapped.
 * swordfish (5): Swordfish()
+	* the same as an x-wing with three rows (or columns) that each have the digit in exactly the same three columns (or rows). (The solver doesn't yet find swordfish where some rows have only two of the three places.)
 * naked quads (5): NakedQuads()
 	* four cells of a row, column or region with only four candidates between them: these four digits go there, so they are removed from the rest of the row, column or region. E.g. in Crust of Void III, R1C8, R2C8, R8C8 and R9C8 are all 6789, so R3C8-R7C8 are 1-5.
 * finned x-wing (5): FinnedXWing()
@@ -25,6 +32,8 @@ I also give the python class associated with each one.
 	* a pivot cell with candidates {X,Y} sees two pincer cells with {X,Z} and {Y,Z}: one of the pincers must be Z, so Z is removed from every cell that sees both pincers. Cells "see" each other if they share a row, a column or a region (as far as regions are known).
 * xyz-wing (5): XYZWing()
 	* a pivot cell with candidates {X,Y,Z} sees two pincer cells with {X,Z} and {Y,Z}: the pivot or one of the pincers must be Z, so Z is removed from every cell that sees the pivot and both pincers. Cells "see" each other if they share a row, a column or a region (as far as regions are known).
+* w-wing (5): WWing()
+	* two cells with the same two candidates {X,Y} that don't see each other. If a row, column or complete region needs an X, and every cell where it can still go sees one of the two cells, they can't both be X (the house would have no place left for its X). So one of them is Y, and Y is removed from every cell that sees both. The cells for X can also be a group of more than two cells, e.g. in Crust of Void IV: R3C5 and R4C8 are both 14, and in row 1 the 1 can only be in R1C5 or R1C7 (same region as R3C5) or in R1C8 (same column as R4C8), so R4C5 can't be 4. Cells "see" each other if they share a row, a column or a region (as far as regions are known).
 * x-chain with 3 links (5): ShortXChain()
 	* a chain of cells for one digit whose links alternate between strong (the two cells are the only places for the digit in a row, column or complete region). A region that isn't complete yet also counts if none of the cells it can still reach can be the digit: its digit must then be among its current cells, so for this digit it is "pseudo complete" and weak (the two cells see each other), starting and ending with a strong link. The first or the last cell must be the digit, so it is removed from every cell that sees both ends. With 3 links, this covers the skyscraper, the 2-string kite and the turbot fish.
 * jigsaw fish (3/3/5/7): JigsawLockedSets(), JigsawXWing(), JigsawSwordfish(), JigsawJellyfish()
@@ -34,5 +43,6 @@ I also give the python class associated with each one.
 * jigsaw fish + region growth (5/5/5/7): JigsawLockedSetsRegionGrowth(), JigsawXWingRegionGrowth(), JigsawSwordfishRegionGrowth(), JigsawJellyfishRegionGrowth()
 	* if k regions take all k of a digit in k columns (see jigsaw fish), every other region must get that digit outside these columns. For a region with 6 to 8 cells, only the ways to grow to 9 cells that reach such a cell are left, and cells that all of them need are added to the region.
 * jellyfish (7): Jellyfish()
+	* the same as an x-wing with four rows (or columns) that each have the digit in exactly the same four columns (or rows).
 * long x-chain (7): LongXChain()
 	* the same as an x-chain, with 5 or more links.

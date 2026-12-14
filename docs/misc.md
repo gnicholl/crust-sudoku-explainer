@@ -12,11 +12,23 @@ icon: simple/markdown
 Most misc techniques are trial and error-style. These techniques are the most rough and least tested currently,
 as I've been focusing on the more logic-based techniques.
 
-* Geometric Forcing
+They all work the same way: assume something in a copy of the puzzle, then keep applying a set of simpler
+techniques for a limited number of steps. If the copy runs into a contradiction (e.g. a cell without candidates,
+a spire that can't reach its clue, a region that can't get 9 cells), the assumption was wrong, so its opposite is true
+in the real puzzle. The step's message tells how many steps the contradiction took ("iters").
+
+* Geometric Forcing (5/7/9)
 	* Tries to grow a region by 1 cell, checks to see if there's a contradiction using only basic geometric techs.
-* TryCombiningRegions
+	* the geometric techs are only about region shapes, not digits: e.g. Region is Complete, One Way Out, Surrounded, Impossible Height, One Possible Growth Path.
+	* if adding the cell (or combining with the region it belongs to) leads to a contradiction, the cell is disconnected from the region.
+	* difficulty 5: regions with 8 cells, at most 5 steps. Difficulty 7: regions with 7 or 8 cells, at most 10 steps. Difficulty 9: regions with 2 to 8 cells, at most 30 steps.
+* TryCombiningRegions (9)
 	* Tries to combine two regions and looks for contradiction
-* TryDisconnectingRegions
+	* if combining two regions (each with 2 to 8 cells) leads to a contradiction, they are disconnected.
+	* the copy uses the techniques up to difficulty 5 (without path checking), for at most 50 steps. The same goes for the next two techniques.
+* TryDisconnectingRegions (9)
 	* Tries to disconnect two regions and looks for contradiction
-* Bifurcation
+	* if disconnecting two regions (each with 2 to 8 cells) leads to a contradiction, they are combined.
+* Bifurcation (9)
 	* Cell with only two possible values. Try one and look for contradiction.
+	* if a digit leads to a contradiction, it is removed from the cell, which leaves the other digit.

@@ -3,7 +3,7 @@ import itertools
 import numpy as np
 import builtins
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_n_steps_away
+from src.techniques.helpers import get_cells_within_n_steps
 from itertools import combinations
 
 
@@ -678,6 +678,29 @@ def sees(puzzle, a, b):
   return puzzle.region_grid[a] != 0 and puzzle.region_grid[a] == puzzle.region_grid[b]
 
 
+def peers_among(puzzle, cells):
+  # for each of the cells: the other cells among them that it sees (as in
+  # sees()). Performance: grouped by row, column and region, instead of
+  # calling sees() for every pair of cells.
+  grid = puzzle.region_grid.tolist()
+  by_row, by_col, by_reg = {}, {}, {}
+  for cell in cells:
+    by_row.setdefault(cell[0], set()).add(cell)
+    by_col.setdefault(cell[1], set()).add(cell)
+    R = grid[cell[0]][cell[1]]
+    if R != 0:
+      by_reg.setdefault(R, set()).add(cell)
+  peers = {}
+  for cell in cells:
+    seen = by_row[cell[0]] | by_col[cell[1]]
+    R = grid[cell[0]][cell[1]]
+    if R != 0:
+      seen |= by_reg[R]
+    seen.discard(cell)
+    peers[cell] = seen
+  return peers
+
+
 class YWing(Technique):
   # Pivot cell with candidates {X,Y} sees two "pincer" cells with candidates
   # {X,Z} and {Y,Z}. Whichever digit the pivot gets, one of the pincers must
@@ -788,6 +811,106 @@ class XYZWing(Technique):
 ################################################################################
 
 
+### W-WING #####################################################################
+class WWing(Technique):
+  # Two cells P and Q with the same two candidates {X,Y} that don't see each
+  # other. A row, column or region that needs an X, where every cell that can
+  # still be X sees P or Q: if P and Q were both X, the house would have no
+  # place left for its X. So one of P and Q is Y, and Y is removed from every
+  # cell that sees both.
+  # With exactly two cells for X in the house this is the classic W-Wing (the
+  # two cells are a strong link). The cells can also be a group, e.g. in
+  # Crust of Void IV: R3C5 and R4C8 are both 14, and in row 1 the 1 can only
+  # be in R1C5 or R1C7 (same region as R3C5) or in R1C8 (same column as R4C8).
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: W-Wing",
+      difficulty=5
+    )
+
+  def x_houses(self, puzzle, x):
+    # houses that need an x that isn't solved yet, with the cells that can
+    # still be x, and the region id for regions (None for rows and columns).
+    # Regions count once they are complete or pseudo complete for x (see
+    # region_is_complete_for_digit), otherwise x could still be in a cell
+    # that isn't known to belong to the region yet. That check searches the
+    # cells the region can reach, so it is left to check_tech, which only
+    # needs it for the few houses that pass the cheap checks.
+    n = puzzle.puzzle_size
+    houses = [("row " + str(i), [(i,j) for j in range(n)], None) for i in range(n)]
+    houses += [("column " + str(j), [(i,j) for i in range(n)], None) for j in range(n)]
+    houses += [
+      ("region " + str(reg_id), puzzle.get_region_coords(reg_id), reg_id)
+      for reg_id in puzzle.get_regions()
+    ]
+    result = []
+    for name, house, reg_id in houses:
+      if any(puzzle.solution[cell] == x for cell in house):
+        continue
+      cells = [cell for cell in house if not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,x)]
+      if cells:
+        result.append((name, sorted(cells), reg_id))
+    return result
+
+  def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    bivalue = {
+      (i,j): frozenset(int(d) for d in puzzle.get_candidate_digits(i,j))
+      for i in range(n)
+      for j in range(n)
+      if not puzzle.is_solved(i,j) and len(puzzle.get_candidate_digits(i,j)) == 2
+    }
+    # peers[cell]: the cells that cell sees (see sees())
+    peers = peers_among(puzzle, [(i,j) for i in range(n) for j in range(n)])
+    pairs = [
+      (p, q)
+      for p, q in itertools.combinations(sorted(bivalue), 2)
+      if bivalue[p] == bivalue[q] and q not in peers[p]
+    ]
+    if not pairs:
+      return False
+
+    houses = {}
+    # (x, reg_id) -> whether the region is (pseudo) complete for x
+    complete = {}
+    for p, q in pairs:
+      for x in sorted(bivalue[p]):
+        y = min(bivalue[p] - {x})
+        if x not in houses:
+          houses[x] = self.x_houses(puzzle, x)
+        for name, cells, reg_id in houses[x]:
+          # (p and q can't be among the cells: neither of them sees itself or the other)
+          if not all(cell in peers[p] or cell in peers[q] for cell in cells):
+            continue
+          if reg_id is not None:
+            if (x, reg_id) not in complete:
+              complete[(x, reg_id)] = region_is_complete_for_digit(puzzle, reg_id, x)
+            if not complete[(x, reg_id)]:
+              continue
+          flag = False
+          for i in range(n):
+            for j in range(n):
+              cell = (i,j)
+              if cell in (p, q) or puzzle.is_solved(i,j) or not puzzle.is_candidate(i,j,y):
+                continue
+              if cell in peers[p] and cell in peers[q]:
+                puzzle.unset_candidate(i,j,y)
+                self.post_unset_candidate(i,j,y)
+                flag = True
+          if flag:
+            self.message = (
+              "Classic Technique: W-Wing (" + str(p) + " and " + str(q) + " are both "
+              + str(sorted(bivalue[p])) + "; in " + name + " the " + str(x)
+              + " can only be in " + ", ".join(str(cell) for cell in cells)
+              + ", which all see one of them, so they can't both be " + str(x)
+              + ": one of them is " + str(y) + ")"
+            )
+            return True
+
+    return False
+################################################################################
+
+
 ### X-CHAINS ###################################################################
 def can_be_d(puzzle, cell, d):
   return puzzle.solution[cell] == d or (not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d))
@@ -800,9 +923,8 @@ def region_is_complete_for_digit(puzzle, reg_id, d):
   region = puzzle.get_region_coords(reg_id)
   if puzzle.is_complete_region(reg_id):
     return True
-  reachable = set()
-  for n in range(1, puzzle.puzzle_size-len(region)+1):
-    reachable |= get_cells_n_steps_away(puzzle, reg_id, n)
+  # (the cells 1 to puzzle_size-len(region) steps away, found with one search)
+  reachable = get_cells_within_n_steps(puzzle, reg_id, puzzle.puzzle_size-len(region))
   return not any(can_be_d(puzzle, cell, d) for cell in reachable - set(region))
 
 
@@ -867,7 +989,7 @@ class XChain(Technique):
     for a, b in strong_link_houses(puzzle, d):
       strong[a].add(b)
       strong[b].add(a)
-    weak = {a: {b for b in cells if sees(puzzle, a, b)} for a in cells}
+    weak = peers_among(puzzle, cells)
 
     chains = []
     for start in cells:

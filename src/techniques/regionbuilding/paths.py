@@ -1,8 +1,9 @@
 
 import numpy as np
 from collections import deque
+from operator import itemgetter
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import cells_to_mask, mask_to_cells, ALL_CELLS
+from src.crustpuzzle.crustpuzzle import cells_to_mask, mask_to_cells, ALL_CELLS, SIDE_COORDS
 from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments
 
 # helpers ######################################################################
@@ -55,13 +56,17 @@ from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_st
 
 def min_sum_exceeds_45(puzzle,hyp_reg):
 
+  # Performance: runs for every path that is checked. The side tables are
+  # read directly (get_side_coords() makes a copy), and each cell's min
+  # candidate is looked up once instead of once per side.
+  cand_min = {}
   for side in ["top","bottom","left","right"]:
     regsum = 0
     coords_copy = set(hyp_reg)
     for i in range(puzzle.puzzle_size):
       theclue = puzzle.get_clue(side,i)
       if theclue>0:
-        side_coords = puzzle.get_side_coords(side,i)
+        side_coords = SIDE_COORDS[(side,i)]
         add_me = 0
         for c in side_coords:
           if c in hyp_reg:
@@ -74,7 +79,10 @@ def min_sum_exceeds_45(puzzle,hyp_reg):
     if coords_copy:
       # coordinates unassigned to a spire => add the minimum candidate value
       for c in coords_copy:
-        regsum = regsum + min(puzzle.get_candidate_digits(*c))
+        value = cand_min.get(c)
+        if value is None:
+          value = cand_min[c] = min(puzzle.get_candidate_digits(*c))
+        regsum = regsum + value
     if regsum > puzzle.house_sum:
       return True
     
@@ -83,13 +91,17 @@ def min_sum_exceeds_45(puzzle,hyp_reg):
 
 def max_sum_lessthan_45(puzzle,hyp_reg):
 
+  # Performance: runs for every path that is checked. The side tables are
+  # read directly (get_side_coords() makes a copy), and each cell's max
+  # candidate is looked up once instead of once per side.
+  cand_max = {}
   for side in ["top","bottom","left","right"]:
     regsum = 0
     coords_copy = set(hyp_reg)
     for i in range(puzzle.puzzle_size):
       theclue = puzzle.get_clue(side,i)
       if theclue>0:
-        side_coords = puzzle.get_side_coords(side,i)
+        side_coords = SIDE_COORDS[(side,i)]
         add_me = 0
         for c in side_coords:
           if c in hyp_reg:
@@ -102,7 +114,10 @@ def max_sum_lessthan_45(puzzle,hyp_reg):
     if coords_copy:
       # coordinates unassigned to a spire => add the minimum candidate value
       for c in coords_copy:
-        regsum = regsum + max(puzzle.get_candidate_digits(*c))
+        value = cand_max.get(c)
+        if value is None:
+          value = cand_max[c] = max(puzzle.get_candidate_digits(*c))
+        regsum = regsum + value
     if regsum < puzzle.house_sum:
       return True
     
@@ -186,7 +201,16 @@ def real_region_cages(puzzle,coords):
 def digits_in_line(cells,assignments,line_cells):
   # the sets of digits that the ways to fill a cage put into the cells of a line
   positions = [k for k,cell in enumerate(cells) if cell in line_cells]
-  return {frozenset(digits[k] for k in positions) for digits in assignments}
+  # Performance: many ways to fill the cage put the same digits into the
+  # line, so the digits are picked with itemgetter and the duplicates dropped
+  # before the frozensets are made
+  if not positions:
+    return {frozenset() for digits in assignments}
+  picked = set(map(itemgetter(*positions),assignments))
+  if len(positions) == 1:
+    # (itemgetter with one position gives the digit, not a tuple)
+    return {frozenset((digit,)) for digit in picked}
+  return {frozenset(digits) for digits in picked}
 
 
 def cages_clash_in_line(puzzle,hyp_reg):
@@ -632,10 +656,12 @@ def disconnected_from_reg_mask(puzzle,reg_id):
   key = ("disconnected_from_reg_mask",reg_id)
   entry = cache.get(key)
   if entry is None or entry[0] != coords:
-    mask = cells_to_mask(
-      cell for cell in ALL_CELLS
-      if puzzle.is_disconnected_from_reg(cell,reg_id)
-    )
+    # the cells disconnected from some cell of the region (as
+    # is_disconnected_from_reg(), for all cells at once)
+    masks = puzzle.disconnected_masks()
+    mask = 0
+    for i,j in coords:
+      mask |= masks[puzzle.puzzle_size*i + j]
     entry = (frozenset(coords),mask)
     cache[key] = entry
   return entry[1]
