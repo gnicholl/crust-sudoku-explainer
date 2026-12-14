@@ -5,7 +5,7 @@ import itertools
 import builtins
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import min_cells, PuzzleContradiction
-from src.techniques.helpers import spire_lengths_in_region
+from src.techniques.helpers import spire_lengths_in_region, region_sum_cages, weighted_digit_combos, cage_assignments
 
 # helpers ######################################################################
 
@@ -1254,6 +1254,69 @@ class BlindSpotSums(Technique):
               puzzle.unset_candidate(*cell,d)
               self.post_unset_candidate(*cell,d)
               flag = True
+              
+    return flag
+
+
+
+class SpireOverlapSums(Technique):
+  def __init__(self,difficulty):
+    super().__init__(
+      message="Spire Overlap Sum: in a complete region, the cells in two of its spires minus the cells in none of them equal the clues minus 45",
+      difficulty=difficulty
+    )
+    if self.difficulty==3:
+      self.max_n_combos = 4
+    elif self.difficulty==5:
+      self.max_n_combos = 8
+    elif self.difficulty==7:
+      self.max_n_combos = 16
+    elif self.difficulty==9:
+      self.max_n_combos = math.inf
+    else:
+      raise ValueError("SpireOverlapSums(): difficulty is 3, 5, 7, or 9")
+
+  def check_tech(self,puzzle):
+    # The rule of 45 for spires from different sides (issue #43). Adding up
+    # the clues of some spires of a complete region counts every cell once per
+    # spire it is in: the cells where a row spire crosses a column spire twice,
+    # the cells in none of these spires not at all. As the region's digits sum
+    # to 45: (crossing cells) - (cells in none) = clues - 45.
+    # E.g. a complete region of R7C4 + R8C1-4 + R9C1-4 with 24 on the left of
+    # R8 and 22 at the bottom of C4: R8C4 - (R9C1+R9C2+R9C3) = 46 - 45 = 1,
+    # so R8C4 is at least 1+2+3+1 = 7.
+    # Spires from one side only never cross: that is BlindSpotSums.
+    flag = False
+
+    for reg_id in puzzle.get_completed_regions():
+      coords = puzzle.get_region_coords(reg_id)
+      for subset,weights,target_sum in region_sum_cages(puzzle,coords):
+        if not any(w > 0 for w in weights.values()):
+          # no spires cross: a blind spot sum
+          continue
+        cells = sorted(weights.keys())
+        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in cells}
+        allowed_digits = set().union(*cands.values())
+        groups = {}
+        for cell in cells:
+          groups[weights[cell]] = groups.get(weights[cell],0) + 1
+        n_combos = len(weighted_digit_combos(sorted(groups.items()),target_sum,allowed_digits))
+        if n_combos > self.max_n_combos:
+          continue
+        
+        assignments = cage_assignments(cells,weights,cands,target_sum)
+        if not assignments:
+          raise PuzzleContradiction(
+            "region " + str(reg_id) + ": no digits fit the spire overlap sum of " + str(list(subset))
+          )
+        for k,cell in enumerate(cells):
+          fits = {digits[k] for digits in assignments}
+          for d in sorted(cands[cell] - fits):
+            puzzle.unset_candidate(*cell,d)
+            self.post_unset_candidate(*cell,d)
+            flag = True
+        if flag:
+          return True
               
     return flag
 

@@ -109,6 +109,12 @@ For difficulties of 5 or above, I also do these checks:
 	* in the resulting region every spire has a known height: it runs until the line leaves the region. Looking from one side, the cells of the region outside that side's spires ("blind spots") must sum to 45 minus that side's clues. Their digits are also limited by the killer combos of the spires from the other sides that cover them. If no digits fit, the region is invalid.
 	* e.g. a region of R6C7 + R6789C89 with 24 and 15 at the bottom of C8 and C9: the blind spot R6C7 would be 45-24-15 = 6. But R6C7 is also in the 24 from the right of R6, which has 3 cells in this region and so can only be 7, 8 or 9.
 
+For difficulties of 7 or above, I also do this check:
+
+* cages_clash_in_line
+	* the blind spot sums and spire overlap sums of the resulting region are cages of their own. The same goes for every complete region. Where a cage of the resulting region and a cage of a complete region share a row or column, they need different digits there. If no way to fill the two cages gives them different digits, the region is invalid.
+	* e.g. a region of R7C6 + R8C5-6 + R9C5-6 + R7C8-R9C8 + R9C7 with 14 and 24 at the bottom of C6 and C8: its blind spots R8C5+R9C5+R9C7 would be 45-14-24 = 7 = 1+2+4, so R9C5 and R9C7 would be two of 1, 2 and 4. But the complete region R7C4 + R8C1-4 + R9C1-4 has R8C4 - (R9C1+R9C2+R9C3) = 1 (see Spire Overlap Sums), so R9C1-3 are 1+2+3, 1+2+4, 1+2+5 or 1+3+4. These always use two of 1, 2 and 4 as well.
+
 ## Height Checking
 
 The underlying idea of height checking is the exact same as path checking.

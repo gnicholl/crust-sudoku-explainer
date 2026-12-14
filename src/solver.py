@@ -62,6 +62,7 @@ def build_techniques():
     spires.KillerCombosInSpire(3), # 3
     spires.KillerCombosInBetweenSpires(3), # 3
     spires.BlindSpotSums(3), # 3
+    spires.SpireOverlapSums(3), # 3
     spires.KillerLockedDigits(3), # 3
     spires.KillerComboCombos(3), # 3
     spires.KillerComboCombos2(3), # 3
@@ -92,6 +93,7 @@ def build_techniques():
     spires.KillerCombosInSpire(5), # 5
     spires.KillerCombosInBetweenSpires(5), # 5
     spires.BlindSpotSums(5), # 5
+    spires.SpireOverlapSums(5), # 5
     spires.BlindSpotMax(), # 5
     spires.KillerLockedDigits(5), # 5
     spires.KillerComboCombos(5), # 5
@@ -109,6 +111,7 @@ def build_techniques():
     spires.KillerCombosInSpire(7), # 7
     spires.KillerCombosInBetweenSpires(7), # 7
     spires.BlindSpotSums(7), # 7
+    spires.SpireOverlapSums(7), # 7
     spires.KillerLockedDigits(7), # 7
     spires.KillerComboCombos(7), # 7
     spires.KillerComboCombos2(7), # 7
@@ -119,6 +122,7 @@ def build_techniques():
     spires.KillerCombosInSpire(9), # 9
     spires.KillerCombosInBetweenSpires(9), # 9
     spires.BlindSpotSums(9), # 9
+    spires.SpireOverlapSums(9), # 9
     spires.KillerLockedDigits(9), # 9
     spires.KillerComboCombos(9), # 9
     spires.KillerComboCombos2(9), # 9
