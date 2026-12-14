@@ -16,12 +16,15 @@ ALL_CELLS = []
 CELL_BIT = {}
 
 def set_globals(n):
-  global ALL_DIGITS, SIDE_COORDS, ALL_CELLS, CELL_BIT
+  # The lists and dicts are changed in place, not replaced: other modules
+  # import them by name (from src.crustpuzzle.crustpuzzle import ALL_CELLS)
+  # and would keep the old ones otherwise (issue #66).
+  global ALL_DIGITS
   
   ALL_DIGITS = tuple(range(1,n+1))
 
   # the cells of each row/column, listed from the given side's edge inwards
-  SIDE_COORDS = {}
+  SIDE_COORDS.clear()
   for _i in range(n):
     SIDE_COORDS[("bottom",_i)] = [(n-1-j,_i) for j in range(n)]
     SIDE_COORDS[("top",_i)] = [(j,_i) for j in range(n)]
@@ -30,8 +33,9 @@ def set_globals(n):
   
   # cells as bits of an int (cell (i,j) -> bit n*i+j), used to store sets of
   # cells compactly where performance matters
-  ALL_CELLS = [(i,j) for i in range(n) for j in range(n)]
-  CELL_BIT = {cell: 1 << (n*cell[0] + cell[1]) for cell in ALL_CELLS}
+  ALL_CELLS[:] = [(i,j) for i in range(n) for j in range(n)]
+  CELL_BIT.clear()
+  CELL_BIT.update({cell: 1 << (n*cell[0] + cell[1]) for cell in ALL_CELLS})
 
 def cells_to_mask(cells):
   mask = 0
@@ -1051,6 +1055,8 @@ class CrustPuzzle:
     for cell in start_cells:
       reg_disconnected |= disconnected_mask[cell]
     return (
+      # the regions grow to puzzle_size cells, and the cell bits depend on it
+      self.puzzle_size,
       reg_id, start_mask, reach,
       # the first frontier also depends on disconnections from reg_id
       tuple(bool(reg_disconnected & CELL_BIT[cell]) for cell in cells),
