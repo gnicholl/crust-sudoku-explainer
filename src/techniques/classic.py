@@ -776,6 +776,96 @@ class XYZWing(Technique):
 ################################################################################
 
 
+### W-WING #####################################################################
+class WWing(Technique):
+  # Two cells P and Q with the same two candidates {X,Y} that don't see each
+  # other. A row, column or region that needs an X, where every cell that can
+  # still be X sees P or Q: if P and Q were both X, the house would have no
+  # place left for its X. So one of P and Q is Y, and Y is removed from every
+  # cell that sees both.
+  # With exactly two cells for X in the house this is the classic W-Wing (the
+  # two cells are a strong link). The cells can also be a group, e.g. in
+  # Crust of Void IV: R3C5 and R4C8 are both 14, and in row 1 the 1 can only
+  # be in R1C5 or R1C7 (same region as R3C5) or in R1C8 (same column as R4C8).
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: W-Wing",
+      difficulty=5
+    )
+
+  def x_houses(self, puzzle, x):
+    # houses that need an x that isn't solved yet, with the cells that can
+    # still be x. Regions count once they are complete or pseudo complete
+    # for x (see region_is_complete_for_digit), otherwise x could still be in
+    # a cell that isn't known to belong to the region yet.
+    houses = [("row " + str(i), [(i,j) for j in range(9)]) for i in range(9)]
+    houses += [("column " + str(j), [(i,j) for i in range(9)]) for j in range(9)]
+    regions = []
+    for reg_id in puzzle.get_regions():
+      region = puzzle.get_region_coords(reg_id)
+      # cheap checks first: the reach search is only needed for a possible W-Wing
+      if any(puzzle.solution[cell] == x for cell in region):
+        continue
+      if region_is_complete_for_digit(puzzle, reg_id, x):
+        regions.append(("region " + str(reg_id), region))
+    result = []
+    for name, house in houses + regions:
+      if any(puzzle.solution[cell] == x for cell in house):
+        continue
+      cells = [cell for cell in house if not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,x)]
+      if cells:
+        result.append((name, sorted(cells)))
+    return result
+
+  def check_tech(self,puzzle):
+    bivalue = {
+      (i,j): frozenset(int(d) for d in puzzle.get_candidate_digits(i,j))
+      for i in range(9)
+      for j in range(9)
+      if not puzzle.is_solved(i,j) and len(puzzle.get_candidate_digits(i,j)) == 2
+    }
+    pairs = [
+      (p, q)
+      for p, q in itertools.combinations(sorted(bivalue), 2)
+      if bivalue[p] == bivalue[q] and not sees(puzzle, p, q)
+    ]
+    if not pairs:
+      return False
+
+    houses = {}
+    for p, q in pairs:
+      for x in sorted(bivalue[p]):
+        y = min(bivalue[p] - {x})
+        if x not in houses:
+          houses[x] = self.x_houses(puzzle, x)
+        for name, cells in houses[x]:
+          # (p and q can't be among the cells: neither of them sees itself or the other)
+          if not all(sees(puzzle, cell, p) or sees(puzzle, cell, q) for cell in cells):
+            continue
+          flag = False
+          for i in range(9):
+            for j in range(9):
+              cell = (i,j)
+              if cell in (p, q) or puzzle.is_solved(i,j) or not puzzle.is_candidate(i,j,y):
+                continue
+              if sees(puzzle, cell, p) and sees(puzzle, cell, q):
+                puzzle.unset_candidate(i,j,y)
+                self.post_unset_candidate(i,j,y)
+                flag = True
+          if flag:
+            self.message = (
+              "Classic Technique: W-Wing (" + str(p) + " and " + str(q) + " are both "
+              + str(sorted(bivalue[p])) + "; in " + name + " the " + str(x)
+              + " can only be in " + ", ".join(str(cell) for cell in cells)
+              + ", which all see one of them, so they can't both be " + str(x)
+              + ": one of them is " + str(y) + ")"
+            )
+            return True
+
+    return False
+################################################################################
+
+
 ### X-CHAINS ###################################################################
 def can_be_d(puzzle, cell, d):
   return puzzle.solution[cell] == d or (not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d))
