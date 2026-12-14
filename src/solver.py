@@ -135,6 +135,7 @@ def build_techniques(puzzle_size=9):
     spires.KillerInteractions(9), # 9
     misc.TryCombiningRegions(), #9
     misc.TryDisconnectingRegions(), #9
+    misc.TryExtendingRegion(), #9
     misc.Bifurcation(), #9
     paths.PathChecking(9), # 9
     misc.GeometricForcing(difficulty=9,puzzle_size=puzzle_size), #9

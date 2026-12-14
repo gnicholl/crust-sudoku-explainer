@@ -490,6 +490,48 @@ class TryDisconnectingRegions(RegionPairForcing):
     self.post_combine_regions(reg1,reg2)
 
 
+class TryExtendingRegion(Technique):
+  # Assume a big region takes a neighbouring cell that is still a region of
+  # its own, in a copy of the puzzle. If that leads to a contradiction, the
+  # cell doesn't belong to the region. Unlike Geometric Forcing, the copy is
+  # solved with digit and sum techniques too (trial_techs).
+  # E.g. Crust of Void IV: region 17 has 8 cells and can only grow into
+  # R4C6 or R5C5. Taking R4C6 fixes the top spire of column 5 at height 4
+  # and leads to a contradiction, so the region takes R5C5.
+  def __init__(self,max_iter=50):
+    super().__init__(
+      message="Try Extending Region: Attempt to add a cell to a region => find contradiction",
+      difficulty=9
+    )
+    self.base_message = self.message
+    self.max_iter = max_iter
+
+  def check_tech(self,puzzle):
+    for reg_id in puzzle.get_big_regions():
+      if len(puzzle.get_region_coords(reg_id)) > 8:
+        continue
+      print("TryExtendingRegion --- trying region "+str(reg_id),flush=True)
+      for coord in sorted(get_cells_n_steps_away(puzzle,reg_id,1)):
+        other = puzzle.region_grid[coord]
+        if len(puzzle.get_region_coords(other)) != 1:
+          # two big regions: TryCombiningRegions
+          continue
+        print("--- trying coord "+str(coord),flush=True)
+        puzzle_copy = quick_copy(puzzle)
+        puzzle_copy.combine_regions([reg_id,other])
+        contradiction, m = run_until_contradiction(puzzle_copy,trial_techs(),self.max_iter)
+        if contradiction:
+          self.message = (
+            "Try Extending Region: adding " + str(coord) + " to region "
+            + str(reg_id) + " leads to a contradiction (" + str(m) + " iters)"
+          )
+          puzzle.disconnect_regions(reg_id,other)
+          self.post_disconnect_regions(reg_id,other)
+          return True
+
+    return False
+
+
 class Bifurcation(Technique):
   def __init__(self,max_iter=50):
     super().__init__(
