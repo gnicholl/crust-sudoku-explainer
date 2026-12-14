@@ -1,0 +1,7 @@
+title="In crust we trust"
+author="MoxxiManagarm"
+id="MNJi"
+top=[8,8,18,15,16,14,14,6,25]
+bottom=[19,12,14,11,3,31,16,10,19]
+left=[16,4,2,5,10,3,1,12,22]
+right=[12,16,3,6,11,2,8,17,12]

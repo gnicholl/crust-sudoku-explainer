@@ -4,23 +4,21 @@
 #   - crust_solver.py   (run locally as a python script, plots with matplotlib)
 #   - web/              (runs in the browser via Pyodide, puzzle entered in a text field)
 
-import ast
 import base64
 import io
 
 import matplotlib.pyplot as plt
 
 from src.crustpuzzle.crustpuzzle import CrustPuzzle, PuzzleContradiction
+import src.puzzleinput as puzzleinput
+# reading the puzzle input lives in src/puzzleinput.py (also used by build_site.py)
+from src.puzzleinput import parse_puzzle_text, puzzle_tags
 import src.techniques.classic as classic
 import src.techniques.spires as spires
 import src.techniques.regionbuilding.basic as basic
 import src.techniques.regionbuilding.finalregions as fregs
 import src.techniques.regionbuilding.paths as paths
 import src.techniques.misc as misc
-
-
-PUZZLE_KEYS = ("top", "bottom", "left", "right", "givens")
-CLUE_SIDES = ("top", "bottom", "left", "right")
 
 
 def build_techniques():
@@ -138,55 +136,23 @@ def build_techniques():
 
 # reading puzzles ##############################################################
 
-def parse_puzzle_text(text):
-  # Reads the puzzle format used in the examples folder, e.g.
-  #   top=[3,5,13,24,16,24,9,1,2]
-  #   bottom=[4,1,12,8,5,9,2,20,30]
-  #   left=[14,5,9,5,7,8,6,5,8]
-  #   right=[20,17,15,13,19,3,9,5,7]
-  # optionally also givens="000...0" (81 digits, row by row, 0 = empty).
-  # Only plain values are accepted (no code is executed), so it is safe
-  # to use on text pasted into a browser.
-  try:
-    tree = ast.parse(text)
-  except SyntaxError as e:
-    raise ValueError("could not read puzzle (line " + str(e.lineno) + "): " + str(e.msg))
-
-  values = {}
-  for node in tree.body:
-    if not (isinstance(node, ast.Assign) and len(node.targets) == 1
-            and isinstance(node.targets[0], ast.Name)):
-      raise ValueError("line " + str(node.lineno) + ": expected something like top=[...]")
-    name = node.targets[0].id
-    if name not in PUZZLE_KEYS:
-      raise ValueError("line " + str(node.lineno) + ": unknown name '" + name
-                       + "' (allowed: " + ", ".join(PUZZLE_KEYS) + ")")
-    try:
-      values[name] = ast.literal_eval(node.value)
-    except ValueError:
-      raise ValueError("line " + str(node.lineno) + ": value of '" + name + "' must be a plain list or string")
-
-  for side in CLUE_SIDES:
-    clues = values.get(side, [0] * 9)
-    if (not isinstance(clues, (list, tuple)) or len(clues) != 9
-        or not all(isinstance(c, int) and c >= 0 for c in clues)):
-      raise ValueError("'" + side + "' must be a list of 9 non-negative whole numbers (0 = no clue)")
-    values[side] = list(clues)
-
-  givens = values.get("givens", "0" * 81)
-  if not (isinstance(givens, str) and len(givens) == 81 and givens.isdigit()):
-    raise ValueError("'givens' must be a string of 81 digits (0 = empty cell)")
-  values["givens"] = givens
-
-  return values
-
-
 def puzzle_from_text(text):
-  return CrustPuzzle(**parse_puzzle_text(text))
+  values, metadata = parse_puzzle_text(text)
+  puzzle = CrustPuzzle(**values)
+  # kept on the puzzle for display only, the solver never reads them
+  puzzle.metadata = metadata
+  puzzle.tags = puzzle_tags(values)
+  return puzzle
+
+
+def metadata_line(puzzle):
+  # e.g. "Classic Crust 4 (Hhg1) by cyboogie" (see src/puzzleinput.py)
+  return puzzleinput.metadata_line(getattr(puzzle, "metadata", {}))
 
 
 def puzzle_from_file(filename):
-  with open(filename, "r") as file:
+  # utf-8, so that e.g. author names with accents are read the same on every system
+  with open(filename, "r", encoding="utf-8") as file:
     return puzzle_from_text(file.read())
 
 
