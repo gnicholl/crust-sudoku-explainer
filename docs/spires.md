@@ -84,6 +84,8 @@ There are a few different ways we use killer combos:
 	* the heights of the spires don't need to be known: every possible pair of heights gives a sandwich of its own size, and a cell beyond the maximum height of both spires is in the sandwich either way. Such a cell can only hold a digit that fits a killer combo of one of these sandwiches.
 	* e.g. column 8 with 15 at the top (at most 3 cells) and 24 at the bottom (at most 4 cells): the sandwich sums to 45 - 15 - 24 = 6 and has 2 to 4 cells, so its combos are (1,5), (2,4) and (1,2,3). R4C8 is in the sandwich whatever the heights, so it can't be 6 or more.
 	* the number of combos counted for the difficulty is summed over all possible sandwiches.
+	* this also works with a clue on only one end of the row/column: the cells beyond that spire sum to 45 minus its clue (the end without a clue counts as a spire of height 0).
+	* e.g. row 8 with 20 on the left and no clue on the right, where the left spire is R8C1-3 and R8C8-9 are 6 and 1: R8C4-7 sum to 45 - 20 - 6 - 1 = 18. With R8C6 = 2 and R8C5, R8C7 both from 3, 4, 5, those two add up to at most 9, so R8C4 is at least 18 - 2 - 9 = 7 and can't be 5.
 * Blind Spot Sums
 	* in a complete region the height of every spire starting in it is known: it runs until the line leaves the region. Looking from one side, the region's cells outside that side's spires (its "blind spots") hold the remaining digits, so they sum to 45 minus that side's clues. So we can apply killer combinations on the blind spots.
 	* e.g. a complete region of R1C1-4, R2C1-2 and R3C1-3 with 25, 0 and 15 on the left: R2C1-2 (the spire without a clue) sum to 45 - 25 - 15 = 5, so they are (1,4) or (2,3).
