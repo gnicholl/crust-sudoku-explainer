@@ -148,7 +148,9 @@ def allowed_in_complete_region(puzzle,hyp_reg,lengths):
 # a cage with more ways to fill it than this is skipped
 MAX_CAGE_ASSIGNMENTS = 300
 
-# (region cells, their candidates) -> the region's cages with the ways to fill them
+# (puzzle size and clues, region cells, their candidates) -> the region's cages
+# with the ways to fill them. Shared by all puzzles (e.g. one after the other
+# in the browser), so the key says which puzzle it is.
 _complete_region_cages_cache = {}
 
 def cages_with_assignments(puzzle,hyp_reg,allowed,lengths):
@@ -170,7 +172,8 @@ def real_region_cages(puzzle,coords):
   # cages_with_assignments of a complete region of the puzzle, cached as
   # long as the candidates of its cells don't change
   cells = sorted(coords)
-  key = (tuple(cells),puzzle.candidates[tuple(zip(*cells))].tobytes())
+  clues = tuple(tuple(puzzle.get_clue(side,i) for i in range(puzzle.puzzle_size)) for side in ("top","bottom","left","right"))
+  key = (puzzle.puzzle_size,clues,tuple(cells),puzzle.candidates[tuple(zip(*cells))].tobytes())
   if key not in _complete_region_cages_cache:
     if len(_complete_region_cages_cache) > 2000:
       _complete_region_cages_cache.clear()
@@ -568,8 +571,8 @@ class AllPathsLead(Technique):
 ###############################################
 
 # region would cause isolated cells ###########
-# bitmask of the cells next to each cell (by bit index) in the grid
-GRID_NEIGHBOUR_MASKS = []
+# puzzle size -> bitmask of the cells next to each cell (by bit index) in the grid
+GRID_NEIGHBOUR_MASKS = {}
 
 def region_causes_isolated_cells(puzzle,hyp_reg):
   # True if a group of cells next to the region, that is cut off by the
@@ -577,15 +580,16 @@ def region_causes_isolated_cells(puzzle,hyp_reg):
   #
   # Performance: this runs for every path that is checked, so the groups are
   # grown with bitmasks (see reach_neighbour_masks)
-  global GRID_NEIGHBOUR_MASKS
-  if not GRID_NEIGHBOUR_MASKS:
-    GRID_NEIGHBOUR_MASKS = [cells_to_mask(puzzle.one_step_from(*cell)) for cell in ALL_CELLS]
+  grid_masks = GRID_NEIGHBOUR_MASKS.get(puzzle.puzzle_size)
+  if grid_masks is None:
+    grid_masks = [cells_to_mask(puzzle.one_step_from(*cell)) for cell in ALL_CELLS]
+    GRID_NEIGHBOUR_MASKS[puzzle.puzzle_size] = grid_masks
   
   neighbour_masks = reach_neighbour_masks(puzzle)
   blocked = cells_to_mask(hyp_reg)
   starts = 0
   for cell in hyp_reg:
-    starts |= GRID_NEIGHBOUR_MASKS[puzzle.puzzle_size*cell[0] + cell[1]]
+    starts |= grid_masks[puzzle.puzzle_size*cell[0] + cell[1]]
   starts &= ~blocked
   while starts:
     group = layer = starts & -starts
