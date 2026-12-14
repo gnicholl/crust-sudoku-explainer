@@ -18,8 +18,9 @@ So whenever you see "region" you can typically assume it also applies to a singl
 	* region has 9 cells, so we can draw borders around the outside
 * One Way Out (1)
 	* A cell has borders on three sides, so must connect to the cell on its 4th sides
-* One Way Out Subregion
+* One Way Out Subregion (1)
 	* The same technique, but applying to a subregion (this is needed when a region consists of two currently disconnected parts)
+	* e.g. a spire combined two cells that aren't next to each other yet: each part must grow until they meet, so if one part has only one free neighbour, that neighbour joins the region.
 * Surrounded (1)
 	* all possible cells that a region could grow to belong to the same region, so the two must be connected
 * Shared Digits (1)
@@ -30,8 +31,13 @@ So whenever you see "region" you can typically assume it also applies to a singl
 	* This one looks two steps away. I.e. regardless of whether a cell is connected to any or all of its available neighbours, it will always have to be connected to a cell two steps away (otherwise there would be less than 9 cells in a region).
 * Surrounded II (3)
 	* Regardless of a spire's height, its only possible way to grow will be through its neighbouring spire, so the two spires are in the same region.
+	* the solver takes the region together with every spire starting in it at its maximum height. If that is still fewer than 9 cells, the region has to grow beyond it. If all cells next to it belong to one other region, the two regions are combined. The cell right after a spire is left out when the spire's height is known exactly (it can't be in the region), but not otherwise: a shorter spire could still let the region reach that cell around its end.
 * One Possible Growth Path (3)
 	* There's only one possible way for a region to grow to 9 cells.
+* All Paths Lead Through (3)
+	* The solver lists every way a region could grow to 9 cells (its "growth paths", see Path Checking below). If another region is part of every one of these paths, the two regions are connected.
+	* e.g. a region in a corner whose only way out goes past a cell of another region: whichever way it grows, it takes that region along.
+	* every pair found in the same step is combined at once.
 * Only Digit in Reach (5)
 	* The region is currently missing digit d. If there is only one cell "nearby" containing that digit, then that cell must be part of the same region.
 * Need Cell to Reach Digit (5)
@@ -120,7 +126,8 @@ For difficulties of 7 or above, I also do this check:
 The underlying idea of height checking is the exact same as path checking.
 The difference is that for each spire, we try to extend it to its maximum possible
 height to see if this results in 0 valid paths. If so, then the maximum height is not possible.
-Difficulty levels and the types of validity checks are all the same.
+Difficulty levels and the types of validity checks are all the same (only difficulties 3 and 5 are used).
+* e.g. a spire whose maximum height would take it into a cell that leaves another region with no valid way to grow to 9 cells: the spire is at least one cell shorter.
 
 ## Enclosed Areas
 
