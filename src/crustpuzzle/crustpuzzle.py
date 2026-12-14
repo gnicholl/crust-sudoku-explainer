@@ -1138,10 +1138,11 @@ class CrustPuzzle:
               low = rest & -rest
               regs_in_this.add(region_by_bit[low.bit_length() - 1])
               rest ^= low
-            for R in regs_in_this - {reg_id}:
+            # 0 stays in the set so the regions keep their order, but the
+            # path is added to results[0] (all paths) only once, below (#25)
+            for R in regs_in_this - {reg_id,0}:
               results.setdefault(R,[]).append(path)
-              if R != 0:
-                keyed_cells |= region_mask[R]
+              keyed_cells |= region_mask[R]
           else:
             # Performance: most paths only have regions that already have a
             # list, so the path is added to them directly, once per region
