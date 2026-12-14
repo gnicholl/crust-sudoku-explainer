@@ -9,51 +9,29 @@ from collections import deque, OrderedDict
 
 
 # helpers ######################################################################
-def min_cells(clue):
-  if clue==0:
-    return 0
-  
-  all_digs = [9,8,7,6,5,4,3,2,1]
-  res = 1
-  for i in range(0,9):
-    if clue > builtins.sum(all_digs[0:(i+1)]):
-      res = res + 1
-  return res
-  
-def max_cells(clue):
-  all_digs = [1,2,3,4,5,6,7,8,9]
-  res = 0
-  for i in range(0,9):
-    if clue >= builtins.sum(all_digs[0:(i+1)]):
-      res = res + 1
-  return res
 
-def one_step_from(i,j):
-  res = []
-  if (i-1>=0):
-    res.append((i-1,j))
-  if (i+1<=8):
-    res.append((i+1,j))
-  if (j-1>=0):
-    res.append((i,j-1))
-  if (j+1<=8):
-    res.append((i,j+1))
-  return res
-
-ALL_DIGITS = tuple(range(1,10))
-
-# the cells of each row/column, listed from the given side's edge inwards
+ALL_DIGITS = tuple()
 SIDE_COORDS = {}
-for _i in range(9):
-  SIDE_COORDS[("bottom",_i)] = [(8-j,_i) for j in range(9)]
-  SIDE_COORDS[("top",_i)] = [(j,_i) for j in range(9)]
-  SIDE_COORDS[("left",_i)] = [(_i,j) for j in range(9)]
-  SIDE_COORDS[("right",_i)] = [(_i,8-j) for j in range(9)]
+ALL_CELLS = []
+CELL_BIT = {}
 
-# cells as bits of an int (cell (i,j) -> bit 9*i+j), used to store sets of
-# cells compactly where performance matters
-ALL_CELLS = [(i,j) for i in range(9) for j in range(9)]
-CELL_BIT = {cell: 1 << (9*cell[0] + cell[1]) for cell in ALL_CELLS}
+def set_globals(n):
+  global ALL_DIGITS, SIDE_COORDS, ALL_CELLS, CELL_BIT
+  
+  ALL_DIGITS = tuple(range(1,n+1))
+
+  # the cells of each row/column, listed from the given side's edge inwards
+  SIDE_COORDS = {}
+  for _i in range(n):
+    SIDE_COORDS[("bottom",_i)] = [(n-1-j,_i) for j in range(n)]
+    SIDE_COORDS[("top",_i)] = [(j,_i) for j in range(n)]
+    SIDE_COORDS[("left",_i)] = [(_i,j) for j in range(n)]
+    SIDE_COORDS[("right",_i)] = [(_i,n-1-j) for j in range(n)]
+  
+  # cells as bits of an int (cell (i,j) -> bit n*i+j), used to store sets of
+  # cells compactly where performance matters
+  ALL_CELLS = [(i,j) for i in range(n) for j in range(n)]
+  CELL_BIT = {cell: 1 << (n*cell[0] + cell[1]) for cell in ALL_CELLS}
 
 def cells_to_mask(cells):
   mask = 0
@@ -71,7 +49,7 @@ def mask_to_cells(mask):
   return cells
 
 # Growth paths of a region only depend on the puzzle state the region can
-# reach while growing to 9 cells. After a step most regions' surroundings are
+# reach while growing to n cells. After a step most regions' surroundings are
 # unchanged, so their paths are kept here instead of being searched again.
 # Shared by all puzzle objects (also the copies made by trial & error), and
 # limited by the total number of stored paths so memory stays bounded.
@@ -101,16 +79,33 @@ class PuzzleContradiction(Exception):
 # CrustPuzzle class ############################################################
 
 class CrustPuzzle:
-  def __init__(self,top=[0]*9,bottom=[0]*9,left=[0]*9,right=[0]*9,givens="0"*81):
+  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9):
+    
+    # size of the puzzle
+    self.puzzle_size = puzzle_size
+    set_globals(puzzle_size)
+    self.house_sum = sum(range(puzzle_size+1))
+    
+    # default parameter values
+    if top is None:
+      top = [0]*puzzle_size
+    if bottom is None:
+      bottom = [0]*puzzle_size
+    if left is None:
+      left = [0]*puzzle_size
+    if right is None:
+      right = [0]*puzzle_size
+    if givens is None:
+      givens = "0"*puzzle_size*puzzle_size
     
     # puzzle states
-    self.candidates = np.ones((9,9,9),dtype=int)
-    self.solution = np.zeros((9,9),dtype=int)
+    self.candidates = np.ones((puzzle_size,puzzle_size,puzzle_size),dtype=int)
+    self.solution = np.zeros((puzzle_size,puzzle_size),dtype=int)
     self.regions = []
     self.final_regions = []
-    self.region_grid = np.zeros((9,9),dtype=int)
-    self.region_candidates = np.ones((9,9,9),dtype=int)
-    self.cell_connections = np.zeros((9,9,9,9),dtype=int)
+    self.region_grid = np.zeros((puzzle_size,puzzle_size),dtype=int)
+    self.region_candidates = np.ones((puzzle_size,puzzle_size,puzzle_size),dtype=int)
+    self.cell_connections = np.zeros((puzzle_size,puzzle_size,puzzle_size,puzzle_size),dtype=int)
     # get_avail_neighs/get_connected_neighs results, valid as long as
     # cell_connections is neither changed nor replaced (see _neigh_cache_for)
     self._neigh_cache = {}
@@ -132,21 +127,21 @@ class CrustPuzzle:
     self.right = right
     
     # minimum height of each spire
-    self.top_min = [min_cells(top[i]) if top[i]>0 else 0 for i in range(9)]
-    self.left_min = [min_cells(left[i]) if left[i]>0 else 0  for i in range(9)]
-    self.right_min = [min_cells(right[i]) if right[i]>0 else 0  for i in range(9)]
-    self.bottom_min = [min_cells(bottom[i]) if bottom[i]>0 else 0  for i in range(9)]
+    self.top_min = [self.min_cells(top[i]) if top[i]>0 else 0 for i in range(puzzle_size)]
+    self.left_min = [self.min_cells(left[i]) if left[i]>0 else 0  for i in range(puzzle_size)]
+    self.right_min = [self.min_cells(right[i]) if right[i]>0 else 0  for i in range(puzzle_size)]
+    self.bottom_min = [self.min_cells(bottom[i]) if bottom[i]>0 else 0  for i in range(puzzle_size)]
     
     # maximum height of each spire
-    self.top_max = [max_cells(top[i]) if top[i]>0 else 0  for i in range(9)]
-    self.left_max = [max_cells(left[i]) if left[i]>0 else 0  for i in range(9)]
-    self.right_max = [max_cells(right[i]) if right[i]>0 else 0  for i in range(9)]
-    self.bottom_max = [max_cells(bottom[i]) if bottom[i]>0 else 0  for i in range(9)]
+    self.top_max = [self.max_cells(top[i]) if top[i]>0 else 0  for i in range(puzzle_size)]
+    self.left_max = [self.max_cells(left[i]) if left[i]>0 else 0  for i in range(puzzle_size)]
+    self.right_max = [self.max_cells(right[i]) if right[i]>0 else 0  for i in range(puzzle_size)]
+    self.bottom_max = [self.max_cells(bottom[i]) if bottom[i]>0 else 0  for i in range(puzzle_size)]
     
     # dictionary of all spires
     self.spires = {}
     for side in ["top","left","right","bottom"]:
-      for i in range(9):
+      for i in range(puzzle_size):
         if self.get_clue(side,i)>0:
 
           thecoords = self.get_side_coords(side,i)
@@ -161,29 +156,61 @@ class CrustPuzzle:
               for i in range(self.get_max(side,i))
             ],
             min_len=self.get_min(side,i),
-            max_len=self.get_max(side,i)
+            max_len=self.get_max(side,i),
+            puzzle_size=puzzle_size
           )
   
     # cells are connected to themselves
-    for i in range(9):
-      for j in range(9):
+    for i in range(puzzle_size):
+      for j in range(puzzle_size):
         self.cell_connections[i,j,i,j] = 1
         
-    # cells must be disconnected if 9 or more steps away
+    # cells must be disconnected if n or more steps away
     # (all pairs of cells at once, as this also runs for every trial & error copy)
-    rows = np.arange(9)
+    rows = np.arange(puzzle_size)
     distance = (
       abs(rows[:,None,None,None] - rows[None,None,:,None])
       + abs(rows[None,:,None,None] - rows[None,None,None,:])
     )
-    self.cell_connections[distance > 8] = -1
+    self.cell_connections[distance >= puzzle_size] = -1
                 
     # "solve" given digits
-    givens = [[int(givens[i+9*j]) for i in range(9)] for j in range(9)]
-    for i in range(9):
-      for j in range(9):
+    givens = [[int(givens[i+puzzle_size*j]) for i in range(puzzle_size)] for j in range(puzzle_size)]
+    for i in range(puzzle_size):
+      for j in range(puzzle_size):
         if givens[i][j]>0:
           self.solve_digit(i,j,givens[i][j])
+          
+  def min_cells(self,clue):
+    if clue==0:
+      return 0
+    
+    all_digs = list(range(self.puzzle_size,0,-1))
+    res = 1
+    for i in range(0,self.puzzle_size):
+      if clue > builtins.sum(all_digs[0:(i+1)]):
+        res = res + 1
+    return res
+    
+  def max_cells(self,clue):
+    all_digs = list(range(1,self.puzzle_size+1))
+    res = 0
+    for i in range(0,self.puzzle_size):
+      if clue >= builtins.sum(all_digs[0:(i+1)]):
+        res = res + 1
+    return res
+  
+  def one_step_from(self,i,j):
+    res = []
+    if (i-1>=0):
+      res.append((i-1,j))
+    if (i+1<self.puzzle_size):
+      res.append((i+1,j))
+    if (j-1>=0):
+      res.append((i,j-1))
+    if (j+1<self.puzzle_size):
+      res.append((i,j+1))
+    return res
     
   def cleanup_disregions(self):
     for R in range(1,len(self.regions)+1):
@@ -206,13 +233,6 @@ class CrustPuzzle:
       if len(self.get_region_coords(R)) > 1
     ]
     
-  def get_completed_regions(self):
-    return [
-      R
-      for R in self.get_regions()
-      if len(self.get_region_coords(R)) == 9
-    ]    
-    
   def get_onecell_regions(self):
     return [
       R
@@ -224,10 +244,17 @@ class CrustPuzzle:
     return np.where(np.array(self.final_regions)==reg_id)[0][0]
   
   def is_complete_region(self,reg_id):
-    return len(self.get_region_coords(reg_id))==9
+    return len(self.get_region_coords(reg_id))==self.puzzle_size
+  
+  def get_completed_regions(self):
+    return [
+      R
+      for R in self.get_regions()
+      if self.is_complete_region(R)
+    ]    
   
   def get_clue(self,side,i):
-    if not (0<=i<=8):
+    if not (0<=i<self.puzzle_size):
       return 0
     if side=="bottom":
       return self.bottom[i]
@@ -241,20 +268,21 @@ class CrustPuzzle:
   def get_side_coords(self,side,i):
     # called millions of times: copy the list from the table instead of building it
     coords = SIDE_COORDS.get((side,i))
+    n = self.puzzle_size
     if coords is not None:
       return list(coords)
     if side=="bottom":
-      return [(8-j,i) for j in range(9)]
+      return [(n-1-j,i) for j in range(n)]
     if side=="top":
-      return [(j,i) for j in range(9)]
+      return [(j,i) for j in range(n)]
     if side=="left":
-      return [(i,j) for j in range(9)]
+      return [(i,j) for j in range(n)]
     if side=="right":
-      return [(i,8-j) for j in range(9)]
+      return [(i,n-1-j) for j in range(n)]
     
   def get_side_head_regions(self,side):
     head_regions = set()
-    for i in range(9):
+    for i in range(self.puzzle_size):
       thecoords = self.get_side_coords(side,i)
       if self.region_grid[thecoords[0]] > 0:
         head_regions.add(self.region_grid[thecoords[0]])
@@ -263,7 +291,7 @@ class CrustPuzzle:
   def get_region_spire_ids(self,reg_id,side):
     return [
       (side,i)
-      for i in range(9)
+      for i in range(self.puzzle_size)
       if self.region_grid[self.get_side_coords(side,i)[0]]==reg_id
       and self.get_clue(side,i)>0
     ]
@@ -387,24 +415,26 @@ class CrustPuzzle:
     return [d for d,is_cand in zip(ALL_DIGITS,self.candidates[i,j].tolist()) if is_cand]
   
   def solve_digit(self,i,j,d):
-    if not (1 <= d <= 9 and self.is_candidate(i,j,d)):
+    n = self.puzzle_size
+    
+    if not (1 <= d <= n and self.is_candidate(i,j,d)):
       raise PuzzleContradiction(
         "cell " + str((i,j)) + " would have to be " + str(d)
         + " (candidates: " + str(self.get_candidate_digits(i,j)) + ")"
       )
     # set solution to d
     self.solution[i,j] = d
-    for k in range(1,10):
+    for k in range(1,n+1):
       if k!=d:
         self.unset_candidate(i,j,k)
     
     # eliminate d as possibility in rest of row
-    for r in range(0,9):
+    for r in range(0,n):
       if r!=i:
         self.unset_candidate(r,j,d)
         
     # eliminate d as possibility in rest of column
-    for c in range(0,9):
+    for c in range(0,n):
       if c!=j:
         self.unset_candidate(i,c,d)
         
@@ -422,16 +452,16 @@ class CrustPuzzle:
     return res
   
   def get_solved_in_row(self,row):
-    return [self.solution[row,j] for j in range(9) if self.solution[row,j]>0]
+    return [self.solution[row,j] for j in range(self.puzzle_size) if self.is_solved(row,j)]
   
   def get_solved_in_col(self,col):
-    return [self.solution[i,col] for i in range(9) if self.solution[i,col]>0]
+    return [self.solution[i,col] for i in range(self.puzzle_size) if self.is_solved(i,col)]
   
   def get_solved_in_spire(self,side,i):
     return [
       self.solution[cell]
       for cell in self.get_side_coords(side,i)[0:self.get_min(side,i)]
-      if self.solution[cell]>0
+      if self.is_solved(*cell)
     ]
   
   def is_connected(self,i,j,i2,j2):
@@ -450,21 +480,23 @@ class CrustPuzzle:
     return False
   
   def set_final_regions(self,reglist):
+    n = self.puzzle_size
+    
     # list of the final region ids
     self.final_regions = reglist
     
     # cells where we already know the region assignment
-    for i in range(9):
-      for j in range(9):
+    for i in range(n):
+      for j in range(n):
         if self.region_grid[i,j] in self.final_regions:
           idx = self.get_freg_index(self.region_grid[i,j])
-          for k in range(9):
+          for k in range(n):
             if k!=idx:
               self.region_candidates[i,j,k] = 0
     
     # use cell disconnections to update region candidates
-    for i in range(9):
-      for j in range(9):
+    for i in range(n):
+      for j in range(n):
         for R in self.final_regions:
           if self.is_disconnected_from_reg((i,j),R):
             idx = self.get_freg_index(R)
@@ -651,8 +683,8 @@ class CrustPuzzle:
         if self.regions[R-1]:
           self.disconnect_regions(reglist[0],R)
     # make sure cells disconnected from all cells in the region
-    for i in range(9):
-      for j in range(9):
+    for i in range(self.puzzle_size):
+      for j in range(self.puzzle_size):
         if self.is_disconnected_from_reg((i,j),reglist[0]):
           self.disconnect_from_reg((i,j),reglist[0])
     # remove empty regions from disregions
@@ -692,8 +724,8 @@ class CrustPuzzle:
       self.set_connected(*coord,*new_coord)
       
       # new cell disconnected to same cells as rest of region, and vice versa
-      for i in range(9):
-        for j in range(9):
+      for i in range(self.puzzle_size):
+        for j in range(self.puzzle_size):
           if self.is_disconnected(*coord,i,j):
             self.set_disconnected(*new_coord,i,j)
           elif self.is_disconnected(*new_coord,i,j):
@@ -708,7 +740,7 @@ class CrustPuzzle:
     # if added to a final region, set candidates
     if reg_id in self.final_regions:
       idx = self.get_freg_index(reg_id)
-      for k in range(9):
+      for k in range(self.puzzle_size):
         if k!=idx:
           self.region_candidates[new_coord][k] = 0
           
@@ -762,7 +794,7 @@ class CrustPuzzle:
     if key not in cache:
       i,j = int(i),int(j)
       conn = self.cell_connections[i,j]
-      cache[key] = {cell for cell in one_step_from(i,j) if conn[cell]==0}
+      cache[key] = {cell for cell in self.one_step_from(i,j) if conn[cell]==0}
     return set(cache[key])
   
   def get_connected_neighs(self,i,j):
@@ -771,7 +803,7 @@ class CrustPuzzle:
     if key not in cache:
       i,j = int(i),int(j)
       conn = self.cell_connections[i,j]
-      cache[key] = {cell for cell in one_step_from(i,j) if conn[cell]==1}
+      cache[key] = {cell for cell in self.one_step_from(i,j) if conn[cell]==1}
     return set(cache[key])
   
   def get_reg_avail_neighs(self,reg_id):
@@ -784,12 +816,12 @@ class CrustPuzzle:
     
     # check there are no repeat solved digits
     # solved digits in row don't repeat
-    for row in range(9):
+    for row in range(self.puzzle_size):
       solved_digs = self.solution[row,:][self.solution[row,:]!=0]
       if len(solved_digs) != len(set(solved_digs)):
         return False
     # solved digits in column don't repeat
-    for col in range(9):
+    for col in range(self.puzzle_size):
       solved_digs = self.solution[:,col][self.solution[:,col]!=0]
       if len(solved_digs) != len(set(solved_digs)):
         return False
@@ -805,20 +837,20 @@ class CrustPuzzle:
         return False
     ##########################################  
     
-    # regions must have 9 or fewer cells
+    # regions must have n or fewer cells
     for reg_id in self.get_regions():
-      if len(self.get_region_coords(reg_id)) > 9:
+      if len(self.get_region_coords(reg_id)) > self.puzzle_size:
         return False
       
-    # check if regions have < 9 cells but no available ways to grow   
+    # check if regions have < n cells but no available ways to grow   
     for reg_id in self.get_regions():
-      if len(self.get_region_coords(reg_id)) < 9:
+      if len(self.get_region_coords(reg_id)) < self.puzzle_size:
         if not self.get_reg_avail_neighs(reg_id):
           return False
         
     # check if any cells have no possible candidates
-    for i in range(9):
-      for j in range(9):
+    for i in range(self.puzzle_size):
+      for j in range(self.puzzle_size):
         if sum(self.candidates[i,j])==0:
           return False
         
@@ -852,7 +884,7 @@ class CrustPuzzle:
   
   def get_growth_paths(self,reg_id):
     
-    target_size = 9
+    target_size = self.puzzle_size
     start_cells = self.get_region_coords(reg_id)
     initial_region = frozenset(start_cells)
     
@@ -880,7 +912,7 @@ class CrustPuzzle:
         else:
           add_cells = self.get_region_coords(next_cell_reg)
         new_region = current_region | add_cells
-        if len(new_region)>9:
+        if len(new_region)>target_size:
           continue
         if new_region in seen_states:
           continue
@@ -988,8 +1020,8 @@ class CrustPuzzle:
   def _growth_path_key(self,reg_id,tables):
     # Everything get_growth_paths_to_all(reg_id) reads, so equal keys mean
     # equal results.
-    # A path adds at least one cell per step and ends at 9 cells, so from a
-    # region of n cells the search adds cells at most 9-n steps away, and looks
+    # A path adds at least one cell per step and ends at n cells, so from a
+    # region of k cells the search adds cells at most n-k steps away, and looks
     # at cells one step further (and rejects them as too big). "reach" is that
     # area, where entering a region always takes the whole region along.
     neighbours, disconnected_mask, region_of, region_cells, region_mask = tables
@@ -997,7 +1029,7 @@ class CrustPuzzle:
     start_mask = cells_to_mask(start_cells)
     reach = start_mask
     layer = start_cells
-    for _ in range(10 - len(start_cells)):
+    for _ in range(self.puzzle_size + 1 - len(start_cells)):
       new = 0
       for cell in layer:
         new |= cells_to_mask(neighbours[cell])
@@ -1028,7 +1060,7 @@ class CrustPuzzle:
     )
   
   def get_growth_paths_to_all(self,reg_id,tables=None,limit=None):
-    # Finds every way region reg_id can grow to 9 cells.
+    # Finds every way region reg_id can grow to n cells.
     # Returns {0: all paths, R: paths that merge with region R, ...},
     # where a path is the bitmask of the cells added to the region
     # (mask_to_cells() turns it into a set of cells).
@@ -1056,7 +1088,7 @@ class CrustPuzzle:
       tables = self._growth_path_tables()
     neighbours, disconnected_mask, region_of, region_cells, region_mask = tables
     
-    target_size = 9
+    target_size = self.puzzle_size
     start_cells = self.get_region_coords(reg_id)
     initial_region = frozenset(start_cells)
     start_mask = cells_to_mask(start_cells)
@@ -1253,11 +1285,12 @@ class CrustPuzzle:
 
   def draw(self,show=True):
     plt.close('all')
+    n = self.puzzle_size
     
     # make copy of region grid and mask single cells
     region_grid_copy = self.region_grid.copy().astype(float)
-    for i in range(9):
-      for j in range(9):
+    for i in range(n):
+      for j in range(n):
         if self.region_grid[i,j]==0:
           region_grid_copy[i,j] = np.nan
     
@@ -1265,10 +1298,14 @@ class CrustPuzzle:
       cell = list(self.get_region_coords(reg_id))[0]
       region_grid_copy[cell] = np.nan
       
-    unique_vals = sorted(set([region_grid_copy[i,j] for i in range(9) for j in range(9) if not np.isnan(region_grid_copy[i,j])]))
+    unique_vals = sorted(set([
+      region_grid_copy[i,j]
+      for i in range(n) for j in range(n)
+      if not np.isnan(region_grid_copy[i,j])
+    ]))
     mapping = {val: i for i, val in enumerate(unique_vals, start=1)}
-    for i in range(9):
-      for j in range(9):
+    for i in range(n):
+      for j in range(n):
         if not np.isnan(region_grid_copy[i,j]):
           region_grid_copy[i,j] = mapping[region_grid_copy[i,j]]
     
@@ -1280,37 +1317,37 @@ class CrustPuzzle:
     axis_x_2 = fig.axes.secondary_xaxis('bottom')
     axis_y_2 = fig.axes.secondary_yaxis('right')
     
-    fig.axes.set_xticks(range(9),self.top)
-    fig.axes.set_yticks(range(9),self.left)
-    axis_x_2.set_xticks(range(9),self.bottom)
-    axis_y_2.set_yticks(range(9),self.right)
+    fig.axes.set_xticks(range(n),self.top)
+    fig.axes.set_yticks(range(n),self.left)
+    axis_x_2.set_xticks(range(n),self.bottom)
+    axis_y_2.set_yticks(range(n),self.right)
     
-    fig.axes.set_xticks(np.arange(-0.5, 9, 1), minor=True)
-    fig.axes.set_yticks(np.arange(-0.5, 9, 1), minor=True)
+    fig.axes.set_xticks(np.arange(-0.5, n, 1), minor=True)
+    fig.axes.set_yticks(np.arange(-0.5, n, 1), minor=True)
     fig.axes.grid(which='minor', color='black', linestyle=':', linewidth=1)
     
-    for i in range(9):
-      for j in range(9):
+    for i in range(n):
+      for j in range(n):
         if self.is_solved(i,j):
           fig.axes.text(j, i, str(self.solution[i,j]), ha="center", va="center", color="black", fontsize=25)
     
     # loop through cell_connections matrix
-    for i in range(9):
-      for j in range(9):
-        if (j+1)<=8:
+    for i in range(n):
+      for j in range(n):
+        if (j+1) < n:
           if self.is_disconnected(i,j,i,j+1):
             plt.plot([j+0.5,j+0.5],[i-0.5,i+0.5],color="black")
-        if (i+1)<=8:
+        if (i+1) < n:
           if self.is_disconnected(i,j,i+1,j):
             plt.plot([j-0.5,j+0.5],[i+0.5,i+0.5],color="black")
     
     # show candidate dots
     x = []
     y = []
-    for i in range(9):
-      for j in range(9):
+    for i in range(n):
+      for j in range(n):
         offsets = [(j+b,i+a) for a in [-0.25,0,0.25] for b in [-0.25,0,0.25]]
-        for d in range(9):
+        for d in range(n):
           if not self.is_solved(i,j):
             if self.candidates[i,j,d]==1:
               x.append(offsets[d][0])
@@ -1325,10 +1362,11 @@ class CrustPuzzle:
 
 
 class Spire:
-  def __init__(self,clue,cells,cell_candidates,min_len,max_len):
+  def __init__(self,clue,cells,cell_candidates,min_len,max_len,puzzle_size=9):
     if len(cells) != max_len or len(cell_candidates) != max_len:
       raise ValueError("Spire().__init__(): required that len(cells)==len(cell_candidates)==max_len")
     
+    self.puzzle_size = puzzle_size
     self.clue = clue
     self.cells = cells
     self.cell_candidates = [
@@ -1360,6 +1398,7 @@ class Spire:
     new.allowed_digits = set(self.allowed_digits)
     new.killer_combos = {L: list(combos) for L,combos in self.killer_combos.items()}
     new.locked_digits = set(self.locked_digits)
+    new.puzzle_size = self.puzzle_size
     return new
 
   def get_killer_combos(self, cage_size, target_sum, allowed_digits):
@@ -1370,7 +1409,7 @@ class Spire:
     ]    
     
   def get_locked_digits(self):
-    locked_digs = set(range(1,10))
+    locked_digs = set(range(1,self.puzzle_size+1))
     for L in self.killer_combos.keys():
       for combo in self.killer_combos[L]:
         locked_digs = locked_digs & combo
@@ -1379,7 +1418,7 @@ class Spire:
     return locked_digs
   
   def get_missing_digits(self):
-    missing_digs = set(range(1,10))
+    missing_digs = set(range(1,self.puzzle_size+1))
     for L in self.killer_combos.keys():
       for combo in self.killer_combos[L]:
         missing_digs = missing_digs - combo
@@ -1457,22 +1496,5 @@ class Spire:
     
   
   
-
-
-# allowed_digits = range(1,10)  
-# for target_sum in range(1,46):
-#   n_combos = 0
-#   for n_cells in range(1,10):
-#     n_combos += len([
-#       set(comb)
-#       for comb in itertools.combinations(allowed_digits, n_cells)
-#       if sum(comb) == target_sum      
-#     ])
-#   print(str(target_sum)+": "+str(n_combos))
-
-
-
-
-
 
 
