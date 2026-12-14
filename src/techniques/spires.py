@@ -1198,6 +1198,20 @@ class LastCellOutOfSpire(Technique):
     return False 
 
 
+# a line end without a clue acts as a spire of height 0 with clue 0
+def spire_max(spire):
+  return spire.get_max() if spire is not None else 0
+
+def spire_clue(spire):
+  return spire.clue if spire is not None else 0
+
+def spire_lengths(spire):
+  # the heights that still have killer combos
+  if spire is None:
+    return [0]
+  return [L for L in spire.get_cur_lengths() if spire.killer_combos[L]]
+
+
 def killer_combos2(cage_size, target_sum, allowed_digits):
   return [
       set(comb)
@@ -1208,7 +1222,7 @@ def killer_combos2(cage_size, target_sum, allowed_digits):
 class KillerCombosInBetweenSpires(Technique):
   def __init__(self,difficulty):
     super().__init__(
-      message="Sandwich Sum: the cells in between two opposite spires sum to 45 minus both clues",
+      message="Sandwich Sum: the cells of a row/column outside its spires sum to 45 minus its clues",
       difficulty=difficulty
     )
     if self.difficulty==3:
@@ -1237,35 +1251,33 @@ class KillerCombosInBetweenSpires(Technique):
     # each possible pair of heights gives a sandwich of its own size, and a cell
     # beyond the maximum height of both spires is in the sandwich either way.
     # Such a cell can only be a digit that fits a killer combo of some sandwich.
+    # With a clue on only one end, the rest of the line beyond that spire sums
+    # to 45 minus that clue (issue #54): the missing spire has height 0.
     flag = False
     
     for side in ["top","left"]:
       opp_side = opposite_side(side)
       for i in range(9):
-        if (side,i) not in puzzle.spires or (opp_side,i) not in puzzle.spires:
+        this_spire = puzzle.spires.get((side,i))
+        that_spire = puzzle.spires.get((opp_side,i))
+        if this_spire is None and that_spire is None:
           continue
-        this_spire = puzzle.spires[(side,i)]
-        that_spire = puzzle.spires[(opp_side,i)]
         line = puzzle.get_side_coords(side,i)
         
         # cells in between the spires whatever their heights
-        sure_cells = line[this_spire.get_max():9-that_spire.get_max()]
+        sure_cells = line[spire_max(this_spire):9-spire_max(that_spire)]
         if not sure_cells:
           continue
         
-        remain_sum = 45 - this_spire.clue - that_spire.clue
+        remain_sum = 45 - spire_clue(this_spire) - spire_clue(that_spire)
         cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
         
         # the sandwich and its killer combos for each possible pair of heights
         # (as the spires can't reach each other, every sandwich contains sure_cells)
         sandwiches = []
         n_combos = 0
-        for L1 in this_spire.get_cur_lengths():
-          if not this_spire.killer_combos[L1]:
-            continue
-          for L2 in that_spire.get_cur_lengths():
-            if not that_spire.killer_combos[L2]:
-              continue
+        for L1 in spire_lengths(this_spire):
+          for L2 in spire_lengths(that_spire):
             in_between_cells = line[L1:9-L2]
             allowed_digits = set().union(*(cands[cell] for cell in in_between_cells))
             all_combos = killer_combos2(len(in_between_cells),remain_sum,allowed_digits)
