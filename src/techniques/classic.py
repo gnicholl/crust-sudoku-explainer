@@ -315,14 +315,15 @@ class SeenByAllPlaces(Technique):
     )
 
   def check_tech(self,puzzle):
-    peers = peers_among(puzzle, [(i,j) for i in range(9) for j in range(9)])
-    houses = [("row " + str(i), [(i,j) for j in range(9)], None) for i in range(9)]
-    houses += [("column " + str(j), [(i,j) for i in range(9)], None) for j in range(9)]
+    n = puzzle.puzzle_size
+    peers = peers_among(puzzle, [(i,j) for i in range(n) for j in range(n)])
+    houses = [("row " + str(i), [(i,j) for j in range(n)], None) for i in range(n)]
+    houses += [("column " + str(j), [(i,j) for i in range(n)], None) for j in range(n)]
     houses += [
       ("region " + str(reg_id), sorted(puzzle.get_region_coords(reg_id)), reg_id)
       for reg_id in puzzle.get_regions()
     ]
-    for d in range(1,10):
+    for d in range(1,n+1):
       for name, house, reg_id in houses:
         if any(puzzle.solution[cell] == d for cell in house):
           continue
@@ -526,7 +527,7 @@ def possible_final_regions(puzzle, cell):
   reg_id = puzzle.region_grid[cell]
   if reg_id in puzzle.final_regions:
     return {int(reg_id)}
-  return {int(puzzle.final_regions[k]) for k in range(9) if puzzle.region_candidates[cell][k]}
+  return {int(puzzle.final_regions[k]) for k in range(puzzle.puzzle_size) if puzzle.region_candidates[cell][k]}
 
 
 class JigsawFishState:

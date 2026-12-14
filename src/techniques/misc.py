@@ -508,7 +508,7 @@ class TryExtendingRegion(Technique):
 
   def check_tech(self,puzzle):
     for reg_id in puzzle.get_big_regions():
-      if len(puzzle.get_region_coords(reg_id)) > 8:
+      if len(puzzle.get_region_coords(reg_id)) >= puzzle.puzzle_size:
         continue
       print("TryExtendingRegion --- trying region "+str(reg_id),flush=True)
       for coord in sorted(get_cells_n_steps_away(puzzle,reg_id,1)):
