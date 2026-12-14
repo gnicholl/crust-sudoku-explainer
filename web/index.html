@@ -93,23 +93,6 @@
       background: var(--surface);
       border-color: var(--border);
     }
-    .tab[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
-    /* tooltip for tabs that are not available yet */
-    .tab[data-tooltip]:hover::after {
-      content: attr(data-tooltip);
-      position: absolute;
-      left: 50%;
-      bottom: calc(100% + 4px);
-      transform: translateX(-50%);
-      white-space: nowrap;
-      padding: 3px 8px;
-      border-radius: 4px;
-      background: var(--text);
-      color: var(--bg);
-      font-size: 0.8rem;
-      font-weight: normal;
-      pointer-events: none;
-    }
     .puzzle-list { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow: auto; }
     .puzzle-list button {
       display: block;
@@ -182,7 +165,6 @@
         <div class="tabs" role="tablist" aria-label="Load a puzzle">
           <button class="tab" role="tab" id="tab-stored" aria-controls="panel-stored" aria-selected="true">Stored</button>
           <button class="tab" role="tab" id="tab-recent" aria-controls="panel-recent" aria-selected="false" tabindex="-1">Recent</button>
-          <button class="tab" role="tab" id="tab-coach" aria-selected="false" aria-disabled="true" tabindex="-1" data-tooltip="Coming soon">Coach</button>
         </div>
         <div role="tabpanel" id="panel-stored" aria-labelledby="tab-stored">
           <div class="tag-filter" id="stored-filter" role="group" aria-label="Show only puzzles with these tags" hidden></div>
@@ -282,8 +264,7 @@
   // loader: tabs with puzzles that can be put into the input field ##########
 
   const TAB_KEY = "crust-solver-loader-tab";
-  const tabs = [el("tab-stored"), el("tab-recent"), el("tab-coach")];
-  const availableTabs = tabs.filter((tab) => tab.getAttribute("aria-disabled") !== "true");
+  const availableTabs = [el("tab-stored"), el("tab-recent")];
 
   function selectTab(tab, focus = false) {
     for (const other of availableTabs) {

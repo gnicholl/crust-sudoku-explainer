@@ -14,7 +14,7 @@ METADATA_KEYS = ("title", "author", "id")
 
 # the size of a puzzle is the number of clues per side
 DEFAULT_SIZE = 9
-SUPPORTED_SIZES = (9,)
+SUPPORTED_SIZES = (5,6,7,8,9,)
 
 # shown instead of missing metadata (a missing id is left out, a placeholder would say nothing)
 NO_TITLE = "Untitled puzzle"
@@ -27,7 +27,7 @@ def parse_puzzle_text(text):
   #   bottom=[4,1,12,8,5,9,2,20,30]
   #   left=[14,5,9,5,7,8,6,5,8]
   #   right=[20,17,15,13,19,3,9,5,7]
-  # optionally also givens="000...0" (81 digits, row by row, 0 = empty)
+  # optionally also givens="000...0" (n*n digits, row by row, 0 = empty)
   # and the informative title="...", author="..." and id="...".
   # Everything after a # is a comment, so a line like
   #   # givens="000...0"
@@ -90,6 +90,8 @@ def parse_puzzle_text(text):
   if not (isinstance(givens, str) and len(givens) == size * size and givens.isdigit()):
     raise ValueError("'givens' must be a string of " + str(size * size) + " digits (0 = empty cell)")
   values["givens"] = givens
+  
+  values["puzzle_size"] = size
 
   return values, metadata
 

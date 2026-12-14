@@ -2,8 +2,6 @@
 import itertools
 from collections import deque
 
-from src.crustpuzzle.crustpuzzle import one_step_from
-
 
 def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
   # cells exactly n steps away from region reg_id, walking through cells
@@ -73,7 +71,20 @@ def get_cells_within_n_steps(puzzle,reg_id,n,blockcells=(),limit=None):
   return res
 
 
-def get_disconnected_groups(coords):
+def one_step_from(i,j,puzzle_size=9):
+  res = []
+  if (i-1>=0):
+    res.append((i-1,j))
+  if (i+1<puzzle_size):
+    res.append((i+1,j))
+  if (j-1>=0):
+    res.append((i,j-1))
+  if (j+1<puzzle_size):
+    res.append((i,j+1))
+  return res
+
+def get_disconnected_groups(coords,puzzle_size=9):
+  
   # splits a set of cells into orthogonally connected groups
   visited = set()
   subgroups = []
@@ -88,7 +99,7 @@ def get_disconnected_groups(coords):
     while Q:
       cur_cell = Q.popleft()
       current_subgroup.add(cur_cell)
-      for next_cell in one_step_from(*cur_cell):
+      for next_cell in one_step_from(*cur_cell,puzzle_size):
         if next_cell not in visited:
           if next_cell in remaining_cells:
             visited.add(next_cell)
@@ -106,7 +117,7 @@ def spire_lengths_in_region(puzzle,hyp_reg):
     side_coords = puzzle.get_side_coords(side,i)
     if side_coords[0] in hyp_reg:
       L = 0
-      while L < 9 and side_coords[L] in hyp_reg:
+      while L < puzzle.puzzle_size and side_coords[L] in hyp_reg:
         L += 1
       lengths[(side,i)] = L
   return lengths
@@ -152,7 +163,7 @@ def region_sum_cages(puzzle,hyp_reg,lengths=None):
     if len({side for side,i in subset}) >= 2 and not any(w > 0 for w in weights.values()):
       # spires of different sides that don't cross: weaker than the blind spots
       continue
-    target = sum(puzzle.get_clue(side,i) for side,i in subset) - 45
+    target = sum(puzzle.get_clue(side,i) for side,i in subset) - puzzle.house_sum
     cages.append((subset,weights,target))
   return cages
 
@@ -190,7 +201,7 @@ def region_min_sum_cages(puzzle,reg_id):
       weights = {cell: count-1 for cell,count in possible.items() if count >= 2}
       if not weights:
         continue
-      target = sum(puzzle.get_clue(side,i) for side,i in subset) - 45
+      target = sum(puzzle.get_clue(side,i) for side,i in subset) - puzzle.house_sum
       cages.append((subset,weights,target,set(possible)))
   return cages
 

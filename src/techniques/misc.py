@@ -20,26 +20,28 @@ class LockedInReachable(Technique):
     )  
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     for reg_id in puzzle.get_regions():
       cur_len = len(puzzle.get_region_coords(reg_id))
-      if cur_len<9:
+      if cur_len<n:
         all_coords = puzzle.get_region_coords(reg_id)
-        all_coords = all_coords.union(get_cells_within_n_steps(puzzle,reg_id,9-cur_len))
+        all_coords = all_coords.union(get_cells_within_n_steps(puzzle,reg_id,n-cur_len))
         # [row or column, d-1]: number of cells in reach that can be d
         # (counted for all cells and digits at once with numpy)
-        in_reach = np.zeros((9,9),dtype=bool)
+        in_reach = np.zeros((n,n),dtype=bool)
         for cell in all_coords:
           in_reach[cell] = True
         cands_in_reach = puzzle.candidates * in_reach[:,:,None]
         count_row = cands_in_reach.sum(axis=1)
         count_col = cands_in_reach.sum(axis=0)
-        for d in range(9):
+        for d in range(n):
           # by row
           appears_in = np.where(count_row[:,d])[0]
           if (appears_in.size)==1:
             flag = False
             i = appears_in[0]
-            for j in range(9):
+            for j in range(n):
               if (i,j) not in all_coords:
                 if puzzle.is_candidate(i,j,d+1):
                   puzzle.unset_candidate(i,j,d+1)
@@ -52,7 +54,7 @@ class LockedInReachable(Technique):
           if (appears_in.size)==1:
             flag = False
             j = appears_in[0]
-            for i in range(9):
+            for i in range(n):
               if (i,j) not in all_coords:
                 if puzzle.is_candidate(i,j,d+1):
                   puzzle.unset_candidate(i,j,d+1)
@@ -61,32 +63,6 @@ class LockedInReachable(Technique):
               return True
     
     return False  
-
-
-# solved_digs = puzzle.get_solved_in_region(19)
-# all_paths = get_paths_containing_d(puzzle,19,6)
-# d=6
-# 
-# # get rid of paths that would cause multiple 
-# 
-# res = set()
-# for path in all_paths:
-#   for cell in path:
-#     hyp_canditates = set(puzzle.get_candidate_digits(*cell)) - set(solved_digs)
-#     if len(hyp_candidates)==1 and d in hyp_candidates:
-#       res.add(cell)
-#       break
-# 
-# 
-# 
-# class LockedInReachable2(Technique):
-#   def __init__(self):
-#     super().__init__(
-#       message="Cells that could possibly contain region's missing digit locked to row or column (hard).",
-#       difficulty=7
-#     )  
-#     
-#   def check_tech(self,puzzle):
     
     
     
@@ -104,7 +80,7 @@ class KillerCombosOutOfSpires(Technique):
       for side in ["top","bottom","left","right"]:
         in_spire_coords = set()
         spire_total = 0
-        for i in range(9):
+        for i in range(puzzle.puzzle_size):
           cur_coords = puzzle.get_side_coords(side,i)
           cur_coords = [cur_coords[k] for k in range(puzzle.get_min(side,i))]
           cur_coords = set(cur_coords) & thecoords
@@ -112,7 +88,7 @@ class KillerCombosOutOfSpires(Technique):
             in_spire_coords = in_spire_coords.union(cur_coords)
             spire_total += puzzle.get_clue(side,i)
         out_spire_coords = list(thecoords - in_spire_coords)
-        out_max = 45 - spire_total
+        out_max = puzzle.house_sum - spire_total
         out_candidates = [puzzle.get_candidate_digits(*cell) for cell in out_spire_coords]
         bycell = [set() for k in range(len(out_candidates))]
         for combo in itertools.product(*out_candidates):
@@ -376,7 +352,8 @@ def quick_copy(puzzle):
     top=puzzle.top,
     bottom=puzzle.bottom,
     left=puzzle.left,
-    right=puzzle.right
+    right=puzzle.right,
+    puzzle_size=puzzle.puzzle_size
   )
   puzzle_copy.candidates = puzzle.candidates.copy()
   puzzle_copy.solution = puzzle.solution.copy()
@@ -416,11 +393,11 @@ def geometric_techs():
 
 
 class GeometricForcing(ExtendRegionForcing):
-  def __init__(self,difficulty):
+  def __init__(self,difficulty,puzzle_size=9):
     if difficulty==5:
-      max_iter, min_reg_size = 5, 8
+      max_iter, min_reg_size = 5, (puzzle_size-1)
     elif difficulty==7:
-      max_iter, min_reg_size = 10, 7
+      max_iter, min_reg_size = 10, (puzzle_size-2)
     elif difficulty==9:
       max_iter, min_reg_size = 30, 2
     else:
@@ -431,7 +408,7 @@ class GeometricForcing(ExtendRegionForcing):
       max_iter=max_iter,
       label="Geometric Forcing",
       min_reg_size=min_reg_size,
-      max_reg_size=8
+      max_reg_size=(puzzle_size-1)
     )
 
   def gen_techs(self):
@@ -456,13 +433,13 @@ class RegionPairForcing(Technique):
 
   def check_tech(self,puzzle):
     for reg1 in puzzle.get_big_regions():
-      if not (2 <= len(puzzle.get_region_coords(reg1)) <= 8):
+      if not (2 <= len(puzzle.get_region_coords(reg1)) < puzzle.puzzle_size):
         continue
       print(self.label+" --- trying region "+str(reg1),flush=True)
       for reg2 in puzzle.get_big_regions():
         if reg1==reg2:
           continue
-        if not (2 <= len(puzzle.get_region_coords(reg2)) <= 8):
+        if not (2 <= len(puzzle.get_region_coords(reg2)) < puzzle.puzzle_size):
           continue
         if reg2 in puzzle.get_disconnected_regions(reg1):
           continue
@@ -523,8 +500,8 @@ class Bifurcation(Technique):
     self.max_iter = max_iter
 
   def check_tech(self,puzzle):
-    for i in range(9):
-      for j in range(9):
+    for i in range(puzzle.puzzle_size):
+      for j in range(puzzle.puzzle_size):
         cands = set(puzzle.get_candidate_digits(i,j))
         if len(cands)==2:
           print("Bifurcation --- trying cell "+str((i,j)),flush=True)

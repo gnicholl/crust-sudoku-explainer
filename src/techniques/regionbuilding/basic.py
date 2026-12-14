@@ -21,15 +21,16 @@ class RegionIsComplete(Technique):
     self.complete_regions = set()
     
   def check_tech(self,puzzle):
+    n=puzzle.puzzle_size
     flag = False
     for reg_id in puzzle.get_regions():
-      if len(puzzle.get_region_coords(reg_id))==9:
+      if len(puzzle.get_region_coords(reg_id))==n:
         if reg_id not in self.complete_regions:
           self.complete_regions.add(reg_id)
           
           # disconnect from unassigned cells
-          for i in range(9):
-            for j in range(9):
+          for i in range(n):
+            for j in range(n):
               if puzzle.region_grid[i,j] == 0:
                 if not puzzle.is_disconnected_from_reg((i,j),reg_id):
                   puzzle.disconnect_from_reg((i,j),reg_id)
@@ -58,7 +59,7 @@ class OneWayOut(Technique):
     
   def check_tech(self,puzzle):
     for reg_id in puzzle.get_regions():
-      if len(puzzle.get_region_coords(reg_id))<9:
+      if len(puzzle.get_region_coords(reg_id))<puzzle.puzzle_size:
         neighbours = set()
         for cell in puzzle.get_region_coords(reg_id):
           neighbours = neighbours.union(puzzle.get_avail_neighs(*cell))
@@ -84,7 +85,7 @@ class OneWayOutSubregion(Technique):
   def check_tech(self,puzzle):
     for reg_id in puzzle.get_regions():
       thecoords = puzzle.get_region_coords(reg_id)
-      if len(thecoords)<9:
+      if len(thecoords)<puzzle.puzzle_size:
         subgroups = get_disconnected_groups(thecoords)
         if len(subgroups)>1:
           for g in range(len(subgroups)):
@@ -111,12 +112,13 @@ class OneWayOut2(Technique):
     )
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
     for reg_id in puzzle.get_regions():
       cur_ncells = len(puzzle.get_region_coords(reg_id))
-      if cur_ncells<=7:
+      if cur_ncells<=(n-2):
         grow1_cells = get_cells_n_steps_away(puzzle,reg_id,1,{})
         grow2_cells = get_cells_n_steps_away(puzzle,reg_id,2,{})
-        if (len(grow1_cells) + cur_ncells) < 9:
+        if (len(grow1_cells) + cur_ncells) < n:
           if len(grow2_cells)==1:
             new_cell = list(grow2_cells)[0]
             if puzzle.region_grid[new_cell]==0:
@@ -144,7 +146,7 @@ class OneWayOut3(Technique):
     
   def check_tech(self,puzzle):
     for reg_id in puzzle.get_regions():
-      if len(puzzle.get_region_coords(reg_id))<9:
+      if len(puzzle.get_region_coords(reg_id))<puzzle.puzzle_size:
         all_paths = puzzle.get_growth_paths(reg_id)
         shared_cells = all_paths[0]
         for path in all_paths:
@@ -211,8 +213,8 @@ class SharedDigits2(Technique):
     big_regions = puzzle.get_big_regions()
     disconnected = {R: set(puzzle.get_disconnected_regions(R)) for R in big_regions}
     solved = {R: set(puzzle.get_solved_in_region(R)) for R in big_regions}
-    for i in range(9):
-      for j in range(9):
+    for i in range(puzzle.puzzle_size):
+      for j in range(puzzle.puzzle_size):
         if not puzzle.is_solved(i,j):
           thecandidates = set(puzzle.get_candidate_digits(i,j))
           cell_reg = puzzle.region_grid[i,j]
@@ -238,20 +240,22 @@ class OnlyDigitInReach(Technique):
     )  
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     for reg_id in puzzle.get_regions():
       
       # determine if any digits missing from region
       cur_digs = set()
       for coord in puzzle.get_region_coords(reg_id):
         cur_digs = cur_digs.union(set(np.where(puzzle.candidates[coord])[0]+1))
-        if len(cur_digs)==9:
+        if len(cur_digs)==n:
           break
       
-      if len(cur_digs)<9:
+      if len(cur_digs)<n:
         
-        missing_digs = set([1,2,3,4,5,6,7,8,9]) - cur_digs
+        missing_digs = set(range(1,n+1)) - cur_digs
         cur_len = len(puzzle.get_region_coords(reg_id))
-        reachable_cells = get_cells_within_n_steps(puzzle,reg_id,9-cur_len)
+        reachable_cells = get_cells_within_n_steps(puzzle,reg_id,n-cur_len)
         for d in missing_digs:
           cells_with_d = set()
           for cell in reachable_cells:
@@ -278,22 +282,24 @@ class NeedCellToReachDigit(Technique):
     )  
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     for reg_id in puzzle.get_regions():
       
       thecoords = puzzle.get_region_coords(reg_id)
       cur_len = len(thecoords)
-      if 6<=cur_len<=8:
+      if (n-3)<=cur_len<=(n-1):
         
         # determine if any digits missing from region
         cur_digs = set()
         for coord in thecoords:
           cur_digs = cur_digs.union(puzzle.get_candidate_digits(*coord))
-          if len(cur_digs)==9:
+          if len(cur_digs)==n:
             break
         
-        if len(cur_digs)<9:
+        if len(cur_digs)<n:
           
-          missing_digs = set(range(1,10)) - cur_digs
+          missing_digs = set(range(1,(n+1))) - cur_digs
           
           for d in missing_digs:
             # get all paths containing digit d
@@ -368,9 +374,9 @@ class Surrounded2(Technique):
           # know which cell that is if the spire height is known exactly:
           # if the spire is shorter than its max height, the cell after the max
           # can still join the region (by going around the end of the spire)
-          if puzzle.get_min(*spire_id) == puzzle.get_max(*spire_id) < 9:
+          if puzzle.get_min(*spire_id) == puzzle.get_max(*spire_id) < puzzle.puzzle_size:
             exclude_cells.add(puzzle.get_side_coords(*spire_id)[puzzle.get_max(*spire_id)])
-        if len(hyp_reg) < 9:
+        if len(hyp_reg) < puzzle.puzzle_size:
           neighbour_cells = set()
           for cell in hyp_reg:
             neighbour_cells = neighbour_cells.union(puzzle.get_avail_neighs(*cell))
@@ -390,7 +396,7 @@ class Surrounded2(Technique):
 class OnePossibleGrowthPath(Technique):
   def __init__(self):
     super().__init__(
-      message="Path Checking: Only one possible way for region to grow to 9 cells.",
+      message="Path Checking: Only one possible way for region to grow to n cells.",
       difficulty=3
     )
     
@@ -403,7 +409,7 @@ class OnePossibleGrowthPath(Technique):
     # only technique that uses paths).
     tables = None
     for reg_id in puzzle.get_regions():
-      if len(puzzle.get_region_coords(reg_id)) < 9:
+      if len(puzzle.get_region_coords(reg_id)) < puzzle.puzzle_size:
         if not puzzle.need_to_update_paths:
           paths = puzzle.growth_paths[reg_id][0]
         else:
