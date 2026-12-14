@@ -26,9 +26,9 @@ def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
       res.add((r,c))
       continue
 
-    all_neighbours = puzzle.get_avail_neighs(r,c)
-    all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(r,c))
-    for nr,nc in all_neighbours:
+    # (the same set as get_avail_neighs(r,c).union(get_connected_neighs(r,c)),
+    # cached instead of built again for every cell)
+    for nr,nc in puzzle.get_reach_neighs(r,c):
       if (nr,nc) not in visited:
         if (nr,nc) not in blockcells:
           nb = (nr,nc)
@@ -59,9 +59,8 @@ def get_cells_within_n_steps(puzzle,reg_id,n,blockcells=(),limit=None):
     (r,c),dist = Q.popleft()
     if dist==n:
       continue
-    all_neighbours = puzzle.get_avail_neighs(r,c)
-    all_neighbours = all_neighbours.union(puzzle.get_connected_neighs(r,c))
-    for nb in all_neighbours:
+    # (the same set as get_avail_neighs(r,c).union(get_connected_neighs(r,c)))
+    for nb in puzzle.get_reach_neighs(r,c):
       if nb not in visited and nb not in blockcells:
         if nb not in disconnected:
           disconnected[nb] = puzzle.is_disconnected_from_reg(nb,reg_id)
