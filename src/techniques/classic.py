@@ -4,6 +4,7 @@ import numpy as np
 import builtins
 from src.techniques.headclasses import *
 from src.techniques.helpers import get_cells_n_steps_away
+from itertools import combinations
 
 
 # Naked Singles
@@ -16,8 +17,9 @@ class NakedSingles(Technique):
     
   def check_tech(self,puzzle):
     flag=False
-    for i in range(9):
-      for j in range(9):
+    n = puzzle.puzzle_size
+    for i in range(n):
+      for j in range(n):
         if not puzzle.is_solved(i,j):
           if builtins.sum(puzzle.candidates[i,j])==1:
             d = np.where(puzzle.candidates[i,j])[0][0] + 1
@@ -53,10 +55,11 @@ class NakedDoubles(Technique):
     
   def check_tech(self,puzzle):
     flag = False
+    n = puzzle.puzzle_size
     
     # by row
-    for i in range(9):
-      row_cells = [(i,j) for j in range(9)]
+    for i in range(n):
+      row_cells = [(i,j) for j in range(n)]
       doubs = get_naked_doubles(puzzle,row_cells)
       for pair in doubs:
         for cell in row_cells:
@@ -69,8 +72,8 @@ class NakedDoubles(Technique):
               flag=True
     
     # by column
-    for j in range(9):
-      col_cells = [(i,j) for i in range(9)]
+    for j in range(n):
+      col_cells = [(i,j) for i in range(n)]
       doubs = get_naked_doubles(puzzle,col_cells)
       for pair in doubs:
         for cell in col_cells:
@@ -104,11 +107,12 @@ class NakedDoubles(Technique):
 
 # Naked Triples
 def get_naked_triples(puzzle, cells):
+  n = puzzle.puzzle_size
   res = {}
   for c in cells:
     digs = tuple(puzzle.get_candidate_digits(*c))
     if len(digs)==2:
-      for d in range(1,10):
+      for d in range(1,n+1):
         if d not in digs:
           tmp = list(digs) + [d]
           tmp.sort()
@@ -138,10 +142,11 @@ class NakedTriples(Technique):
     
   def check_tech(self,puzzle):
     flag = False
+    n = puzzle.puzzle_size
     
     # by row
-    for i in range(9):
-      row_cells = [(i,j) for j in range(9)]
+    for i in range(n):
+      row_cells = [(i,j) for j in range(n)]
       doubs = get_naked_triples(puzzle,row_cells)
       for pair in doubs:
         for cell in row_cells:
@@ -155,8 +160,8 @@ class NakedTriples(Technique):
               flag=True
     
     # by column
-    for j in range(9):
-      col_cells = [(i,j) for i in range(9)]
+    for j in range(n):
+      col_cells = [(i,j) for i in range(n)]
       doubs = get_naked_triples(puzzle,col_cells)
       for pair in doubs:
         for cell in col_cells:
@@ -224,13 +229,14 @@ class LockedSets(Technique):
   
   def check_tech(self,puzzle):
     flag = False
+    n = puzzle.puzzle_size
     
     # by row
-    for i in range(9):
-      for d in range(1,10):
+    for i in range(n):
+      for d in range(1,n+1):
         if d not in puzzle.get_solved_in_row(i):
           in_regs = set()
-          for j in range(9):
+          for j in range(n):
             if puzzle.is_candidate(i,j,d):
               in_regs.add(puzzle.region_grid[i,j])
           if 0 not in in_regs:
@@ -244,11 +250,11 @@ class LockedSets(Technique):
                     flag = True
                     
     # by column
-    for j in range(9):
-      for d in range(1,10):
+    for j in range(n):
+      for d in range(1,n+1):
         if d not in puzzle.get_solved_in_col(j):
           in_regs = set()
-          for i in range(9):
+          for i in range(n):
             if puzzle.is_candidate(i,j,d):
               in_regs.add(puzzle.region_grid[i,j])
           if 0 not in in_regs:
@@ -264,7 +270,7 @@ class LockedSets(Technique):
     # by region
     for reg_id in puzzle.get_regions():
       if puzzle.is_complete_region(reg_id):
-        for d in range(1,10):
+        for d in range(1,n+1):
           if d not in puzzle.get_solved_in_region(reg_id):
             in_rows = set()
             in_cols = set()
@@ -274,7 +280,7 @@ class LockedSets(Technique):
                 in_cols.add(cell[1])
             if len(in_rows)==1:
               r = list(in_rows)[0]
-              for c in range(9):
+              for c in range(n):
                 if puzzle.region_grid[r,c]!=reg_id:
                   if puzzle.is_candidate(r,c,d):
                     puzzle.unset_candidate(r,c,d)
@@ -282,7 +288,7 @@ class LockedSets(Technique):
                     flag = True 
             if len(in_cols)==1:
               c = list(in_cols)[0]
-              for r in range(9):
+              for r in range(n):
                 if puzzle.region_grid[r,c]!=reg_id:
                   if puzzle.is_candidate(r,c,d):
                     puzzle.unset_candidate(r,c,d)
@@ -301,11 +307,13 @@ class HiddenSingles(Technique):
     )  
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     # by row
-    for r in range(9):
+    for r in range(n):
       d_count = sum(puzzle.candidates[r,])
       d_solved = puzzle.get_solved_in_row(r)
-      for d in range(1,10):
+      for d in range(1,n+1):
         if d not in d_solved:
           if d_count[d-1]==1:
             c = np.where(puzzle.candidates[r,:,d-1])[0][0]
@@ -315,10 +323,10 @@ class HiddenSingles(Technique):
         
     
     # by col
-    for c in range(9):
+    for c in range(n):
       d_count = sum(puzzle.candidates[:,c])
       d_solved = puzzle.get_solved_in_col(c)
-      for d in range(1,10):
+      for d in range(1,n+1):
         if d not in d_solved:
           if d_count[d-1]==1:
             r = np.where(puzzle.candidates[:,c,d-1])[0][0]
@@ -330,7 +338,7 @@ class HiddenSingles(Technique):
     for reg_id in puzzle.get_regions():
       if puzzle.is_complete_region(reg_id):
         d_solved = puzzle.get_solved_in_region(reg_id)
-        for d in range(1,10):
+        for d in range(1,n+1):
           if d not in d_solved:
             d_count = 0
             for cell in puzzle.get_region_coords(reg_id):
@@ -356,22 +364,23 @@ class Fish(Technique):
     self.fishsize = fishsize
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
     
     # by row
     positions = {}
-    for d in range(1,10):
-      for row in range(9):
+    for d in range(1,n+1):
+      for row in range(n):
         positions[(d,row)] = []
     
-    for d in range(1,10):
-      for row in range(9):
-        for col in range(9):
+    for d in range(1,n+1):
+      for row in range(n):
+        for col in range(n):
           if puzzle.is_candidate(row,col,d):
             positions[(d,row)].append(col)
     
-    for d in range(1,10):
+    for d in range(1,n+1):
       count_dict = {}
-      for row in range(9):
+      for row in range(n):
         pos = tuple(positions[(d,row)])
         if len(pos)==self.fishsize:
           if pos in count_dict.keys():
@@ -382,7 +391,7 @@ class Fish(Technique):
       for item in count_dict.keys():
         if count_dict[item]==self.fishsize:
           flag = False
-          for row in range(9):
+          for row in range(n):
             if tuple(positions[(d,row)])!=item:
               if set(positions[(d,row)]) & set(item):
                 for col in item:
@@ -395,19 +404,19 @@ class Fish(Technique):
           
     # by col
     positions = {}
-    for d in range(1,10):
-      for col in range(9):
+    for d in range(1,n+1):
+      for col in range(n):
         positions[(d,col)] = []
     
-    for d in range(1,10):
-      for col in range(9):
-        for row in range(9):
+    for d in range(1,n+1):
+      for col in range(n):
+        for row in range(n):
           if puzzle.is_candidate(row,col,d):
             positions[(d,col)].append(row)
     
-    for d in range(1,10):
+    for d in range(1,n+1):
       count_dict = {}
-      for col in range(9):
+      for col in range(n):
         pos = tuple(positions[(d,col)])
         if len(pos)==self.fishsize:
           if pos in count_dict.keys():
@@ -418,7 +427,7 @@ class Fish(Technique):
       for item in count_dict.keys():
         if count_dict[item]==self.fishsize:
           flag = False
-          for col in range(9):
+          for col in range(n):
             if tuple(positions[(d,col)])!=item:
               if set(positions[(d,col)]) & set(item):
                 for row in item:
@@ -457,8 +466,6 @@ class Jellyfish(Fish):
 
 
 ### JIGSAW FISH ################################################################
-from itertools import combinations
-
 
 def possible_final_regions(puzzle, cell):
   # final regions the cell belongs to, or can still end up in
@@ -471,9 +478,10 @@ def possible_final_regions(puzzle, cell):
 class JigsawFishState:
   # where digit d can go, and which final regions/lines still need it
   def __init__(self, puzzle, d, by_row):
+    n = puzzle.puzzle_size
     self.by_row = by_row
     self.line_name = "rows" if by_row else "columns"
-    all_cells = [(i,j) for i in range(9) for j in range(9)]
+    all_cells = [(i,j) for i in range(n) for j in range(n)]
     self.d_cells = [c for c in all_cells if not puzzle.is_solved(*c) and puzzle.is_candidate(*c,d)]
     # cells where d is already placed: a region may already have its d there,
     # even if the cell isn't known to belong to the region yet
@@ -482,7 +490,7 @@ class JigsawFishState:
     solved_regions = {int(puzzle.region_grid[c]) for c in self.solved_cells}
     self.open_regions = [int(r) for r in puzzle.final_regions if int(r) not in solved_regions]
     solved_lines = {self.line(c) for c in self.solved_cells}
-    self.open_lines = [k for k in range(9) if k not in solved_lines]
+    self.open_lines = [k for k in range(n) if k not in solved_lines]
     # Performance: the fish searches below try many combinations of regions
     # or lines, so the lines of each region's cells (cells where d can go or
     # is placed) and the regions of each line's cells are collected once
@@ -535,7 +543,7 @@ class JigsawFish(Technique):
   def check_tech(self,puzzle):
     if not puzzle.final_regions:
       return False
-    for d in range(1,10):
+    for d in range(1,puzzle.puzzle_size+1):
       for by_row in (False, True):
         st = JigsawFishState(puzzle, d, by_row)
 
@@ -596,9 +604,11 @@ class JigsawFishRegionGrowth(Technique):
     self.fishsize = fishsize
 
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     if not puzzle.final_regions:
       return False
-    for d in range(1,10):
+    for d in range(1,puzzle.puzzle_size+1):
       for by_row in (False, True):
         st = JigsawFishState(puzzle, d, by_row)
         for base, cover in st.region_base_fishes(self.fishsize):
@@ -606,7 +616,7 @@ class JigsawFishRegionGrowth(Technique):
             if reg_id in base:
               continue
             region = puzzle.get_region_coords(reg_id)
-            if not 6 <= len(region) <= 8:
+            if not (n-3) <= len(region) <= (n-1):
               continue
 
             def gives_d(cell):
@@ -679,10 +689,12 @@ class YWing(Technique):
     )
 
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     bivalue = {
       (i,j): {int(d) for d in puzzle.get_candidate_digits(i,j)}
-      for i in range(9)
-      for j in range(9)
+      for i in range(n)
+      for j in range(n)
       if not puzzle.is_solved(i,j) and len(puzzle.get_candidate_digits(i,j)) == 2
     }
 
@@ -702,8 +714,8 @@ class YWing(Technique):
             continue
           z = list(z)[0]
           flag = False
-          for i in range(9):
-            for j in range(9):
+          for i in range(n):
+            for j in range(n):
               cell = (i,j)
               if cell in (pivot, a, b) or puzzle.is_solved(i,j):
                 continue
@@ -737,7 +749,7 @@ class XYZWing(Technique):
 
   def check_tech(self,puzzle):
     unsolved = [
-      (i,j) for i in range(9) for j in range(9) if not puzzle.is_solved(i,j)
+      (i,j) for i in range(puzzle.puzzle_size) for j in range(puzzle.puzzle_size) if not puzzle.is_solved(i,j)
     ]
     digits = {cell: {int(d) for d in puzzle.get_candidate_digits(*cell)} for cell in unsolved}
 
@@ -789,19 +801,20 @@ def region_is_complete_for_digit(puzzle, reg_id, d):
   if puzzle.is_complete_region(reg_id):
     return True
   reachable = set()
-  for n in range(1, 9-len(region)+1):
+  for n in range(1, puzzle.puzzle_size-len(region)+1):
     reachable |= get_cells_n_steps_away(puzzle, reg_id, n)
   return not any(can_be_d(puzzle, cell, d) for cell in reachable - set(region))
 
 
 def strong_link_houses(puzzle, d):
+  n = puzzle.puzzle_size
   # houses where d is not solved yet and has exactly two candidate cells left:
   # one of the two cells must be d (a "strong link").
   # Regions count once they are complete or pseudo complete for d (see
   # region_is_complete_for_digit), otherwise d could still be in a cell
   # that isn't known to belong to the region yet.
-  houses = [[(i,j) for j in range(9)] for i in range(9)]
-  houses += [[(i,j) for i in range(9)] for j in range(9)]
+  houses = [[(i,j) for j in range(n)] for i in range(n)]
+  houses += [[(i,j) for i in range(n)] for j in range(n)]
   for reg_id in puzzle.get_regions():
     region = puzzle.get_region_coords(reg_id)
     # cheap checks first: the reach search is only needed for a possible strong link
@@ -847,7 +860,7 @@ class XChain(Technique):
     # shortest chains from every start cell (breadth-first search);
     # a state is (cell, whether the last link was strong)
     cells = [
-      (i,j) for i in range(9) for j in range(9)
+      (i,j) for i in range(puzzle.puzzle_size) for j in range(puzzle.puzzle_size)
       if not puzzle.is_solved(i,j) and puzzle.is_candidate(i,j,d)
     ]
     strong = {cell: set() for cell in cells}
@@ -888,13 +901,15 @@ class XChain(Technique):
     return chains
 
   def check_tech(self,puzzle):
-    for d in range(1,10):
+    n = puzzle.puzzle_size
+    
+    for d in range(1,n+1):
       chains = sorted(self.find_chains(puzzle, d), key=len)
       for chain in chains:
         first, last = chain[0], chain[-1]
         flag = False
-        for i in range(9):
-          for j in range(9):
+        for i in range(n):
+          for j in range(n):
             cell = (i,j)
             if cell in (first, last) or puzzle.is_solved(i,j) or not puzzle.is_candidate(i,j,d):
               continue
@@ -948,21 +963,23 @@ class FinnedXWing(Technique):
     )
 
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     for by_row in (True, False):
       line_name = "rows" if by_row else "columns"
       def cell(line, pos):
         return (line,pos) if by_row else (pos,line)
 
-      for d in range(1,10):
+      for d in range(1,n+1):
         positions = {
-          line: {pos for pos in range(9) if puzzle.is_candidate(*cell(line,pos),d)}
-          for line in range(9)
+          line: {pos for pos in range(n) if puzzle.is_candidate(*cell(line,pos),d)}
+          for line in range(n)
         }
-        for a in range(9):
+        for a in range(n):
           if len(positions[a]) != 2:
             continue
           cover = positions[a]
-          for b in range(9):
+          for b in range(n):
             if b == a:
               continue
             fins = positions[b] - cover
@@ -971,7 +988,7 @@ class FinnedXWing(Technique):
             fin_cells = [cell(b,f) for f in sorted(fins)]
             flag = False
             for pos in sorted(cover):
-              for line in range(9):
+              for line in range(n):
                 if line in (a,b):
                   continue
                 target = cell(line,pos)
@@ -1017,11 +1034,13 @@ class NakedQuads(Technique):
     )
 
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     # four cells of a row, column or region with only four candidates between
     # them: those four digits go there and nowhere else in the row, column or
     # region. E.g. Crust of Void III: R1C8, R2C8, R8C8 and R9C8 are all 6789.
-    houses = [[(i,j) for j in range(9)] for i in range(9)]
-    houses += [[(i,j) for i in range(9)] for j in range(9)]
+    houses = [[(i,j) for j in range(n)] for i in range(n)]
+    houses += [[(i,j) for i in range(n)] for j in range(n)]
     houses += [sorted(puzzle.get_region_coords(reg_id)) for reg_id in puzzle.get_regions()]
     for cells in houses:
       # only cells with 2 to 4 candidates can be part of a quad

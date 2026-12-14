@@ -21,7 +21,7 @@ import src.techniques.regionbuilding.paths as paths
 import src.techniques.misc as misc
 
 
-def build_techniques():
+def build_techniques(puzzle_size=9):
   # list of techniques
   # order of list => order in which techniques are checked
   # (techniques keep state such as n_uses, so build a fresh list for every puzzle)
@@ -104,7 +104,7 @@ def build_techniques():
     spires.KillerInteractions(5), # 5
     paths.PathChecking(5), # 5
     paths.HeightChecking(5), # 5
-    misc.GeometricForcing(5), #5
+    misc.GeometricForcing(difficulty=5,puzzle_size=puzzle_size), #5
     classic.Jellyfish(), # 7
     classic.JigsawJellyfish(), # 7
     classic.JigsawJellyfishRegionGrowth(), # 7
@@ -121,7 +121,7 @@ def build_techniques():
     spires.KillerForcing(7), # 7
     spires.KillerInteractions(7), # 7
     paths.PathChecking(7), # 7
-    misc.GeometricForcing(7), #7
+    misc.GeometricForcing(difficulty=7,puzzle_size=puzzle_size), #7
     spires.KillerCombosInSpire(9), # 9
     spires.KillerCombosInBetweenSpires(9), # 9
     spires.BlindSpotSums(9), # 9
@@ -135,7 +135,7 @@ def build_techniques():
     misc.TryDisconnectingRegions(), #9
     misc.Bifurcation(), #9
     paths.PathChecking(9), # 9
-    misc.GeometricForcing(9), #9
+    misc.GeometricForcing(difficulty=9,puzzle_size=puzzle_size), #9
   ]
 
 

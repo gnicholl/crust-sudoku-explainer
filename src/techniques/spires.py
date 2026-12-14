@@ -4,7 +4,7 @@ import numpy as np
 import itertools
 import builtins
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import min_cells, PuzzleContradiction
+from src.crustpuzzle.crustpuzzle import PuzzleContradiction
 from src.techniques.helpers import spire_lengths_in_region, region_sum_cages, weighted_digit_combos, cage_assignments
 from src.techniques.helpers import region_min_sum_cages, min_sum_assignments, get_cells_within_n_steps, combo_fits_cage
 
@@ -21,23 +21,13 @@ def opposite_side(side):
     return "left"
 
 
-def combos_fit_in_line(combo1, combo2):
+def combos_fit_in_line(combo1, combo2, puzzle_size=9):
   # can two spires on opposite ends of the same row/column have these combos?
   # if they don't overlap, they share no cells, so they can't share a digit.
   # if they overlap, the whole line is one region and both spires cover all 9 cells.
-  if len(combo1) + len(combo2) <= 9:
+  if len(combo1) + len(combo2) <= puzzle_size:
     return combo1.isdisjoint(combo2)
-  return len(combo1) == 9 and len(combo2) == 9
-
-
-
-
-
-
-
-
-    
-
+  return len(combo1) == puzzle_size and len(combo2) == puzzle_size
 
 
 def num_leading_dups(lst):
@@ -55,9 +45,6 @@ def num_leading_dups(lst):
   return count
 
 
-
-
-
 ################################################################################
 
 
@@ -72,15 +59,16 @@ class StartingSpires(OneTimeTechnique):
     self.already_used = False
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
     for side in ["top","bottom","left","right"]:
-      for i in range(9):
+      for i in range(n):
         theclue = puzzle.get_clue(side,i)
         if theclue>0:
           thecoords = puzzle.get_side_coords(side,i)
           thecoords = [thecoords[k] for k in range(puzzle.get_min(side,i))]
           puzzle.add_region(thecoords)
-    for i in range(9):
-      for j in range(9):
+    for i in range(n):
+      for j in range(n):
         if puzzle.region_grid[i,j]==0:
           puzzle.add_region(set([(i,j)]))
     return True
@@ -89,15 +77,16 @@ class StartingSpires(OneTimeTechnique):
 class SmallClues(OneTimeTechnique):
   def __init__(self):
     super().__init__(
-      message="Small clues (<=9)",
+      message="Small clues",
       difficulty=1
     )
     self.already_used = False
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
     flag = False
     for side in ["top","bottom","left","right"]:
-      for i in range(9):
+      for i in range(n):
         theclue = puzzle.get_clue(side,i)
         thecoords = puzzle.get_side_coords(side,i)
         if theclue in [1,2]:
@@ -105,8 +94,8 @@ class SmallClues(OneTimeTechnique):
             puzzle.solve_digit(*thecoords[0],theclue)
             self.post_solved(*thecoords[0],theclue)
             flag = True
-        elif theclue in [3,4,5,6,7,8,9]:
-          for d in range(theclue+1,10):
+        elif theclue in range(3,n+1):
+          for d in range(theclue+1,n+1):
             if puzzle.is_candidate(*thecoords[0],d):
               puzzle.unset_candidate(*thecoords[0],d)
               self.post_unset_candidate(*thecoords[0],d)
@@ -158,6 +147,9 @@ class SmallCluesInCorners(OneTimeTechnique):
     )
     
   def check_tech(self,puzzle):
+    if puzzle.puzzle_size != 9:
+      return False
+    
     flag = False
     for d in [3,4,5]:
       if ((puzzle.bottom[0]==d) and (puzzle.left[7]==d)) | ((puzzle.bottom[1]==d) and (puzzle.left[8]==d)):
@@ -192,46 +184,45 @@ class SumMatchesClue(Technique):
     
   def check_tech(self,puzzle):
     flag = False
-    for side in ["top","bottom","left","right"]:
-      for i in range(9):
-        theclue = puzzle.get_clue(side,i)
-        thecoords = puzzle.get_side_coords(side,i)
-        if theclue>0:
-          for j in range(1,9):
-            spire_reg = puzzle.region_grid[thecoords[0]]
-            subcoords = [thecoords[k] for k in range(j)]
-            digs = [puzzle.solution[thecoords[k]] for k in range(j)]
-            if not any(digs[k]==0 for k in range(j)):
-              if (builtins.sum(digs) == theclue):
-                for cell in subcoords:
-                  if puzzle.region_grid[cell]==0:
-                    puzzle.add_to_region(spire_reg,cell)
-                    self.post_add_to_region(spire_reg,cell)
-                    flag = True
-                  elif puzzle.region_grid[cell]!=spire_reg:
-                    self.post_combine_regions(spire_reg,puzzle.region_grid[cell])
-                    puzzle.combine_regions([spire_reg,puzzle.region_grid[cell]])
-                
-                if puzzle.possible_connection(*thecoords[j-1], *thecoords[j]):
-                  if puzzle.region_grid[thecoords[j]] == 0:
-                    puzzle.disconnect_from_reg(thecoords[j],puzzle.region_grid[thecoords[j-1]])
-                    self.post_disconnect_from_reg(thecoords[j],puzzle.region_grid[thecoords[j-1]])
-                  else:
-                    puzzle.disconnect_regions(
-                      puzzle.region_grid[thecoords[j-1]],
-                      puzzle.region_grid[thecoords[j]]
-                    )
-                    self.post_disconnect_regions(
-                      puzzle.region_grid[thecoords[j-1]],
-                      puzzle.region_grid[thecoords[j]]                      
-                    )
-                  if puzzle.get_min(side,i)!=j:
-                    puzzle.set_min(side,i,j)
-                    self.post_set_min(side,i,j)
-                  if puzzle.get_max(side,i)!=j:
-                    puzzle.set_max(side,i,j)
-                    self.post_set_max(side,i,j)
-                  flag = True
+    for side,i in puzzle.spires.keys():
+      theclue = puzzle.get_clue(side,i)
+      thecoords = puzzle.get_side_coords(side,i)
+      for j in range(1,puzzle.puzzle_size):
+        spire_reg = puzzle.region_grid[thecoords[0]]
+        subcoords = [thecoords[k] for k in range(j)]
+        digs = [puzzle.solution[thecoords[k]] for k in range(j)]
+        if not any(digs[k]==0 for k in range(j)):
+          if (builtins.sum(digs) == theclue):
+            for cell in subcoords:
+              if puzzle.region_grid[cell]==0:
+                puzzle.add_to_region(spire_reg,cell)
+                self.post_add_to_region(spire_reg,cell)
+                flag = True
+              elif puzzle.region_grid[cell]!=spire_reg:
+                self.post_combine_regions(spire_reg,puzzle.region_grid[cell])
+                puzzle.combine_regions([spire_reg,puzzle.region_grid[cell]])
+            
+            if puzzle.possible_connection(*thecoords[j-1], *thecoords[j]):
+              if puzzle.region_grid[thecoords[j]] == 0:
+                puzzle.disconnect_from_reg(thecoords[j],puzzle.region_grid[thecoords[j-1]])
+                self.post_disconnect_from_reg(thecoords[j],puzzle.region_grid[thecoords[j-1]])
+              else:
+                puzzle.disconnect_regions(
+                  puzzle.region_grid[thecoords[j-1]],
+                  puzzle.region_grid[thecoords[j]]
+                )
+                self.post_disconnect_regions(
+                  puzzle.region_grid[thecoords[j-1]],
+                  puzzle.region_grid[thecoords[j]]                      
+                )
+              if puzzle.get_min(side,i)!=j:
+                puzzle.set_min(side,i,j)
+                self.post_set_min(side,i,j)
+              if puzzle.get_max(side,i)!=j:
+                puzzle.set_max(side,i,j)
+                self.post_set_max(side,i,j)
+              flag = True
+              
     return flag
   
   
@@ -246,27 +237,25 @@ class HeightKnown(Technique):
     
   def check_tech(self,puzzle):
     flag = False
-    for side in ["top","bottom","left","right"]:
-      for i in range(9):
-        if puzzle.get_clue(side,i)>0:
-          if puzzle.is_known_length(side,i):
-            L = puzzle.get_max(side,i)
-            thecoords = puzzle.get_side_coords(side,i)
-            if L<9:
-              if puzzle.possible_connection(*thecoords[L-1], *thecoords[L]):
-                if puzzle.region_grid[thecoords[L]] == 0:
-                  puzzle.disconnect_from_reg(thecoords[L],puzzle.region_grid[thecoords[L-1]])
-                  self.post_disconnect_from_reg(thecoords[L],puzzle.region_grid[thecoords[L-1]])
-                else:
-                  puzzle.disconnect_regions(
-                    puzzle.region_grid[thecoords[L-1]],
-                    puzzle.region_grid[thecoords[L]]
-                  )
-                  self.post_disconnect_regions(
-                    puzzle.region_grid[thecoords[L-1]],
-                    puzzle.region_grid[thecoords[L]]                    
-                  )
-                flag = True
+    for side,i in puzzle.spires.keys():
+      if puzzle.is_known_length(side,i):
+        L = puzzle.get_max(side,i)
+        thecoords = puzzle.get_side_coords(side,i)
+        if L<puzzle.puzzle_size:
+          if puzzle.possible_connection(*thecoords[L-1], *thecoords[L]):
+            if puzzle.region_grid[thecoords[L]] == 0:
+              puzzle.disconnect_from_reg(thecoords[L],puzzle.region_grid[thecoords[L-1]])
+              self.post_disconnect_from_reg(thecoords[L],puzzle.region_grid[thecoords[L-1]])
+            else:
+              puzzle.disconnect_regions(
+                puzzle.region_grid[thecoords[L-1]],
+                puzzle.region_grid[thecoords[L]]
+              )
+              self.post_disconnect_regions(
+                puzzle.region_grid[thecoords[L-1]],
+                puzzle.region_grid[thecoords[L]]                    
+              )
+            flag = True
     return flag
   
 class HeightKnown2(Technique):
@@ -278,26 +267,23 @@ class HeightKnown2(Technique):
     
   def check_tech(self,puzzle):
     flag = False
-    for side in ["top","bottom","left","right"]:
-      for i in range(9):
-        
-        if puzzle.get_clue(side,i)>0:
+    for side,i in puzzle.spires.keys():
           
-          if puzzle.get_min(side,i)!=puzzle.get_max(side,i):
-            thecoords = puzzle.get_side_coords(side,i)
-            n_in_reg = num_leading_dups([puzzle.region_grid[thecoords[k]] for k in range(9)])
-            
-            if puzzle.is_disconnected(*thecoords[n_in_reg-1],*thecoords[n_in_reg]):
+      if puzzle.get_min(side,i)!=puzzle.get_max(side,i):
+        thecoords = puzzle.get_side_coords(side,i)
+        n_in_reg = num_leading_dups([puzzle.region_grid[thecoords[k]] for k in range(puzzle.puzzle_size)])
+        
+        if puzzle.is_disconnected(*thecoords[n_in_reg-1],*thecoords[n_in_reg]):
+          
+          if puzzle.get_min(side,i)!=n_in_reg:
+            puzzle.set_min(side,i,n_in_reg)
+            self.post_set_min(side,i,n_in_reg)
               
-              if puzzle.get_min(side,i)!=n_in_reg:
-                puzzle.set_min(side,i,n_in_reg)
-                self.post_set_min(side,i,n_in_reg)
+          if puzzle.get_max(side,i)!=n_in_reg:
+            puzzle.set_max(side,i,n_in_reg)
+            self.post_set_max(side,i,n_in_reg)
                 
-              if puzzle.get_max(side,i)!=n_in_reg:
-                puzzle.set_max(side,i,n_in_reg)
-                self.post_set_max(side,i,n_in_reg)
-                
-              flag = True
+          flag = True
           
     return flag
 
@@ -356,18 +342,16 @@ class ConnectionExtendsHeight(Technique):
     )  
     
   def check_tech(self,puzzle):
-    for side in ["top","bottom","left","right"]:
-      for i in range(9):
-        if puzzle.get_clue(side,i)>0:
-          thecoords = puzzle.get_side_coords(side,i)
-          cur_min = puzzle.get_min(side,i)
-          # a spire that already reaches the opposite edge (e.g. a 45 clue) can't grow any further
-          if cur_min >= len(thecoords):
-            continue
-          if puzzle.is_connected(*thecoords[cur_min-1],*thecoords[cur_min]):
-            puzzle.set_min(side,i,cur_min+1)
-            self.post_set_min(side,i,cur_min+1)
-            return True
+    for side,i in puzzle.spires.keys():
+      thecoords = puzzle.get_side_coords(side,i)
+      cur_min = puzzle.get_min(side,i)
+      # a spire that already reaches the opposite edge (e.g. a 45 clue) can't grow any further
+      if cur_min >= len(thecoords):
+        continue
+      if puzzle.is_connected(*thecoords[cur_min-1],*thecoords[cur_min]):
+        puzzle.set_min(side,i,cur_min+1)
+        self.post_set_min(side,i,cur_min+1)
+        return True
           
     return False
   
@@ -436,8 +420,7 @@ class SmotheredFives(Technique):
     )
     
   def check_tech(self,puzzle):
-    for side in ["top","bottom","left","right"]:
-      for i in range(0,9):
+    for side,i in puzzle.spires.keys():
         if puzzle.get_clue(side,i)==5:
           if puzzle.get_min(side,i)==2:
             thecoords = puzzle.get_side_coords(side,i)[0:2]
@@ -641,7 +624,7 @@ class KillerLockedDigits(Technique):
         if locked_digs:
           # remove locked digits from rest of row/column
           thecoords = puzzle.get_side_coords(side,i)
-          out_of_spire_cells = [thecoords[k] for k in range(puzzle.get_max(side,i),9)]
+          out_of_spire_cells = [thecoords[k] for k in range(puzzle.get_max(side,i),puzzle.puzzle_size)]
           for d in locked_digs:
             for cell in out_of_spire_cells:
               if puzzle.is_candidate(*cell,d):
@@ -690,7 +673,7 @@ class KillerLockedDigitsByHeight(Technique):
         continue
       thecoords = puzzle.get_side_coords(side,i)
       in_spire = {L: set().union(*thespire.killer_combos[L]) for L in lengths}
-      in_all = {L: set.intersection(*[set(combo) for combo in thespire.killer_combos[L]]) if thespire.killer_combos[L] else set(range(1,10)) for L in lengths}
+      in_all = {L: set.intersection(*[set(combo) for combo in thespire.killer_combos[L]]) if thespire.killer_combos[L] else set(range(1,puzzle.puzzle_size+1)) for L in lengths}
       for k in range(min(lengths),max(lengths)):
         cell = thecoords[k]
         for d in puzzle.get_candidate_digits(*cell):
@@ -809,18 +792,20 @@ class KillerForcing(Technique):
 class MinimumCellsOutOfSpire(Technique):
   def __init__(self):
     super().__init__(
-      message="Minimum Number of Out-of-Spire Cells: spire sums < 45 => minimum number of out-of-spire cells => restricts height",
+      message="Minimum Number of Out-of-Spire Cells: spire sums < house total => minimum number of out-of-spire cells => restricts height",
       difficulty=5
     )
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     for side in ["top","bottom","left","right"]:
       head_regions = puzzle.get_side_head_regions(side)
       
       for reg_id in head_regions:
         spire_sum = 0
         spire_cells = set()
-        for i in range(9):
+        for i in range(n):
           theclue = puzzle.get_clue(side,i)
           if theclue>0:
             thecoords = puzzle.get_side_coords(side,i)
@@ -831,10 +816,10 @@ class MinimumCellsOutOfSpire(Technique):
                   spire_cells.add(cell)
                 else:
                   break
-        remainder = 45 - spire_sum
-        n_allowed = 9 - len(spire_cells) - min_cells(remainder)
+        remainder = puzzle.house_sum - spire_sum
+        n_allowed = n - len(spire_cells) - puzzle.min_cells(remainder)
         
-        for i in range(9):
+        for i in range(n):
           theclue = puzzle.get_clue(side,i)
           if theclue>0:
             thecoords = puzzle.get_side_coords(side,i)
@@ -852,19 +837,20 @@ class MinimumCellsOutOfSpire(Technique):
 class SpiresMustMeet(Technique):
   def __init__(self):
     super().__init__(
-      message="Spires Must Meet: Opposite clues sum to 45 => spires must meet in the middle",
+      message="Spires Must Meet: Opposite clues sum to house total => spires must meet in the middle",
       difficulty=3
     )
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
     
     for sides in [["left","right"],["top","bottom"]]:
-      for i in range(9):
+      for i in range(n):
         side1 = sides[0]
         side2 = sides[1]
         clue1 = puzzle.get_clue(side1,i)
         clue2 = puzzle.get_clue(side2,i)
-        if min(clue1,clue2)>0 and clue1+clue2==45:
+        if min(clue1,clue2)>0 and clue1+clue2==puzzle.house_sum:
           thecoords1 = puzzle.get_side_coords(side1,i)
           thecoords2 = puzzle.get_side_coords(side2,i)
           reg1 = puzzle.region_grid[thecoords1[0]]
@@ -872,7 +858,7 @@ class SpiresMustMeet(Technique):
           max_hgt1 = puzzle.get_max(side1,i)
           max_hgt2 = puzzle.get_max(side2,i)
           flag = False
-          for j in range(max_hgt1,9):
+          for j in range(max_hgt1,n):
             if puzzle.region_grid[thecoords1[j]] != reg2:
               flag = True
               if puzzle.region_grid[thecoords1[j]] == 0:
@@ -881,7 +867,7 @@ class SpiresMustMeet(Technique):
               else:
                 self.post_combine_regions(reg2,puzzle.region_grid[thecoords1[j]])
                 puzzle.combine_regions([reg2,puzzle.region_grid[thecoords1[j]]])
-          for j in range(max_hgt2,9):
+          for j in range(max_hgt2,n):
             if puzzle.region_grid[thecoords2[j]] != reg1:
               flag = True
               if puzzle.region_grid[thecoords2[j]] == 0:
@@ -990,7 +976,7 @@ class KillerComboCombos(Technique):
                     for x in combined_combos
                   ])
                   cells_added = new_min - cur_min
-                  if len(puzzle.get_region_coords(reg_id)) + cells_added >=9:
+                  if len(puzzle.get_region_coords(reg_id)) + cells_added >=puzzle.puzzle_size:
                     for other_reg_id in puzzle.get_regions():
                       if other_reg_id != reg_id:
                         if not other_reg_id in puzzle.get_disconnected_regions(reg_id):
@@ -1101,7 +1087,7 @@ class KillerComboCombos2(Technique):
     
     for side in ["top","left"]:
       oppside = opposite_side(side)
-      for i in range(9):
+      for i in range(puzzle.puzzle_size):
         if puzzle.get_clue(side,i)>0 and puzzle.get_clue(oppside,i)>0:
           spire1 = puzzle.spires[(side,i)]
           spire2 = puzzle.spires[(oppside,i)]
@@ -1113,7 +1099,7 @@ class KillerComboCombos2(Technique):
             uncombined_combos_2 = set()
             for combo1 in killers1:
               for combo2 in killers2:
-                if combos_fit_in_line(combo1, combo2):
+                if combos_fit_in_line(combo1, combo2, puzzle_size=puzzle.puzzle_size):
                   combined_combos.add(frozenset(combo1.union(combo2)))
                   uncombined_combos_1.add(frozenset(combo1))
                   uncombined_combos_2.add(frozenset(combo2))
@@ -1153,20 +1139,22 @@ class KillerComboCombos2(Technique):
 class LastCellOutOfSpire(Technique):
   def __init__(self):
     super().__init__(
-      message="Region has 8 in-spire cells adding up to x<45 => 9th cell must be 45 - x",
+      message="Region has n-1 in-spire cells adding up to x<(house total) => nth cell must be (house total) - x",
       difficulty=5
     )
     
   def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
     for side in ["top","bottom","left","right"]:
       head_regions = puzzle.get_side_head_regions(side)
       
       for reg_id in head_regions:
-        if len(puzzle.get_region_coords(reg_id))==8:
+        if len(puzzle.get_region_coords(reg_id))==(n-1):
           spire_sum = 0
           spire_cells = set()
           spire_ids = set()
-          for i in range(9):
+          for i in range(n):
             theclue = puzzle.get_clue(side,i)
             if theclue>0:
               thecoords = puzzle.get_side_coords(side,i)
@@ -1178,8 +1166,8 @@ class LastCellOutOfSpire(Technique):
                     spire_cells.add(cell)
                   else:
                     break
-          if len(spire_cells)==8 and spire_sum<45:
-            d = 45 - spire_sum
+          if len(spire_cells)==(n-1) and spire_sum<puzzle.house_sum:
+            d = puzzle.house_sum - spire_sum
             flag = False
             for cell in puzzle.get_region_coords(reg_id):
               if puzzle.is_candidate(*cell,d):
@@ -1255,9 +1243,11 @@ class KillerCombosInBetweenSpires(Technique):
     # to 45 minus that clue (issue #54): the missing spire has height 0.
     flag = False
     
+    n = puzzle.puzzle_size
+    
     for side in ["top","left"]:
       opp_side = opposite_side(side)
-      for i in range(9):
+      for i in range(n):
         this_spire = puzzle.spires.get((side,i))
         that_spire = puzzle.spires.get((opp_side,i))
         if this_spire is None and that_spire is None:
@@ -1265,11 +1255,11 @@ class KillerCombosInBetweenSpires(Technique):
         line = puzzle.get_side_coords(side,i)
         
         # cells in between the spires whatever their heights
-        sure_cells = line[spire_max(this_spire):9-spire_max(that_spire)]
+        sure_cells = line[spire_max(this_spire):n-spire_max(that_spire)]
         if not sure_cells:
           continue
         
-        remain_sum = 45 - spire_clue(this_spire) - spire_clue(that_spire)
+        remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
         cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
         
         # the sandwich and its killer combos for each possible pair of heights
@@ -1278,7 +1268,7 @@ class KillerCombosInBetweenSpires(Technique):
         n_combos = 0
         for L1 in spire_lengths(this_spire):
           for L2 in spire_lengths(that_spire):
-            in_between_cells = line[L1:9-L2]
+            in_between_cells = line[L1:n-L2]
             allowed_digits = set().union(*(cands[cell] for cell in in_between_cells))
             all_combos = killer_combos2(len(in_between_cells),remain_sum,allowed_digits)
             n_combos += len(all_combos)
@@ -1357,7 +1347,7 @@ class BlindSpotSums(Technique):
         if not blind_spots:
           continue
         blind_spots = sorted(blind_spots)
-        target_sum = 45 - sum(puzzle.get_clue(side,i) for i,L in side_spires)
+        target_sum = puzzle.house_sum - sum(puzzle.get_clue(side,i) for i,L in side_spires)
         
         cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in blind_spots}
         allowed_digits = set().union(*cands.values())
@@ -1539,7 +1529,7 @@ class SpireOverlapMinSumsInLine(Technique):
       if max(s for digits,s in fits) == min_a:
         # the cells in none of the spires of region a sum to 0: there are none
         size = len(puzzle.get_region_coords(reg_a))
-        for coord in sorted(get_cells_within_n_steps(puzzle,reg_a,9-size)):
+        for coord in sorted(get_cells_within_n_steps(puzzle,reg_a,puzzle.puzzle_size-size)):
           if coord not in reach_a:
             puzzle.disconnect_from_reg(coord,reg_a)
             self.post_disconnect_from_reg(coord,reg_a)
@@ -1597,7 +1587,7 @@ def distinct_digits_fit_under(digit_sets,max_sum):
 class BlindSpotMax(Technique):
   def __init__(self):
     super().__init__(
-      message="Blind Spot Max: the cells of a region outside one side's spires sum to at most 45 minus that side's clues",
+      message="Blind Spot Max: the cells of a region outside one side's spires sum to at most (house total) minus that side's clues",
       difficulty=5
     )
     
@@ -1611,26 +1601,27 @@ class BlindSpotMax(Technique):
     # E.g. a region with 20 and 20 on the right of R8 and R9, and R7C8 outside
     # these spires: R7C8 is at most 45-20-20 = 5.
     flag = False
+    n = puzzle.puzzle_size
     
     for reg_id in puzzle.get_regions():
       coords = puzzle.get_region_coords(reg_id)
-      if len(coords) >= 9:
+      if len(coords) >= n:
         continue
       
       for side in ["top","bottom","left","right"]:
         # spires of this side starting in the region
         spire_sum = 0
-        for i in range(9):
+        for i in range(n):
           if puzzle.get_clue(side,i) > 0 and puzzle.get_side_coords(side,i)[0] in coords:
             spire_sum += puzzle.get_clue(side,i)
         if spire_sum == 0:
           continue
-        max_sum = 45 - spire_sum
+        max_sum = puzzle.house_sum - spire_sum
         
         # the region's cells that are beyond the maximum height of these spires
         # (cells in other lines are never in them)
         blind_spots = []
-        for i in range(9):
+        for i in range(n):
           side_coords = puzzle.get_side_coords(side,i)
           if puzzle.get_clue(side,i) > 0 and side_coords[0] in coords:
             line_cells = side_coords[puzzle.get_max(side,i):]
@@ -1773,13 +1764,14 @@ class CornerSums(Technique):
     )  
     
   def check_tech(self,puzzle):
+    size = puzzle.puzzle_size
     
-    for corner in [["left","top",(0,0)],["right","top",(0,8)],["left","bottom",(8,0)],["right","bottom",(8,8)]]:
+    for corner in [["left","top",(0,0)],["right","top",(0,size-1)],["left","bottom",(size-1,0)],["right","bottom",(size-1,size-1)]]:
       side1 = corner[0]
       side2 = corner[1]
       corner_cell = corner[2]
       reg_id = puzzle.region_grid[corner_cell]
-      if len(puzzle.get_region_coords(reg_id))==9:
+      if len(puzzle.get_region_coords(reg_id))==size:
         continue
       i = corner_cell[0]
       j = corner_cell[1]
