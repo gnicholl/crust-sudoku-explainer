@@ -298,6 +298,60 @@ class LockedSets(Technique):
     return flag
 
 
+class SeenByAllPlaces(Technique):
+  # All places for a digit d in a row, column or region see the same cell:
+  # the house's d is in one of them, so that cell can't be d.
+  # This is locked sets (pointing and claiming) for regions of any shape:
+  # the places don't have to share a region with the cell, it can see some
+  # of them through its row or column and the others through its region.
+  # E.g. Crust of Void IV: in column 8, the 2 can only be in R5C8 or R6C8.
+  # R6C9 sees R5C8 (same region) and R6C8 (same row), so it can't be 2.
+  # Regions count once they are complete or pseudo complete for d (see
+  # region_is_complete_for_digit).
+  def __init__(self):
+    super().__init__(
+      message="Classic Technique: all places for a digit in a house see the cell",
+      difficulty=3
+    )
+
+  def check_tech(self,puzzle):
+    peers = peers_among(puzzle, [(i,j) for i in range(9) for j in range(9)])
+    houses = [("row " + str(i), [(i,j) for j in range(9)], None) for i in range(9)]
+    houses += [("column " + str(j), [(i,j) for i in range(9)], None) for j in range(9)]
+    houses += [
+      ("region " + str(reg_id), sorted(puzzle.get_region_coords(reg_id)), reg_id)
+      for reg_id in puzzle.get_regions()
+    ]
+    for d in range(1,10):
+      for name, house, reg_id in houses:
+        if any(puzzle.solution[cell] == d for cell in house):
+          continue
+        places = [cell for cell in house if not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d)]
+        # (a single place is a hidden single, handled there)
+        if len(places) < 2:
+          continue
+        common = set.intersection(*(peers[cell] for cell in places))
+        targets = sorted(
+          cell for cell in common
+          if not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d)
+        )
+        if not targets:
+          continue
+        # cheap checks first: the reach search is only needed for a possible elimination
+        if reg_id is not None and not region_is_complete_for_digit(puzzle, reg_id, d):
+          continue
+        for cell in targets:
+          puzzle.unset_candidate(*cell,d)
+          self.post_unset_candidate(*cell,d)
+        self.message = (
+          "Classic Technique: in " + name + " the " + str(d) + " can only be in "
+          + ", ".join(str(cell) for cell in places) + ", which all see "
+          + ", ".join(str(cell) for cell in targets)
+        )
+        return True
+    return False
+
+
 
 class HiddenSingles(Technique):
   def __init__(self):

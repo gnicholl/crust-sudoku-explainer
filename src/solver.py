@@ -49,6 +49,7 @@ def build_techniques(puzzle_size=9):
     basic.Surrounded2(), #3
     classic.NakedDoubles(), # 3
     classic.LockedSets(), # 3
+    classic.SeenByAllPlaces(), # 3
     classic.NakedTriples(), # 3
     spires.ImpossibleHeight2(), # 3
     spires.SpiresMustMeet(), # 3
