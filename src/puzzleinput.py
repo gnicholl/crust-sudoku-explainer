@@ -112,11 +112,13 @@ def parse_puzzle_text(text):
 
 
 def puzzle_tags(values):
-  # tags describing the puzzle, shown as #size9 #givens in the lists of puzzles
+  # tags describing the puzzle, shown as #size9 #givens #borders in the lists of puzzles
   # (values as returned by parse_puzzle_text, so they are already checked)
   tags = ["size" + str(len(values["top"]))]
   if any(d != "0" for d in values["givens"]):
     tags.append("givens")
+  if values["given_borders"]:
+    tags.append("borders")
   return tags
 
 

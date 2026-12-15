@@ -306,7 +306,7 @@
     return "by " + (info.author || NO_AUTHOR);
   }
 
-  // tags such as "size9" and "givens" (see puzzle_tags in src/puzzleinput.py), shown as #size9
+  // tags such as "size9", "givens" and "borders" (see puzzle_tags in src/puzzleinput.py), shown as #size9
   function tagsOf(entry) {
     return Array.isArray(entry.tags) ? entry.tags : [];
   }
