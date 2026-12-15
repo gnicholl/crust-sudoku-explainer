@@ -323,18 +323,24 @@ class SeenByAllPlaces(Technique):
       ("region " + str(reg_id), sorted(puzzle.get_region_coords(reg_id)), reg_id)
       for reg_id in puzzle.get_regions()
     ]
+    # Performance: the grid only changes right before returning, so the
+    # numpy arrays are read once as lists (reading single entries of a numpy
+    # array is slow, and this loop reads every cell for every digit and house)
+    solution = puzzle.solution.tolist()
+    candidates = puzzle.candidates.tolist()
     for d in range(1,n+1):
       for name, house, reg_id in houses:
-        if any(puzzle.solution[cell] == d for cell in house):
+        if any(solution[i][j] == d for i,j in house):
           continue
-        places = [cell for cell in house if not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d)]
+        # unsolved cells that can still be d (as is_solved and is_candidate)
+        places = [(i,j) for i,j in house if not solution[i][j] > 0 and candidates[i][j][d-1] == 1]
         # (a single place is a hidden single, handled there)
         if len(places) < 2:
           continue
         common = set.intersection(*(peers[cell] for cell in places))
         targets = sorted(
-          cell for cell in common
-          if not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d)
+          (i,j) for i,j in common
+          if not solution[i][j] > 0 and candidates[i][j][d-1] == 1
         )
         if not targets:
           continue

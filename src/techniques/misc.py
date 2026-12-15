@@ -348,13 +348,31 @@ class TrialAndError(ExtendRegionForcing):
 
 
 def quick_copy(puzzle):
-  puzzle_copy = CrustPuzzle(
-    top=puzzle.top,
-    bottom=puzzle.bottom,
-    left=puzzle.left,
-    right=puzzle.right,
-    puzzle_size=puzzle.puzzle_size
-  )
+  # Performance: the copy is made without CrustPuzzle.__init__(), which would
+  # set up a new puzzle (spires, one region per cell, the disconnections of
+  # far apart cells) only for all of it to be replaced below. The attributes
+  # are the ones __init__() sets, with the values a new puzzle has before
+  # anything is solved: the caches start empty (their owners are the arrays
+  # they were built from, which are replaced here anyway), and the growth
+  # paths are searched again when needed.
+  puzzle_copy = CrustPuzzle.__new__(CrustPuzzle)
+  puzzle_copy.puzzle_size = puzzle.puzzle_size
+  puzzle_copy.house_sum = puzzle.house_sum
+  puzzle_copy.top = puzzle.top
+  puzzle_copy.bottom = puzzle.bottom
+  puzzle_copy.left = puzzle.left
+  puzzle_copy.right = puzzle.right
+  puzzle_copy._neigh_cache = {}
+  puzzle_copy._neigh_cache_owner = None
+  puzzle_copy._cand_cache = {}
+  puzzle_copy._cand_cache_owner = None
+  puzzle_copy._disc_masks = None
+  puzzle_copy._disc_masks_owner = None
+  puzzle_copy._disregion_index = None
+  puzzle_copy._disregion_index_owner = None
+  puzzle_copy.growth_paths = {}
+  puzzle_copy.need_to_update_paths = True
+  puzzle_copy.need_to_run_geoforcing = True
   puzzle_copy.candidates = puzzle.candidates.copy()
   puzzle_copy.solution = puzzle.solution.copy()
   puzzle_copy.regions = puzzle.regions.copy()
