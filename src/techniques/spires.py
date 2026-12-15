@@ -67,10 +67,6 @@ class StartingSpires(OneTimeTechnique):
           thecoords = puzzle.get_side_coords(side,i)
           thecoords = [thecoords[k] for k in range(puzzle.get_min(side,i))]
           puzzle.add_region(thecoords)
-    for i in range(n):
-      for j in range(n):
-        if puzzle.region_grid[i,j]==0:
-          puzzle.add_region(set([(i,j)]))
     return True
 
 # Small clues

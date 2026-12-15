@@ -117,7 +117,7 @@ class PuzzleContradiction(Exception):
 # CrustPuzzle class ############################################################
 
 class CrustPuzzle:
-  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9):
+  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9,given_borders=[]):
     
     # size of the puzzle
     self.puzzle_size = puzzle_size
@@ -227,6 +227,19 @@ class CrustPuzzle:
       for j in range(puzzle_size):
         if givens[i][j]>0:
           self.solve_digit(i,j,givens[i][j])
+          
+    # initially, each cell is defined as its own region
+    for i in range(puzzle_size):
+      for j in range(puzzle_size):
+        if self.region_grid[i,j]==0:
+          self.add_region(set([(i,j)]))
+          
+    # apply given border clues
+    for pair in given_borders:
+      self.disconnect_regions(
+        self.region_grid[pair[0]],
+        self.region_grid[pair[1]]
+      )
           
   def min_cells(self,clue):
     if clue==0:

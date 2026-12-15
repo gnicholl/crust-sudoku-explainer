@@ -7,7 +7,7 @@
 import ast
 
 
-PUZZLE_KEYS = ("top", "bottom", "left", "right", "givens")
+PUZZLE_KEYS = ("top", "bottom", "left", "right", "givens", "given_borders")
 CLUE_SIDES = ("top", "bottom", "left", "right")
 # purely informative, they have no influence on solving
 METADATA_KEYS = ("title", "author", "id")
@@ -92,6 +92,21 @@ def parse_puzzle_text(text):
   values["givens"] = givens
   
   values["puzzle_size"] = size
+  
+  given_borders = values.get("given_borders",[])
+  given_borders_error = "'given_borders' must be a list of lists of pairs of cells; e.g. [[(0,2),(0,3)],[(4,6),(5,6)]]"
+  if not isinstance(given_borders,list):
+    raise ValueError(given_borders_error)
+  for item in given_borders:
+    if (not isinstance(item,list)) or len(item)!=2:
+      raise ValueError(given_borders_error)
+    for cell in item:
+      if (not isinstance(cell,tuple)) or len(cell)!=2:
+        raise ValueError(given_borders_error)
+      for d in cell:
+        if (not isinstance(d,int)) or (not 0 <= d < size):
+          raise ValueError(given_borders_error)
+  values["given_borders"] = given_borders
 
   return values, metadata
 
