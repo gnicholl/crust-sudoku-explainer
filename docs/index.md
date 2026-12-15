@@ -24,6 +24,42 @@ coder. Advice and feedback is very much appreciated. You can find me as cyboogie
 on the SudokuCoach discord.
 
 
+## Puzzle format
+
+A puzzle is a few lines of text, the same in the browser and in the txt files
+of the `examples` folder:
+
+```
+title="Inside Crust"
+author="Raumplaner"
+id="HVVH"
+top=[28,5,1,2,9,24,4,16,18]
+bottom=[17,8,3,15,6,1,5,2,4]
+left=[23,8,4,3,7,5,18,2,20]
+right=[10,16,15,2,8,9,3,23,25]
+given_borders=[
+   [(1,4), (1,5)],
+   [(1,3), (2,3)],
+   # ... (6 more edges in the full puzzle)
+]
+```
+
+- `top`, `bottom`, `left`, `right`: the clues outside the grid, from left to right
+  (top/bottom) or from top to bottom (left/right), 0 = no clue. The number of clues
+  per side is the size of the puzzle (5 to 9).
+- `givens` (optional): the given digits, one per cell, row by row, 0 = empty,
+  e.g. `givens="000900000..."` with 81 digits for a 9×9 puzzle.
+- `given_borders` (optional): region edges that are given in the puzzle. Each
+  entry is a pair of neighbouring cells with a region edge between them, written as
+  (row, column) and counted from 0 at the top left. `[(1,4), (1,5)]` is the edge
+  between the 5th and 6th cell of the 2nd row, `[(1,3), (2,3)]` the edge below the
+  4th cell of the 2nd row.
+- `title`, `author`, `id` (optional): only shown, they have no influence on solving.
+  `id` is the puzzle's code on SudokuCoach.
+
+Everything after a `#` is ignored, e.g. to comment out a line.
+
+
 ## What does this solver do?
 
 This solver attempts to solve chaos crust variant sudokus (see Bread Crusts 1 by

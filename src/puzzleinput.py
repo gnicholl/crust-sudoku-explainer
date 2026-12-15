@@ -27,7 +27,9 @@ def parse_puzzle_text(text):
   #   bottom=[4,1,12,8,5,9,2,20,30]
   #   left=[14,5,9,5,7,8,6,5,8]
   #   right=[20,17,15,13,19,3,9,5,7]
-  # optionally also givens="000...0" (n*n digits, row by row, 0 = empty)
+  # optionally also givens="000...0" (n*n digits, row by row, 0 = empty),
+  # given_borders=[[(0,2),(0,3)], ...] (pairs of neighbouring cells with a
+  # region edge between them, (row, column) counted from 0 at the top left)
   # and the informative title="...", author="..." and id="...".
   # Everything after a # is a comment, so a line like
   #   # givens="000...0"

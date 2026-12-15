@@ -201,7 +201,9 @@
       <textarea id="puzzle" spellcheck="false"></textarea>
       <p class="hint">
         Clues from left to right (top/bottom) or top to bottom (left/right), 0 = no clue.
-        Optional: <code>givens="…"</code> with 81 digits, row by row, 0 = empty.
+        Optional: <code>givens="…"</code> with one digit per cell (81 for 9×9), row by row, 0 = empty.
+        Optional: <code>given_borders=[[(r,c),(r,c)], …]</code> with pairs of neighbouring cells that a region edge
+        runs between, row and column counted from 0 at the top left, e.g. <code>[[(0,2),(0,3)]]</code>.
         Optional and only shown: <code>title="…"</code>, <code>author="…"</code>, <code>id="…"</code>.
         Everything after <code>#</code> is ignored, e.g. to comment out a line.
       </p>
