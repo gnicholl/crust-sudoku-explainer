@@ -110,6 +110,19 @@
     .tag-filter { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
     .tag-toggle { padding: 1px 8px; border-radius: 999px; font-size: 0.8rem; color: var(--muted); }
     .tag-toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    .author-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .author-filter label { margin: 0; font-weight: normal; font-size: 0.85rem; color: var(--muted); }
+    .author-filter select {
+      font: inherit;
+      font-size: 0.85rem;
+      min-width: 0;
+      flex: 1;
+      padding: 2px 6px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+    }
     .link-button { border: none; background: none; padding: 0; color: var(--accent); font-size: 0.85rem; margin-top: 6px; }
     .option { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-weight: normal; cursor: pointer; }
     .option input { margin: 0; accent-color: var(--accent); }
@@ -167,6 +180,10 @@
           <button class="tab" role="tab" id="tab-recent" aria-controls="panel-recent" aria-selected="false" tabindex="-1">Recent</button>
         </div>
         <div role="tabpanel" id="panel-stored" aria-labelledby="tab-stored">
+          <div class="author-filter" id="stored-author-filter" hidden>
+            <label for="stored-author">Author</label>
+            <select id="stored-author"></select>
+          </div>
           <div class="tag-filter" id="stored-filter" role="group" aria-label="Show only puzzles with these tags" hidden></div>
           <ul class="puzzle-list" id="stored-list"></ul>
           <p class="hint" id="stored-hint">Loading the list…</p>
@@ -378,6 +395,28 @@
   }
 
   const NO_MATCH = "No puzzles with all selected tags.";
+  const NO_MATCH_AUTHOR = "No puzzles by this author with all selected tags.";
+
+  // author filter above a list: a dropdown with every author in the list, "" shows all
+  function createAuthorFilter(filterEl, selectEl, onChange) {
+    const authorOf = (entry) => entry.author || NO_AUTHOR;
+    selectEl.addEventListener("change", onChange);
+    return {
+      matches: (entry) => !selectEl.value || authorOf(entry) === selectEl.value,
+      isActive: () => Boolean(selectEl.value),
+      // a selected author that is no longer in the list falls back to all authors
+      render(entries) {
+        const previous = selectEl.value;
+        const authors = [...new Set(entries.map(authorOf))]
+          .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+        const options = [new Option("All authors", "")]
+          .concat(authors.map((author) => new Option(author, author)));
+        selectEl.replaceChildren(...options);
+        selectEl.value = authors.includes(previous) ? previous : "";
+        filterEl.hidden = authors.length < 2;
+      },
+    };
+  }
 
   function putIntoInput(text, name) {
     puzzleInput.value = text;
@@ -389,6 +428,7 @@
   let storedExamples = [];
   let storedListUrl = null;
   const storedFilter = createTagFilter(el("stored-filter"), showStoredList);
+  const storedAuthorFilter = createAuthorFilter(el("stored-author-filter"), el("stored-author"), showStoredList);
 
   async function loadStoredList() {
     for (const base of ["./", "../"]) {
@@ -409,8 +449,9 @@
   }
 
   function showStoredList() {
+    storedAuthorFilter.render(storedExamples);
     storedFilter.render(allTagsOf(storedExamples));
-    const shown = storedExamples.filter(storedFilter.matches);
+    const shown = storedExamples.filter((example) => storedAuthorFilter.matches(example) && storedFilter.matches(example));
     const items = shown.map((example) => {
       const name = puzzleName(example);
       // without a title, the file name tells the puzzles apart
@@ -426,7 +467,8 @@
       });
     });
     el("stored-list").replaceChildren(...items);
-    setHint("stored-hint", storedExamples.length === 0 ? "No stored puzzles." : items.length === 0 ? NO_MATCH : "");
+    const noMatch = storedAuthorFilter.isActive() ? NO_MATCH_AUTHOR : NO_MATCH;
+    setHint("stored-hint", storedExamples.length === 0 ? "No stored puzzles." : items.length === 0 ? noMatch : "");
   }
 
   // Recent: inputs that were solved or stepped through, newest first, kept in this browser
