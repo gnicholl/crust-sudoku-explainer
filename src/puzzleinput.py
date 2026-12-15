@@ -27,7 +27,9 @@ def parse_puzzle_text(text):
   #   bottom=[4,1,12,8,5,9,2,20,30]
   #   left=[14,5,9,5,7,8,6,5,8]
   #   right=[20,17,15,13,19,3,9,5,7]
-  # optionally also givens="000...0" (n*n digits, row by row, 0 = empty)
+  # optionally also givens="000...0" (n*n digits, row by row, 0 = empty),
+  # given_borders=[[(0,2),(0,3)], ...] (pairs of neighbouring cells with a
+  # region edge between them, (row, column) counted from 0 at the top left)
   # and the informative title="...", author="..." and id="...".
   # Everything after a # is a comment, so a line like
   #   # givens="000...0"
@@ -112,11 +114,13 @@ def parse_puzzle_text(text):
 
 
 def puzzle_tags(values):
-  # tags describing the puzzle, shown as #size9 #givens in the lists of puzzles
+  # tags describing the puzzle, shown as #size9 #givens #borders in the lists of puzzles
   # (values as returned by parse_puzzle_text, so they are already checked)
   tags = ["size" + str(len(values["top"]))]
   if any(d != "0" for d in values["givens"]):
     tags.append("givens")
+  if values["given_borders"]:
+    tags.append("borders")
   return tags
 
 

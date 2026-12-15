@@ -1,9 +1,10 @@
 /examples/heffyislove*
 /examples/kpkp*
-/examples/raumplaner*
-!/examples/raumplaner_inside_crust_01.txt
+/examples/Raumplaner/_*
+/examples/MoxxiManagarm/_*
+/examples/cyboogie/_*
+/examples/h4nv/_*
 /examples/vica*
-/examples/h4nv*
 /examples/hanson*
 
 .idea

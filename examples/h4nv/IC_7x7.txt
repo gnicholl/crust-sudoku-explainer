@@ -1,0 +1,7 @@
+title="Intermediate Crust [7x7]"
+author="h4nv"
+id="CX8J"
+top=[4,0,2,0,0,0,6]
+bottom=[5,3,14,5,2,6,0]
+left=[1,7,2,13,7,6,9]
+right=[0,0,0,13,0,0,0]
