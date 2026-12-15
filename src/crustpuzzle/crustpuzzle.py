@@ -942,26 +942,30 @@ class CrustPuzzle:
     return neighbours
   
   def is_valid_state(self):
-    
+    # Performance: runs before every step (and every step of the trial &
+    # error copies), so the numpy arrays are read once as lists instead of
+    # entry by entry (reading single entries of a numpy array is slow)
+    solution = self.solution.tolist()
+
     # check there are no repeat solved digits
     # solved digits in row don't repeat
     for row in range(self.puzzle_size):
-      solved_digs = self.solution[row,:][self.solution[row,:]!=0]
+      solved_digs = [d for d in solution[row] if d != 0]
       if len(solved_digs) != len(set(solved_digs)):
         return False
     # solved digits in column don't repeat
     for col in range(self.puzzle_size):
-      solved_digs = self.solution[:,col][self.solution[:,col]!=0]
+      solved_digs = [solution[row][col] for row in range(self.puzzle_size) if solution[row][col] != 0]
       if len(solved_digs) != len(set(solved_digs)):
         return False
     # solved digits in region don't repeat
     for reg_id in self.get_regions():
       solved_list = []
       solved_set = set()
-      for cell in self.get_region_coords(reg_id):
-        if self.solution[cell]>0:
-          solved_list.append(self.solution[cell])
-          solved_set.add(self.solution[cell])
+      for i,j in self.get_region_coords(reg_id):
+        if solution[i][j]>0:
+          solved_list.append(solution[i][j])
+          solved_set.add(solution[i][j])
       if len(solved_list) != len(solved_set):
         return False
     ##########################################  
@@ -978,9 +982,10 @@ class CrustPuzzle:
           return False
         
     # check if any cells have no possible candidates
+    candidates = self.candidates.tolist()
     for i in range(self.puzzle_size):
       for j in range(self.puzzle_size):
-        if sum(self.candidates[i,j])==0:
+        if sum(candidates[i][j])==0:
           return False
         
     # check if any spire's minimum height is above its maximum height
@@ -989,15 +994,16 @@ class CrustPuzzle:
         return False
 
     # check if any spires go beyond maximum height
+    grid = self.region_grid.tolist()
     for side,i in self.spires.keys():
       thecoords = self.get_side_coords(side,i)
       n_in_reg = 0
-      head_reg = self.region_grid[thecoords[0]]
+      head_reg = grid[thecoords[0][0]][thecoords[0][1]]
       # region 0 means "no region yet", not a region the spire runs through
       if head_reg == 0:
         continue
-      for cell in thecoords:
-        if self.region_grid[cell]==head_reg:
+      for r,c in thecoords:
+        if grid[r][c]==head_reg:
           n_in_reg+=1
         else:
           break
