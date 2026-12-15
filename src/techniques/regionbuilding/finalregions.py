@@ -50,20 +50,22 @@ class NineDisconnectedRegions(Technique):
       difficulty=3
     )
   
-  # for every combo of 9 regions, check if all disconnected
+  # for every combo of n regions (9 in a 9x9 puzzle), check if all disconnected
   def check_tech(self,puzzle):
     if puzzle.final_regions:
       return False
     
+    n = puzzle.puzzle_size
     big_regs = set(puzzle.get_big_regions())
-    if len(big_regs) < 9:
+    if len(big_regs) < n:
       return False
     
     complete_regs = set(puzzle.get_completed_regions())
     n_complete = len(complete_regs)
     
     disconnected = get_disconnected_region_sets(puzzle)
-    for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, 9-n_complete, disconnected):
+    for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, n-n_complete, disconnected):
+      self.message = str(n) + " disconnected regions determined."
       puzzle.set_final_regions(list(complete_regs) + list(reg_combo))
       return True
     return False
@@ -81,8 +83,9 @@ class Seeding1(Technique):
     if puzzle.final_regions:
       return False
     
+    n = puzzle.puzzle_size
     big_regs = set(puzzle.get_big_regions())
-    if len(big_regs) < 8:
+    if len(big_regs) < n-1:
       return False
     
     complete_regs = set(puzzle.get_completed_regions())
@@ -91,7 +94,7 @@ class Seeding1(Technique):
     onecell_regs = set(puzzle.get_onecell_regions())
     
     disconnected = get_disconnected_region_sets(puzzle)
-    for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, 8-n_complete, disconnected):
+    for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, n-1-n_complete, disconnected):
       for cell in onecell_regs:
         for reg_id in reg_combo:
           flag = True
@@ -99,6 +102,7 @@ class Seeding1(Technique):
             flag = False
             break
         if flag:
+          self.message = "Seeding: " + str(n-1) + " regions + 1 cell make up " + str(n) + " disconnected regions"
           puzzle.set_final_regions(list(complete_regs) + list(reg_combo) + [cell])
           return True
             
@@ -116,8 +120,9 @@ class Seeding2(Technique):
     if puzzle.final_regions:
       return False
     
+    n = puzzle.puzzle_size
     big_regs = set(puzzle.get_big_regions())
-    if len(big_regs) < 7:
+    if len(big_regs) < n-2:
       return False
     
     complete_regs = set(puzzle.get_completed_regions())
@@ -126,7 +131,7 @@ class Seeding2(Technique):
     onecell_regs = set(puzzle.get_onecell_regions())
     
     disconnected = get_disconnected_region_sets(puzzle)
-    for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, 7-n_complete, disconnected):
+    for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, n-2-n_complete, disconnected):
       for cell1 in onecell_regs:
         for cell2 in onecell_regs:
           if cell2>cell1:
@@ -140,6 +145,7 @@ class Seeding2(Technique):
                   flag = False
                   break
               if flag:
+                self.message = "Seeding: " + str(n-2) + " regions + 2 cells make up " + str(n) + " disconnected regions"
                 puzzle.set_final_regions(list(complete_regs) + list(reg_combo) + [cell1,cell2])
                 return True
             

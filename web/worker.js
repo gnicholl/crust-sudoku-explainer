@@ -54,7 +54,7 @@ previous = None
 def web_load(text):
     global puzzle, techniques, previous
     puzzle = solver.puzzle_from_text(text)
-    techniques = solver.build_techniques()
+    techniques = solver.build_techniques(puzzle.puzzle_size)
     previous = None
     return {
         "image": solver.puzzle_png_base64(puzzle),

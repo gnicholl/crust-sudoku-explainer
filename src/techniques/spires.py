@@ -435,7 +435,7 @@ class SmotheredFives(Technique):
                     puzzle.solve_digit(*next_coords[0], next_clue)
                     self.post_solved(*next_coords[0], next_clue)
                     return True
-            if i<8:
+            if i<puzzle.puzzle_size-1:
               next_clue = puzzle.get_clue(side,i+1)
               next_coords = puzzle.get_side_coords(side,i+1)
               if not puzzle.is_solved(*next_coords[0]):
