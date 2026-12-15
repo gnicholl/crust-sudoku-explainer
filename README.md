@@ -21,4 +21,4 @@ Any and all feedback very much appreciated. :)
 
 ## Contributors (conceptual)
 
-Thanks very much to hanson, h4tv, Raumplaner, strmckr, and others on the SudokuCoach discord who have spent a great deal of time helping us with working out crust logic and testing the solver.
+Thanks very much to hanson, h4nv, Raumplaner, strmckr, and others on the SudokuCoach discord who have spent a great deal of time helping us with working out crust logic and testing the solver.
