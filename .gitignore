@@ -1,7 +1,8 @@
 /examples/heffyislove*
 /examples/kpkp*
-/examples/raumplaner*
-!/examples/raumplaner_inside_crust_01.txt
+/examples/raumplaner/_*
+/examples/moxximanagarm/_*
+/examples/cyboogie/_*
 /examples/vica*
 /examples/hanson*
 

@@ -26,7 +26,7 @@ from src.solver import (
 #   (see txt files in examples folder for how to format;
 #    lines starting with # are ignored, title/author/id are optional and only shown)
 #   and creates the initial unsolved puzzle
-filename = os.path.join("examples", "cyboogie_classic_crust_04.txt")
+filename = os.path.join("examples", "cyboogie", "classic_crust_04.txt")
 puzzle = puzzle_from_file(filename)
 print(metadata_line(puzzle), flush=True)
 
