@@ -1,6 +1,22 @@
 # Helpers shared by several technique modules.
 import itertools
 from collections import deque
+from src.crustpuzzle.crustpuzzle import CELL_BIT
+
+
+def disconnected_from_reg(puzzle,reg_id):
+  # bitmask of the cells disconnected from region reg_id: the cells c for
+  # which puzzle.is_disconnected_from_reg(c,reg_id) is true, looked up for
+  # all cells at once.
+  # Performance: the searches below ask this for every cell they reach, and
+  # is_disconnected_from_reg() goes through all cells of the region each
+  # time. The region and its connections don't change during a search.
+  masks = puzzle.disconnected_masks()
+  n = puzzle.puzzle_size
+  mask = 0
+  for i,j in puzzle.get_region_coords(reg_id):
+    mask |= masks[n*i + j]
+  return mask
 
 
 def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
@@ -14,8 +30,8 @@ def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
     visited[(r,c)] = 0
 
   res = set()
-  # whether a cell is disconnected from the region, looked up once per cell
-  disconnected = {}
+  # the cells disconnected from the region
+  disconnected = disconnected_from_reg(puzzle,reg_id)
 
   while Q:
     r,c,dist = Q.popleft()
@@ -30,9 +46,7 @@ def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
       if (nr,nc) not in visited:
         if (nr,nc) not in blockcells:
           nb = (nr,nc)
-          if nb not in disconnected:
-            disconnected[nb] = puzzle.is_disconnected_from_reg(nb,reg_id)
-          if not disconnected[nb]:
+          if not disconnected & CELL_BIT[nb]:
             visited[(nr,nc)] = dist+1
             Q.append((nr,nc,dist+1))
 
@@ -51,7 +65,8 @@ def get_cells_within_n_steps(puzzle,reg_id,n,blockcells=(),limit=None):
     Q.append((cell,0))
     visited.add(cell)
 
-  disconnected = {}
+  # the cells disconnected from the region
+  disconnected = disconnected_from_reg(puzzle,reg_id)
   res = set()
   while Q:
     (r,c),dist = Q.popleft()
@@ -60,9 +75,7 @@ def get_cells_within_n_steps(puzzle,reg_id,n,blockcells=(),limit=None):
     # (the same set as get_avail_neighs(r,c).union(get_connected_neighs(r,c)))
     for nb in puzzle.get_reach_neighs(r,c):
       if nb not in visited and nb not in blockcells:
-        if nb not in disconnected:
-          disconnected[nb] = puzzle.is_disconnected_from_reg(nb,reg_id)
-        if not disconnected[nb]:
+        if not disconnected & CELL_BIT[nb]:
           visited.add(nb)
           res.add(nb)
           if limit is not None and len(res)>=limit:
