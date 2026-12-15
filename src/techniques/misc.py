@@ -559,3 +559,94 @@ class Bifurcation(Technique):
               return True
 
     return False
+
+
+def assume_until_contradiction(puzzle_copy,assume,max_iter):
+  # applies the assumption to the copy, then solves the copy with trial_techs
+  # returns (True if the assumption leads to a contradiction, number of iterations)
+  try:
+    assume(puzzle_copy)
+  except PuzzleContradiction:
+    return True, 0
+  return run_until_contradiction(puzzle_copy,trial_techs(),max_iter)
+
+
+class TrySpireHeight(Technique):
+  # Assume a spire whose height isn't known yet has one of its possible heights,
+  # in a copy of the puzzle. If that leads to a contradiction, the spire can't
+  # have that height.
+  # E.g. Moz2 (5x5, issue #72): the 4 at the bottom of C3 can't be 2 long.
+  def __init__(self,max_iter=50):
+    super().__init__(
+      message="Try Spire Height: Assume a spire height => find contradiction",
+      difficulty=9
+    )
+    self.max_iter = max_iter
+
+  def check_tech(self,puzzle):
+    for side,i in sorted(puzzle.spires.keys()):
+      if puzzle.is_known_length(side,i):
+        continue
+      for h in sorted(puzzle.spires[(side,i)].get_cur_lengths()):
+        print("TrySpireHeight --- trying spire "+str((side,i))+" with height "+str(h),flush=True)
+        def assume(puzzle_copy):
+          if h > puzzle_copy.get_min(side,i):
+            puzzle_copy.set_min(side,i,h)
+          if h < puzzle_copy.get_max(side,i):
+            puzzle_copy.set_max(side,i,h)
+        contradiction, m = assume_until_contradiction(quick_copy(puzzle),assume,self.max_iter)
+        if contradiction:
+          self.message = (
+            "Try Spire Height: spire " + str((side,i)) + " with height " + str(h)
+            + " leads to a contradiction (" + str(m) + " iters)"
+          )
+          if h == puzzle.get_min(side,i):
+            puzzle.set_min(side,i,h+1)
+            self.post_set_min(side,i,h+1)
+          elif h == puzzle.get_max(side,i):
+            puzzle.set_max(side,i,h-1)
+            self.post_set_max(side,i,h-1)
+          else:
+            # a height in between: only its killer combos go
+            puzzle.spires[(side,i)].remove_length(h)
+            self.last_changes.append("-----spire "+str((side,i))+": height =/= "+str(h))
+          return True
+
+    return False
+
+
+class TryDigit(Technique):
+  # Like Bifurcation, but for cells with more than two candidates: assume a
+  # candidate in a copy of the puzzle. If that leads to a contradiction, the
+  # candidate is removed.
+  # E.g. Moz6 (5x5, issue #72) has no cell with only two candidates left.
+  def __init__(self,max_iter=50):
+    super().__init__(
+      message="Try Digit: Assume a digit in a cell => find contradiction",
+      difficulty=9
+    )
+    self.max_iter = max_iter
+
+  def check_tech(self,puzzle):
+    for i in range(puzzle.puzzle_size):
+      for j in range(puzzle.puzzle_size):
+        cands = puzzle.get_candidate_digits(i,j)
+        # (cells with two candidates were already tried by Bifurcation)
+        if puzzle.is_solved(i,j) or len(cands) <= 2:
+          continue
+        print("TryDigit --- trying cell "+str((i,j)),flush=True)
+        for d in cands:
+          print("--- trying digit "+str(d),flush=True)
+          contradiction, m = assume_until_contradiction(
+            quick_copy(puzzle), lambda puzzle_copy: puzzle_copy.solve_digit(i,j,d), self.max_iter
+          )
+          if contradiction:
+            self.message = (
+              "Try Digit: " + str(d) + " in " + str((i,j))
+              + " leads to a contradiction (" + str(m) + " iters)"
+            )
+            puzzle.unset_candidate(i,j,d)
+            self.post_unset_candidate(i,j,d)
+            return True
+
+    return False

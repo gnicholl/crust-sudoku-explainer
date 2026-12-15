@@ -34,7 +34,7 @@ print(metadata_line(puzzle), flush=True)
 # order of list => order in which techniques are checked
 # (to change the order or leave techniques out, edit build_techniques() in src/solver.py,
 #  or change the list here, e.g. list_of_techniques.remove(...))
-list_of_techniques = build_techniques()
+list_of_techniques = build_techniques(puzzle.puzzle_size)
 
 # this command plots the current state of the puzzle with matplotlib
 puzzle.draw()

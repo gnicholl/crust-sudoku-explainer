@@ -55,6 +55,7 @@ Once you have found 9 regions which are mutually disconnected, you can call thos
 * Nine Disconnected Regions (3)
 	* Checks to see if there are 9 regions (containing >=2 cells) which mutually must be disconnected from each other.
 	* If so, these are classified as the 9 final regions.
+	* in smaller puzzles it looks for as many regions as the puzzle has rows, e.g. 5 regions in a 5x5 puzzle. The same goes for Seeding I and II (e.g. 4 regions + 1 cell, 3 regions + 2 cells).
 * Seeding I (5)
 	* Checks to see if there are 8 regions (containing >=2 cells) + 1 cell mutually disconnected to make final regions.
 * Seeding II (7)

@@ -139,6 +139,9 @@ def build_techniques(puzzle_size=9):
     misc.Bifurcation(), #9
     paths.PathChecking(9), # 9
     misc.GeometricForcing(difficulty=9,puzzle_size=puzzle_size), #9
+    # last resort, after everything else: they try a lot of assumptions
+    misc.TrySpireHeight(), #9
+    misc.TryDigit(), #9
   ]
 
 

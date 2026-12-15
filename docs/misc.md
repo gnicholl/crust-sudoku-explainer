@@ -36,3 +36,12 @@ in the real puzzle. The step's message tells how many steps the contradiction to
 * Bifurcation (9)
 	* Cell with only two possible values. Try one and look for contradiction.
 	* if a digit leads to a contradiction, it is removed from the cell, which leaves the other digit.
+
+The last two are only tried when nothing else makes progress, as they try a lot of assumptions:
+
+* TrySpireHeight (9)
+	* Tries each height a spire can still have and looks for contradiction
+	* if a height leads to a contradiction, the spire can't have it. E.g. in Moz2 (5x5), the 4 at the bottom of C3 can't be 2 long.
+* TryDigit (9)
+	* Like Bifurcation, but for cells with more than two candidates: tries each candidate and looks for contradiction
+	* if a digit leads to a contradiction, it is removed from the cell. E.g. Moz6 (5x5) has no cell with only two candidates left.
