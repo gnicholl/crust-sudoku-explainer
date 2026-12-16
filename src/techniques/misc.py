@@ -443,6 +443,8 @@ def quick_copy(puzzle):
   puzzle_copy._path_queries = None
   puzzle_copy.need_to_update_paths = True
   puzzle_copy.need_to_run_geoforcing = True
+  puzzle_copy.n_candidate_changes = puzzle.n_candidate_changes
+  puzzle_copy.n_region_changes = puzzle.n_region_changes
   puzzle_copy.candidates = puzzle.candidates.copy()
   puzzle_copy.solution = puzzle.solution.copy()
   puzzle_copy.regions = puzzle.regions.copy()

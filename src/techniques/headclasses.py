@@ -15,7 +15,10 @@ class Technique:
     self.message = message
     self.n_uses = 0
     self.last_changes = []
-    
+    # see watches
+    self._checked_puzzle = None
+    self._checked_counts = None
+
   def msg(self,verbose=True):
     print("#"+str(self.difficulty)+"# "+self.message,flush=True)
     if verbose:
@@ -56,14 +59,34 @@ class Technique:
     for combo in list_of_combos:
       self.last_changes.append("-----spire "+str((side,i))+": combo =/= " + format_digits(combo))
     
+  # Issue #91: the names of the puzzle's change counters (see CrustPuzzle)
+  # that cover everything check_tech() reads, e.g. ("n_candidate_changes",)
+  # for a technique that only looks at the candidates. When check_tech() has
+  # found nothing, the counters are remembered, and the check is skipped until
+  # one of them moved: on the same state it would find nothing again.
+  # Leave it empty for a technique that reads anything else (spire heights,
+  # final regions, its own state ...): it then runs every time.
+  watches = ()
+
   def check_tech(self,puzzle):
     return False
-  
+
+  def _watched_counts(self,puzzle):
+    return tuple(getattr(puzzle,name) for name in self.watches)
+
   def apply(self,puzzle):
     self.clear_changes()
+    if self.watches:
+      # (the puzzle itself is compared too: a technique can be run on another
+      # puzzle, e.g. a trial & error copy, whose counters say nothing here)
+      if self._checked_puzzle is puzzle and self._checked_counts == self._watched_counts(puzzle):
+        return False
     if self.check_tech(puzzle):
       self.n_uses = self.n_uses + 1
       return True
+    if self.watches:
+      self._checked_puzzle = puzzle
+      self._checked_counts = self._watched_counts(puzzle)
     return False
   
 class OneTimeTechnique(Technique):
