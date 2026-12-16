@@ -87,6 +87,8 @@ There are a few different ways we use killer combos:
 
 * Killer Combos In Spire (3/5/7/9)
 	* this is the most basic one: consider combos within a single spire and eliminates digits from the spire if don't match any combos.
+	* a combo also has to leave digits for the other cells of the spire's region: the spire is one region with them, so they can't use the combo's digits.
+	* e.g. in Spicy Dessert (5×5), the 8 on the left of R5 is 3+5, 1+2+5 or 1+3+4, and R5C1-2 are in one region with R4C1. R4C1 and R5C1 are both 1 or 5, so 1+2+5 would leave no digit for R4C1, and R5C2 can't be 2.
 * Killer Combos In Between Spires (3/5/7/9)
 	* the cells in between two spires across from each other in the same row/column (the "sandwich") hold the digits that are in neither spire, so they must sum to the house total (45) minus both clues. So we can apply killer combinations on this middle area.
 	* the heights of the spires don't need to be known: every possible pair of heights gives a sandwich of its own size, and a cell beyond the maximum height of both spires is in the sandwich either way. Such a cell can only hold a digit that fits a killer combo of one of these sandwiches.
