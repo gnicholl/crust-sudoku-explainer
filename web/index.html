@@ -204,6 +204,9 @@
         Optional: <code>givens="…"</code> with one digit per cell (81 for 9×9), row by row, 0 = empty.
         Optional: <code>given_borders=[[(r,c),(r,c)], …]</code> with pairs of neighbouring cells that a region edge
         runs between, row and column counted from 0 at the top left, e.g. <code>[[(0,2),(0,3)]]</code>.
+        Optional: <code>two_cell=[[op,(r,c),(r,c)], …]</code> with constraints between two neighbouring cells:
+        <code>'&gt;'</code> or <code>'&lt;'</code> (the first cell is greater or less than the second),
+        <code>'o'</code> (a white Kropki dot, the digits differ by 1), e.g. <code>[['&gt;',(1,1),(0,1)]]</code>.
         Optional and only shown: <code>title="…"</code>, <code>author="…"</code>, <code>id="…"</code>.
         Everything after <code>#</code> is ignored, e.g. to comment out a line.
       </p>
@@ -325,7 +328,7 @@
     return "by " + (info.author || NO_AUTHOR);
   }
 
-  // tags such as "size9", "givens" and "borders" (see puzzle_tags in src/puzzleinput.py), shown as #size9
+  // tags such as "size9", "givens", "borders", "gt" and "kropki" (see puzzle_tags in src/puzzleinput.py), shown as #size9
   function tagsOf(entry) {
     return Array.isArray(entry.tags) ? entry.tags : [];
   }

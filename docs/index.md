@@ -46,7 +46,7 @@ given_borders=[
 
 - `top`, `bottom`, `left`, `right`: the clues outside the grid, from left to right
   (top/bottom) or from top to bottom (left/right), 0 = no clue. The number of clues
-  per side is the size of the puzzle (5 to 9).
+  per side is the size of the puzzle (4 to 9).
 - `givens` (optional): the given digits, one per cell, row by row, 0 = empty,
   e.g. `givens="000900000..."` with 81 digits for a 9×9 puzzle.
 - `given_borders` (optional): region edges that are given in the puzzle. Each
@@ -54,6 +54,14 @@ given_borders=[
   (row, column) and counted from 0 at the top left. `[(1,4), (1,5)]` is the edge
   between the 5th and 6th cell of the 2nd row, `[(1,3), (2,3)]` the edge below the
   4th cell of the 2nd row.
+- `two_cell` (optional): constraints between two neighbouring cells, each written
+  as `[op, cell1, cell2]` with the cells as (row, column) like in `given_borders`:
+    - `'>'`: the digit in cell1 is greater than the digit in cell2
+    - `'<'`: the digit in cell1 is less than the digit in cell2
+    - `'o'`: a white Kropki dot, the digits differ by 1
+
+  E.g. `two_cell=[['>',(1,1),(0,1)], ['o',(4,4),(4,5)]]`: the 2nd cell of the 2nd row
+  is greater than the cell above it, the 5th and 6th cell of the 5th row differ by 1.
 - `title`, `author`, `id` (optional): only shown, they have no influence on solving.
   `id` is the puzzle's code on SudokuCoach.
 
