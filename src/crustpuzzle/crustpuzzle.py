@@ -89,7 +89,10 @@ class CrustPuzzle:
     # Technique.watches). Every change of the candidates or the solution
     # counts in n_candidate_changes; every change of the regions, the cell
     # connections or the disconnected regions in n_region_changes.
+    # Every solved digit also counts in n_solution_changes (issue #96), for a
+    # technique that reads the solution but not the other candidates.
     self.n_candidate_changes = 0
+    self.n_solution_changes = 0
     self.n_region_changes = 0
 
     # puzzle states
@@ -475,6 +478,7 @@ class CrustPuzzle:
     # set solution to d
     self.solution[i,j] = d
     self.n_candidate_changes += 1
+    self.n_solution_changes += 1
     for k in range(1,n+1):
       if k!=d:
         self.unset_candidate(i,j,k)

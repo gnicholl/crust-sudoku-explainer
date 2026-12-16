@@ -50,6 +50,10 @@ class NineDisconnectedRegions(Technique):
       difficulty=3
     )
   
+  # (issue #96) reads the regions and their disconnections only. Once the
+  # final regions are set it finds nothing any more.
+  watches = ("n_region_changes",)
+
   # for every combo of n regions (9 in a 9x9 puzzle), check if all disconnected
   def check_tech(self,puzzle):
     if puzzle.final_regions:
