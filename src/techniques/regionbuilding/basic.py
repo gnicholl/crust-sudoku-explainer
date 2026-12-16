@@ -20,6 +20,10 @@ class RegionIsComplete(Technique):
     )
     self.complete_regions = set()
     
+  # (issue #96) reads the regions and the disconnections only (and its own
+  # complete_regions, which only changes in check_tech)
+  watches = ("n_region_changes",)
+
   def check_tech(self,puzzle):
     n=puzzle.puzzle_size
     flag = False
@@ -209,6 +213,11 @@ class SharedDigits(Technique):
       difficulty=1
     )
     
+  # (issue #96) reads the solved digits, the regions and the disconnections.
+  # Once the final regions are set it finds nothing any more, so setting them
+  # needs no counter.
+  watches = ("n_solution_changes","n_region_changes")
+
   def check_tech(self,puzzle):
     flag = False
     if not puzzle.final_regions:
@@ -235,6 +244,10 @@ class SharedDigits2(Technique):
       difficulty=3
     )
     
+  # (issue #96) reads the candidates, the solved digits (counted in the
+  # candidate changes too), the regions and the disconnections
+  watches = ("n_candidate_changes","n_region_changes")
+
   def check_tech(self,puzzle):
     # the puzzle only changes right before returning, so look these up once
     big_regions = puzzle.get_big_regions()
