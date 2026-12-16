@@ -1412,12 +1412,13 @@ class CrustPuzzle:
             if new_mask in seen_states:
               continue
             seen_add(new_mask)
-            # cells still in the frontier stay there; a new neighbour can join
-            # unless some cell of the region is disconnected from it
+            # a cell can join if it is next to the region and no cell of the
+            # region is disconnected from it (also a cell that was in the
+            # frontier before this one joined)
             new_blocked = blocked | add_blocks
             Q_append((
               new_mask,
-              (frontier & ~add_mask) | (add_neighbours & ~(new_mask | new_blocked)),
+              (frontier | add_neighbours) & ~(new_mask | new_blocked),
               new_blocked,
               remaining - add_size,
             ))
