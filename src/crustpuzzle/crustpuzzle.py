@@ -64,7 +64,7 @@ class PuzzleContradiction(Exception):
 # CrustPuzzle class ############################################################
 
 class CrustPuzzle:
-  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9,given_borders=[]):
+  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9,given_borders=[],two_cell=[]):
     
     # size of the puzzle
     self.puzzle_size = puzzle_size
@@ -187,6 +187,20 @@ class CrustPuzzle:
         self.region_grid[pair[0]],
         self.region_grid[pair[1]]
       )
+      
+    # two-cell constraints
+    self.two_cell_constraints = {}
+    self.two_cell_constraints['>'] = []
+    self.two_cell_constraints['o'] = []
+    for item in two_cell:
+      if item[0]=='>':
+        self.two_cell_constraints['>'].append([item[1],item[2]])
+      elif item[0]=='<':
+        self.two_cell_constraints['>'].append([item[2],item[1]])
+      elif item[0] in ['o','O','0']:
+        self.two_cell_constraints['o'].append([item[1],item[2]])
+      else:
+        raise ValueError("two-cell constraints must be one of '>','<','o'")
           
   def min_cells(self,clue):
     if clue==0:
@@ -1111,6 +1125,46 @@ class CrustPuzzle:
               x.append(offsets[d][0])
               y.append(offsets[d][1])
     plt.scatter(x,y,color="black",s=2)
+    
+    # draw greater-than (>) sign between two cells
+    # --> make sure it's pointed the right way!!
+    for pair in self.two_cell_constraints['>']:
+      x_adj = 0
+      y_adj = 0
+      if pair[0][0] == pair[1][0]:
+        if pair[0][1] > pair[1][1]:
+          rotation = 180
+          x_adj = -0.1
+        else:
+          rotation = 0
+          x_adj = 0.05
+          
+      if pair[0][1] == pair[1][1]:
+        if pair[0][0] > pair[1][0]:
+          rotation = 90
+          y_adj = -0.1
+        else:
+          rotation = 270
+          x_adj = -0.08
+      
+      fig.axes.text(
+        (pair[0][1]+pair[1][1])/2 + x_adj, 
+        (pair[0][0]+pair[1][0])/2 + y_adj,
+        '>', ha="center", va="center", color="black", fontsize=13,
+        rotation=rotation,
+        rotation_mode='anchor',
+        zorder=3
+      )
+      
+    # draw white circles for kropki dots
+    for pair in self.two_cell_constraints['o']:
+      fig.axes.scatter(
+        (pair[0][1]+pair[1][1])/2,
+        (pair[0][0]+pair[1][0])/2,
+        facecolors="white",
+        edgecolors="black",
+        zorder=3
+      )
     
     if show:
       plt.show()

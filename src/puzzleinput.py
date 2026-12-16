@@ -7,18 +7,25 @@
 import ast
 
 
-PUZZLE_KEYS = ("top", "bottom", "left", "right", "givens", "given_borders")
+PUZZLE_KEYS = ("top", "bottom", "left", "right", "givens", "given_borders", "two_cell")
 CLUE_SIDES = ("top", "bottom", "left", "right")
 # purely informative, they have no influence on solving
 METADATA_KEYS = ("title", "author", "id")
 
 # the size of a puzzle is the number of clues per side
 DEFAULT_SIZE = 9
-SUPPORTED_SIZES = (5,6,7,8,9,)
+SUPPORTED_SIZES = (4,5,6,7,8,9,)
 
 # shown instead of missing metadata (a missing id is left out, a placeholder would say nothing)
 NO_TITLE = "Untitled puzzle"
 NO_AUTHOR = "unknown author"
+
+# allowed two-cell constraints
+# - '>','<': greater/lesser than
+# - 'o','O','0': kropki white dot (cells differ by 1)
+#   - small o would be the documented symbol, O and 0 just to protect probable typos
+#   - note: saving '.' and '*' for future black dot
+SUPPORTED_TWOCELL = ('<','>','o','O','0')
 
 
 def parse_puzzle_text(text):
@@ -109,6 +116,25 @@ def parse_puzzle_text(text):
         if (not isinstance(d,int)) or (not 0 <= d < size):
           raise ValueError(given_borders_error)
   values["given_borders"] = given_borders
+  
+  two_cell = values.get("two_cell",[])
+  two_cell_error = "'two_cell' must be a list of lists; each sublist is [op,cell1,cell2] where op is one of '<','>','o'; each cell is (i,j)"
+  if not isinstance(given_borders,list):
+    raise ValueError(two_cell_error)
+  for item in two_cell:
+    if (not isinstance(item,list)) or len(item)!=3:
+      raise ValueError(two_cell_error)
+    if item[0] not in SUPPORTED_TWOCELL:
+      raise ValueError(two_cell_error)
+    for cell in [item[1],item[2]]:
+      if (not isinstance(cell,tuple)) or len(cell)!=2:
+        raise ValueError(two_cell_error)
+      for d in cell:
+        if (not isinstance(d,int)) or (not 0 <= d < size):
+          raise ValueError(two_cell_error)
+      if abs(item[1][0] - item[2][0]) + abs(item[1][1] - item[2][1]) != 1:
+        raise ValueError("two_cell: the cells in a two-cell constraint must be adjacent")
+  values["two_cell"] = two_cell
 
   return values, metadata
 

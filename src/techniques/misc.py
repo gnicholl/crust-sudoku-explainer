@@ -108,6 +108,72 @@ class KillerCombosOutOfSpires(Technique):
         
     return False
 
+#### Two-Cell Constraints ######################################################
+
+class GreaterLesser(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Greater/Lesser: Basic Deduction",
+      difficulty=1
+    )  
+    
+  def check_tech(self,puzzle):
+    flag = False
+    for cell1,cell2 in puzzle.two_cell_constraints['>']:
+      cands1 = puzzle.get_candidate_digits(*cell1)
+      cands2 = puzzle.get_candidate_digits(*cell2)
+      min_cands2 = min(cands2)
+      max_cands1 = max(cands1)
+      for d in cands1:
+        if d <= min_cands2:
+          puzzle.unset_candidate(*cell1,d)
+          self.post_unset_candidate(*cell1,d)
+          flag = True
+      for d in cands2:
+        if d >= max_cands1:
+          puzzle.unset_candidate(*cell2,d)
+          self.post_unset_candidate(*cell2,d)
+          flag = True          
+          
+    return flag
+  
+class KropkiWhiteDot(Technique):
+  def __init__(self,difference=1):
+    super().__init__(
+      message="Kropki White Dot (diff = " + str(difference) + "): Basic Deduction",
+      difficulty=1
+    ) 
+    self.difference = 1
+    
+  def check_tech(self,puzzle):
+    flag = False
+    i = self.difference
+    for cell1,cell2 in puzzle.two_cell_constraints['o']:
+      cands1 = set(puzzle.get_candidate_digits(*cell1))
+      cands2 = set(puzzle.get_candidate_digits(*cell2))
+      for d in cands1:
+        if not (set([d+i,d-i]) & cands2):
+          puzzle.unset_candidate(*cell1,d)
+          self.post_unset_candidate(*cell1,d)
+          flag = True
+      for d in cands2:
+        if not (set([d+i,d-i]) & cands1):
+          puzzle.unset_candidate(*cell2,d)
+          self.post_unset_candidate(*cell2,d)
+          flag = True          
+          
+    return flag
+
+
+################################################################################
+
+
+
+
+
+
+
+
 
 
 
@@ -124,6 +190,8 @@ def gen_techniques():
   list_of_techniques = [
     classic.NakedSingles(), # 1
     classic.HiddenSingles(), # 1
+    GreaterLesser(), # 1
+    KropkiWhiteDot(), # 1
     classic.SolvedInRegion(), # 1
     spires.StartingSpires(), # 1
     spires.SmallClues(), # 1
@@ -230,6 +298,8 @@ def trial_techs():
   list_of_techniques = [
     classic.NakedSingles(), # 1
     classic.HiddenSingles(), # 1
+    GreaterLesser(), # 1
+    KropkiWhiteDot(), # 1
     classic.SolvedInRegion(), # 1
     spires.StartingSpires(), # 1
     spires.SmallClues(), # 1
@@ -390,6 +460,9 @@ def quick_copy(puzzle):
   puzzle_copy.right_max = puzzle.right_max.copy()
   puzzle_copy.bottom_max = puzzle.bottom_max.copy()
   puzzle_copy.spires = {key: spire.copy() for key,spire in puzzle.spires.items()}
+  puzzle_copy.two_cell_constraints = puzzle.two_cell_constraints
+  for op in puzzle.two_cell_constraints.keys():
+    puzzle_copy.two_cell_constraints[op] = puzzle.two_cell_constraints[op].copy()
   return puzzle_copy
 
 def geometric_techs():

@@ -29,6 +29,8 @@ def build_techniques(puzzle_size=9):
     classic.NakedSingles(), # 1
     classic.HiddenSingles(), # 1
     classic.SolvedInRegion(), # 1
+    misc.GreaterLesser(), # 1
+    misc.KropkiWhiteDot(), #1
     spires.StartingSpires(), # 1
     spires.SmallClues(), # 1
     spires.LastCellInSum(), # 1
