@@ -83,6 +83,15 @@ class CrustPuzzle:
     if givens is None:
       givens = "0"*puzzle_size*puzzle_size
     
+    # change counters (issue #91): a technique whose check only reads the
+    # candidates (or only the regions) remembers the counters when it found
+    # nothing, and skips its check until one of them moved (see
+    # Technique.watches). Every change of the candidates or the solution
+    # counts in n_candidate_changes; every change of the regions, the cell
+    # connections or the disconnected regions in n_region_changes.
+    self.n_candidate_changes = 0
+    self.n_region_changes = 0
+
     # puzzle states
     self.candidates = np.ones((puzzle_size,puzzle_size,puzzle_size),dtype=int)
     self.solution = np.zeros((puzzle_size,puzzle_size),dtype=int)
@@ -240,6 +249,7 @@ class CrustPuzzle:
           if R in self.disregions[i]:
             del self.disregions[i]
             self._disregion_index = None
+            self.n_region_changes += 1
             
   def get_regions(self):
     return [i+1 for i in range(len(self.regions)) if self.regions[i]]
@@ -430,6 +440,7 @@ class CrustPuzzle:
   
   def unset_candidate(self,i,j,d):
     self.candidates[i,j][d-1] = 0
+    self.n_candidate_changes += 1
     self._cand_cache.pop((i,j),None)
 
   def get_candidate_digits(self,i,j):
@@ -457,6 +468,7 @@ class CrustPuzzle:
       )
     # set solution to d
     self.solution[i,j] = d
+    self.n_candidate_changes += 1
     for k in range(1,n+1):
       if k!=d:
         self.unset_candidate(i,j,k)
@@ -541,6 +553,7 @@ class CrustPuzzle:
             self.region_candidates[i,j,idx] = 0
   
   def set_connected(self,i,j,i2,j2):
+    self.n_region_changes += 1
     self.cell_connections[i,j,i2,j2] = 1
     self.cell_connections[i2,j2,i,j] = 1
     self._neigh_cache_owner = None
@@ -552,6 +565,7 @@ class CrustPuzzle:
       self._disc_masks[self.puzzle_size*i + j] &= ~CELL_BIT[i2,j2]
     
   def set_disconnected(self,i,j,i2,j2):
+    self.n_region_changes += 1
     self.cell_connections[i,j,i2,j2] = -1
     self.cell_connections[i2,j2,i,j] = -1
     self._neigh_cache_owner = None
@@ -565,6 +579,7 @@ class CrustPuzzle:
   #def disconnect_cells(self)
     
   def disconnect_from_reg(self,coord,reg_id):
+    self.n_region_changes += 1
     
     # disconnect coord from all cells in reg_id
     for cell in self.get_region_coords(reg_id):
@@ -587,6 +602,7 @@ class CrustPuzzle:
   # create new region consisting of all cells in coords
   # --> If overlap with pre-existing regions, they are combined
   def add_region(self,coords):
+    self.n_region_changes += 1
     coords = set(coords)
     if self.regions:
       reglist = []
@@ -639,6 +655,7 @@ class CrustPuzzle:
     
         
   def del_last_reg(self):
+    self.n_region_changes += 1
     coords = self.regions[len(self.regions)-1]
     for c in coords:
       self.region_grid[c] = 0
@@ -665,6 +682,7 @@ class CrustPuzzle:
     return list(self._disregion_index_for().get(reg_id,()))
   
   def disconnect_regions(self,reg1,reg2):
+    self.n_region_changes += 1
     if reg1 == reg2:
       already_disconnected = set([reg1,reg2]) in self.disregions
     else:
@@ -706,6 +724,7 @@ class CrustPuzzle:
         
   # combine two pre-existing regions
   def combine_regions(self,reglist):
+    self.n_region_changes += 1
     # If a final region is involved, make sure it is the head region.
     # If more than one final region, throw an error.
     if self.final_regions:
@@ -774,6 +793,7 @@ class CrustPuzzle:
   def add_to_region(self, reg_id, new_coord):
     if new_coord in self.get_region_coords(reg_id):
       return
+    self.n_region_changes += 1
     
     for coord in self.get_region_coords(reg_id):
       # new cell connected to rest of region

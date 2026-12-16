@@ -50,59 +50,86 @@ class RegionIsComplete(Technique):
 
 
 ### ONE WAY OUT ################################################################
+def only_way_out(puzzle,cells):
+  # the only cell next to these cells that could still join them, or None
+  neighbours = set()
+  for cell in cells:
+    neighbours = neighbours.union(puzzle.get_avail_neighs(*cell))
+  if len(neighbours)==1:
+    return list(neighbours)[0]
+  return None
+
+def grow_through(tech,puzzle,reg_id,neigh):
+  # region reg_id takes in cell neigh (or the region neigh belongs to)
+  neigh_reg = puzzle.region_grid[neigh]
+  if neigh_reg==0:
+    puzzle.add_to_region(reg_id,neigh)
+    tech.post_add_to_region(reg_id,neigh)
+  elif neigh_reg != reg_id:
+    puzzle.combine_regions([reg_id,neigh_reg])
+    tech.post_combine_regions(reg_id,neigh_reg)
+
+# The one way out techniques take every region (sub-region) with one way out
+# in one step (issue #90). The regions are found first, so a step only lists
+# those that had one way out when it started, and each is checked again right
+# before it grows: growing an earlier one can have changed it (e.g. two
+# regions with the same way out are combined by the first of them).
+# They read nothing but the regions and the cell connections (issue #91).
+
 class OneWayOut(Technique):
+  watches = ("n_region_changes",)
+
   def __init__(self):
     super().__init__(
       message="One way out: only one possible way for region to expand",
       difficulty=1
     )
-    
+
+  def has_one_way_out(self,puzzle,reg_id):
+    thecoords = puzzle.get_region_coords(reg_id)
+    return 0 < len(thecoords) < puzzle.puzzle_size and only_way_out(puzzle,thecoords) is not None
+
   def check_tech(self,puzzle):
-    for reg_id in puzzle.get_regions():
-      if len(puzzle.get_region_coords(reg_id))<puzzle.puzzle_size:
-        neighbours = set()
-        for cell in puzzle.get_region_coords(reg_id):
-          neighbours = neighbours.union(puzzle.get_avail_neighs(*cell))
-        if len(neighbours)==1:
-          neigh = list(neighbours)[0]
-          neigh_reg = puzzle.region_grid[neigh]
-          if neigh_reg==0:
-            puzzle.add_to_region(reg_id,neigh)
-            self.post_add_to_region(reg_id,neigh)
-          elif neigh_reg != reg_id:
-            puzzle.combine_regions([reg_id,neigh_reg])
-            self.post_combine_regions(reg_id,neigh_reg)
-          return True
-    return False
+    found = [reg_id for reg_id in puzzle.get_regions() if self.has_one_way_out(puzzle,reg_id)]
+    flag = False
+    for reg_id in found:
+      if self.has_one_way_out(puzzle,reg_id):
+        grow_through(self,puzzle,reg_id,only_way_out(puzzle,puzzle.get_region_coords(reg_id)))
+        flag = True
+    return flag
 
 class OneWayOutSubregion(Technique):
+  watches = ("n_region_changes",)
+
   def __init__(self):
     super().__init__(
       message="One way out: only one possible way for sub-region to expand",
       difficulty=1
     )
-    
+
+  def subregions_with_one_way_out(self,puzzle,reg_id):
+    # the sub-regions (separate groups of cells) of region reg_id with one way out
+    thecoords = puzzle.get_region_coords(reg_id)
+    if len(thecoords)>=puzzle.puzzle_size:
+      return []
+    subgroups = get_disconnected_groups(thecoords)
+    if len(subgroups)<=1:
+      return []
+    return [g for g in subgroups if only_way_out(puzzle,g) is not None]
+
   def check_tech(self,puzzle):
-    for reg_id in puzzle.get_regions():
-      thecoords = puzzle.get_region_coords(reg_id)
-      if len(thecoords)<puzzle.puzzle_size:
-        subgroups = get_disconnected_groups(thecoords)
-        if len(subgroups)>1:
-          for g in range(len(subgroups)):
-            neighbours = set()
-            for cell in subgroups[g]:
-              neighbours = neighbours.union(puzzle.get_avail_neighs(*cell))
-            if len(neighbours)==1:
-              neigh = list(neighbours)[0]
-              neigh_reg = puzzle.region_grid[neigh]
-              if neigh_reg==0:
-                puzzle.add_to_region(reg_id,neigh)
-                self.post_add_to_region(reg_id,neigh)
-              elif neigh_reg != reg_id:
-                puzzle.combine_regions([reg_id,neigh_reg])
-                self.post_combine_regions(reg_id,neigh_reg)
-              return True
-    return False
+    found = [
+      (reg_id,g)
+      for reg_id in puzzle.get_regions()
+      for g in self.subregions_with_one_way_out(puzzle,reg_id)
+    ]
+    flag = False
+    for reg_id,g in found:
+      # (still a sub-region of its own, with one way out)
+      if g in self.subregions_with_one_way_out(puzzle,reg_id):
+        grow_through(self,puzzle,reg_id,only_way_out(puzzle,g))
+        flag = True
+    return flag
 
 class OneWayOut2(Technique):
   def __init__(self):
@@ -334,23 +361,34 @@ class NeedCellToReachDigit(Technique):
 
 
 class Surrounded(Technique):
+  # every surrounded region in one step, found first and checked again before
+  # it is combined, like the one way out techniques (issues #90, #91)
+  watches = ("n_region_changes",)
+
   def __init__(self):
     super().__init__(
       message="Surrounded: One region is surrounded on all sides by another; combine them!",
       difficulty=1
     )
-    
+
+  def surrounding_region(self,puzzle,reg_id):
+    # the region that all cells next to region reg_id belong to, or None
+    grow1_cells = get_cells_n_steps_away(puzzle,reg_id,1,{})
+    all_regs = set([puzzle.region_grid[cell] for cell in grow1_cells])
+    if len(all_regs)==1 and 0 not in all_regs:
+      return list(all_regs)[0]
+    return None
+
   def check_tech(self,puzzle):
-    for reg_id in puzzle.get_regions():
-      grow1_cells = get_cells_n_steps_away(puzzle,reg_id,1,{})
-      all_regs = set([puzzle.region_grid[cell] for cell in grow1_cells])
-      if len(all_regs)==1:
-        if 0 not in all_regs:
-          new_reg = list(all_regs)[0]
-          puzzle.combine_regions([reg_id,new_reg])
-          self.post_combine_regions(reg_id,new_reg)
-          return True
-    return False 
+    found = [reg_id for reg_id in puzzle.get_regions() if self.surrounding_region(puzzle,reg_id) is not None]
+    flag = False
+    for reg_id in found:
+      new_reg = self.surrounding_region(puzzle,reg_id)
+      if new_reg is not None:
+        puzzle.combine_regions([reg_id,new_reg])
+        self.post_combine_regions(reg_id,new_reg)
+        flag = True
+    return flag
   
 class Surrounded2(Technique):
   def __init__(self):

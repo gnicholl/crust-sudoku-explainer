@@ -9,6 +9,9 @@ from itertools import combinations
 
 # Naked Singles
 class NakedSingles(Technique):
+  # a new naked single needs a candidate to be removed first (issue #91)
+  watches = ("n_candidate_changes",)
+
   def __init__(self):
     super().__init__(
       message="Classic technique: naked singles",
@@ -195,6 +198,9 @@ class NakedTriples(Technique):
 
 # Solved in Region
 class SolvedInRegion(Technique):
+  # reads the candidates, the solution and the regions (issue #91)
+  watches = ("n_candidate_changes","n_region_changes")
+
   def __init__(self):
     super().__init__(
       message="Remove candidates: digits can't repeat in regions",
@@ -361,15 +367,20 @@ class SeenByAllPlaces(Technique):
 
 
 class HiddenSingles(Technique):
+  # reads the regions too: complete regions are houses (issue #91)
+  watches = ("n_candidate_changes","n_region_changes")
+
   def __init__(self):
     super().__init__(
       message="Classic Technique: Hidden Singles",
       difficulty=1
-    )  
-    
-  def check_tech(self,puzzle):
+    )
+
+  def find_singles(self,puzzle):
+    # (cell, digit) of every hidden single in a row, column or complete region
     n = puzzle.puzzle_size
-    
+    found = []
+
     # by row
     for r in range(n):
       d_count = sum(puzzle.candidates[r,])
@@ -378,11 +389,8 @@ class HiddenSingles(Technique):
         if d not in d_solved:
           if d_count[d-1]==1:
             c = np.where(puzzle.candidates[r,:,d-1])[0][0]
-            puzzle.solve_digit(r,c,d)
-            self.post_solved(r,c,d)
-            return True
-        
-    
+            found.append(((r,c),d))
+
     # by col
     for c in range(n):
       d_count = sum(puzzle.candidates[:,c])
@@ -391,27 +399,34 @@ class HiddenSingles(Technique):
         if d not in d_solved:
           if d_count[d-1]==1:
             r = np.where(puzzle.candidates[:,c,d-1])[0][0]
-            puzzle.solve_digit(r,c,d)
-            self.post_solved(r,c,d)
-            return True
-          
+            found.append(((r,c),d))
+
     # by region
     for reg_id in puzzle.get_regions():
       if puzzle.is_complete_region(reg_id):
         d_solved = puzzle.get_solved_in_region(reg_id)
         for d in range(1,n+1):
           if d not in d_solved:
-            d_count = 0
-            for cell in puzzle.get_region_coords(reg_id):
-              d_count = d_count + puzzle.candidates[cell][d-1]
-            if d_count==1:
-              for cell in puzzle.get_region_coords(reg_id):
-                if puzzle.is_candidate(*cell,d):
-                  puzzle.solve_digit(*cell,d)
-                  self.post_solved(*cell,d)
-                  return True
-    
-    return False  
+            cells = [cell for cell in puzzle.get_region_coords(reg_id) if puzzle.is_candidate(*cell,d)]
+            if len(cells)==1:
+              found.append((cells[0],d))
+
+    return found
+
+  def check_tech(self,puzzle):
+    # all hidden singles in one step, like naked singles (issue #90). They are
+    # all found first, so a step only lists those that were there when it
+    # started. Solving one never makes another one wrong; if two of them
+    # clash, the grid has no solution and solve_digit() says so.
+    flag = False
+    for cell,d in self.find_singles(puzzle):
+      if puzzle.solution[cell] == d:
+        # (the same single in another house)
+        continue
+      puzzle.solve_digit(*cell,d)
+      self.post_solved(*cell,d)
+      flag = True
+    return flag
 
 
 
