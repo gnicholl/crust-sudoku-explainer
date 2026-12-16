@@ -1,0 +1,10 @@
+title="Inside Crust #2"
+author="Raumplaner"
+id="JguQ"
+top=[12,2,4,9,18,8,7,1,20]
+bottom=[13,3,5,19,2,1,13,6,25]
+left=[24,1,8,10,9,4,14,19,7]
+right=[21,9,12,13,12,2,3,1,14]
+given_borders=[
+   [(4, 4), (4, 5)]
+]
