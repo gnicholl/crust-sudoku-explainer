@@ -11,6 +11,10 @@ For lack of a better term, I've been calling this unknown-length
 killer cage a "spire". A great deal of the crust techniques will be based around these spires.
 Specifically determining the "height" of each spire as well as the valid digits given
 possible killer combinations.
+The descriptions and examples are for a 9×9 puzzle: regions of 9 cells, digits 1 to 9, and 45 as
+the sum of every row, column and region (the "house total"). A puzzle of size n has regions of
+n cells, digits 1 to n and a house total of 1+2+...+n, e.g. 21 for a 6×6 puzzle.
+
 I list those implemented here with difficulty level in brackets:
 
 * Starting Spires (1)
@@ -36,7 +40,7 @@ I list those implemented here with difficulty level in brackets:
 	* Height h is impossible if the cell at height h+1 is in the same region.
 	* The spire only ends where its line leaves the region, so if the next cell is in the region too, the spire carries on.
 * Spires Must Meet (3)
-	* If the clues for spires on opposite ends of a column or row add to 45, then they must meet in the middle. You can use this to argue that one or both of the spires must extend higher.
+	* If the clues for spires on opposite ends of a column or row add to the house total (45), then they must meet in the middle. You can use this to argue that one or both of the spires must extend higher.
 * Small Clues In Corners (5)
 	* when two small-valued clues (3,4,5) are on different sides in the same corner, you can spot short forcing chains
 	* e.g. 3 at the bottom of C1 and 3 on the left of R8. If the C1 spire were 2 long, R9C1 + R8C1 = 3 would be 1 and 2, and R8C1 couldn't be 3 alone, so the R8 spire would be 2 long too: R8C1 + R8C2 = 3. Then R9C1, R8C1 and R8C2 are all in the same region, but R9C1 and R8C2 would both be 3 minus R8C1. So the C1 spire is 1 long and R9C1 = 3. The same works with 4 (1+3) and 5 (1+4 or 2+3), with the clues the other way round (C2 and R9) and in every corner.
@@ -46,9 +50,10 @@ I list those implemented here with difficulty level in brackets:
 	* a 5 spire that is at least 2 long and next to a 3 or 4 spire, where the only free neighbours of the 5's two cells are the first two cells of the 3/4 spire. The 5's region has to grow through these cells. If the 3/4 spire were 2 long (1+2 or 1+3), all four cells would be in the same region, but every pair of digits making 5 (1+4, 2+3) shares a digit with them. So the 3/4 spire is 1 long: its first cell is the clue.
 	* again, only used in kpkp's "slice me nice" puzzle
 * Last Cell Out of Spire (5)
-	* region has 8 cells with spire clues adding to X, where X<45. The 9th cell must be 45-X.
+	* a region is one cell short of complete, and all its cells are in the spires from one side, whose clues add to X, less than the house total. The missing cell can't be in one of these spires, so it is (house total) - X: no cell of the region can be that digit, and the spires can't grow any further.
+	* e.g. a region of 8 cells, all in the spires of 20 and 17 on the left of R1 and R2: the 9th cell is 45 - 20 - 17 = 8, so the region has no other 8.
 * Minimum Cells Out of Spire (5)
-	* the spire clues for a region adding to <45 restricts how high each spire can be.
+	* the spire clues for a region adding to less than the house total restricts how high each spire can be.
 * Corner Sums (5)
 	* Looking at a region sitting in the corner, so that there are spire clues on two sides of it. For every rectangle within the region and sittin on the two borders of the puzzle, if the sum of spire clues on one side is larger, then one of its spires must be taller.
 
@@ -83,25 +88,25 @@ There are a few different ways we use killer combos:
 * Killer Combos In Spire (3/5/7/9)
 	* this is the most basic one: consider combos within a single spire and eliminates digits from the spire if don't match any combos.
 * Killer Combos In Between Spires (3/5/7/9)
-	* the cells in between two spires across from each other in the same row/column (the "sandwich") hold the digits that are in neither spire, so they must sum to 45 minus both clues. So we can apply killer combinations on this middle area.
+	* the cells in between two spires across from each other in the same row/column (the "sandwich") hold the digits that are in neither spire, so they must sum to the house total (45) minus both clues. So we can apply killer combinations on this middle area.
 	* the heights of the spires don't need to be known: every possible pair of heights gives a sandwich of its own size, and a cell beyond the maximum height of both spires is in the sandwich either way. Such a cell can only hold a digit that fits a killer combo of one of these sandwiches.
 	* e.g. column 8 with 15 at the top (at most 3 cells) and 24 at the bottom (at most 4 cells): the sandwich sums to 45 - 15 - 24 = 6 and has 2 to 4 cells, so its combos are (1,5), (2,4) and (1,2,3). R4C8 is in the sandwich whatever the heights, so it can't be 6 or more.
 	* the number of combos counted for the difficulty is summed over all possible sandwiches.
-	* this also works with a clue on only one end of the row/column: the cells beyond that spire sum to 45 minus its clue (the end without a clue counts as a spire of height 0).
+	* this also works with a clue on only one end of the row/column: the cells beyond that spire sum to the house total minus its clue (the end without a clue counts as a spire of height 0).
 	* e.g. row 8 with 20 on the left and no clue on the right, where the left spire is R8C1-3 and R8C8-9 are 6 and 1: R8C4-7 sum to 45 - 20 - 6 - 1 = 18. With R8C6 = 2 and R8C5, R8C7 both from 3, 4, 5, those two add up to at most 9, so R8C4 is at least 18 - 2 - 9 = 7 and can't be 5.
 * Blind Spot Sums (3/5/7/9)
-	* in a complete region the height of every spire starting in it is known: it runs until the line leaves the region. Looking from one side, the region's cells outside that side's spires (its "blind spots") hold the remaining digits, so they sum to 45 minus that side's clues. So we can apply killer combinations on the blind spots.
+	* in a complete region the height of every spire starting in it is known: it runs until the line leaves the region. Looking from one side, the region's cells outside that side's spires (its "blind spots") hold the remaining digits, so they sum to the house total (45) minus that side's clues. So we can apply killer combinations on the blind spots.
 	* e.g. a complete region of R1C1-4, R2C1-2 and R3C1-3 with 25, 0 and 15 on the left: R2C1-2 (the spire without a clue) sum to 45 - 25 - 15 = 5, so they are (1,4) or (2,3).
 * Blind Spot Max (5)
-	* the same for a region that isn't complete yet: the spires starting in it use up their clues of the region's 45. The region's cells that can't be in one of these spires (beyond their maximum height, or in lines without such a spire) sum to at most the rest.
+	* the same for a region that isn't complete yet: the spires starting in it use up their clues of the region's house total. The region's cells that can't be in one of these spires (beyond their maximum height, or in lines without such a spire) sum to at most the rest.
 	* this holds whatever cells the region still gets: a cell that turns out to be in a spire whose first cell joins the region later is paid for by that spire's clue.
 	* e.g. a region with 20 and 20 on the right of R8 and R9 that also has R7C8 (R7 has no clue on the right): R7C8 is at most 45 - 20 - 20 = 5.
 * Spire Overlap Sums (3/5/7/9)
-	* the rule of 45 for spires from different sides of a complete region. Adding up their clues counts every cell of the region once per spire it is in: a cell where a row spire crosses a column spire counts twice, a cell in none of them not at all. As the region's digits sum to 45, the crossing cells minus the cells in none of the spires equal the clues minus 45.
+	* the rule of 45 for spires from different sides of a complete region. Adding up their clues counts every cell of the region once per spire it is in: a cell where a row spire crosses a column spire counts twice, a cell in none of them not at all. As the region's digits sum to the house total (45), the crossing cells minus the cells in none of the spires equal the clues minus the house total.
 	* e.g. a complete region of R7C4 + R8C1-4 + R9C1-4 with 24 on the left of R8 and 22 at the bottom of C4: they cross at R8C4, and R9C1-3 are in neither. So R8C4 - (R9C1+R9C2+R9C3) = 24 + 22 - 45 = 1. R9C1-3 are at least 1+2+3, so R8C4 is at least 7, and as R8C4 is at most 9, R9C1-3 are 1+2+3, 1+2+4, 1+2+5 or 1+3+4.
 	* the number of combos counted for the difficulty is the number of ways to pick the digits of the crossing cells and of the cells in none of the spires.
 * Spire Overlap Minimum (5)
-	* the same for a region that isn't complete yet. The cells in none of the spires aren't known yet, but they sum to at least 0, so the crossing cells sum to at least the clues minus 45.
+	* the same for a region that isn't complete yet. The cells in none of the spires aren't known yet, but they sum to at least 0, so the crossing cells sum to at least the clues minus the house total.
 	* only used when it's clear which cells are crossing cells: every cell that two of the spires can reach (within their maximum heights) must already be in them (within their minimum heights).
 	* e.g. in Crust of Void III, the region with 20 on the right of R1 and R2 and 20 at the top of C8 (each spire at least 3 long) has R1C8 + R2C8 ≥ 20 + 20 + 20 - 45 = 15, so both are 6, 7, 8 or 9.
 * Spire Overlap Minimum in a line (7)
