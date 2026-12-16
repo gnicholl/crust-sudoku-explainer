@@ -119,7 +119,7 @@ def parse_puzzle_text(text):
   
   two_cell = values.get("two_cell",[])
   two_cell_error = "'two_cell' must be a list of lists; each sublist is [op,cell1,cell2] where op is one of '<','>','o'; each cell is (i,j)"
-  if not isinstance(given_borders,list):
+  if not isinstance(two_cell,list):
     raise ValueError(two_cell_error)
   for item in two_cell:
     if (not isinstance(item,list)) or len(item)!=3:
@@ -140,13 +140,18 @@ def parse_puzzle_text(text):
 
 
 def puzzle_tags(values):
-  # tags describing the puzzle, shown as #size9 #givens #borders in the lists of puzzles
+  # tags describing the puzzle, shown as #size9 #givens #borders #gt #kropki in the lists of puzzles
   # (values as returned by parse_puzzle_text, so they are already checked)
   tags = ["size" + str(len(values["top"]))]
   if any(d != "0" for d in values["givens"]):
     tags.append("givens")
   if values["given_borders"]:
     tags.append("borders")
+  ops = {item[0] for item in values["two_cell"]}
+  if ops & {"<", ">"}:
+    tags.append("gt")
+  if ops & {"o", "O", "0"}:
+    tags.append("kropki")
   return tags
 
 

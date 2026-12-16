@@ -1055,6 +1055,15 @@ class CrustPuzzle:
       self.need_to_update_paths = False
     return self._path_queries
 
+  def __getstate__(self):
+    # Copies and pickles leave out the GrowthPathQueries: its unfinished
+    # searches are generators, which can't be copied (issue #86, the step
+    # back of the web app copies the puzzle before every step).
+    # path_queries() makes a new one when it is needed.
+    state = self.__dict__.copy()
+    state["_path_queries"] = None
+    return state
+
   def draw(self,show=True):
     plt.close('all')
     n = self.puzzle_size

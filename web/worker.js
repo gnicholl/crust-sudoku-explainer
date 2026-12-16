@@ -206,8 +206,9 @@ self.onmessage = async (event) => {
       post("finished", call("web_solve", Boolean(liveGrid)));
     }
   } catch (error) {
-    // python errors (e.g. a badly formatted puzzle) end up here
-    post("error", { message: pythonErrorMessage(error) });
+    // python errors (e.g. a badly formatted puzzle) end up here,
+    // the action tells the page whether the input could not be read ("load")
+    post("error", { message: pythonErrorMessage(error), action });
   }
 };
 

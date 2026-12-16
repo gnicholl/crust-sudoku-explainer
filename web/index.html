@@ -52,6 +52,12 @@
     }
     label { display: block; font-weight: 600; margin-bottom: 6px; }
     .hint { color: var(--muted); font-size: 0.85rem; margin: 6px 0 0; }
+    .format-help { margin-top: 6px; font-size: 0.85rem; }
+    .format-help summary { cursor: pointer; color: var(--accent); }
+    .format-help table { font-size: 0.8rem; margin-top: 6px; }
+    .format-help th { font-weight: normal; vertical-align: top; padding-left: 0; }
+    .format-help td code:not(.inline) { display: block; margin-top: 2px; color: var(--muted); overflow-wrap: anywhere; }
+    .status .link-button { margin: 0 0 0 6px; font-weight: normal; }
     textarea {
       width: 100%;
       min-height: 170px;
@@ -201,12 +207,46 @@
       <textarea id="puzzle" spellcheck="false"></textarea>
       <p class="hint">
         Clues from left to right (top/bottom) or top to bottom (left/right), 0 = no clue.
-        Optional: <code>givens="…"</code> with one digit per cell (81 for 9×9), row by row, 0 = empty.
-        Optional: <code>given_borders=[[(r,c),(r,c)], …]</code> with pairs of neighbouring cells that a region edge
-        runs between, row and column counted from 0 at the top left, e.g. <code>[[(0,2),(0,3)]]</code>.
-        Optional and only shown: <code>title="…"</code>, <code>author="…"</code>, <code>id="…"</code>.
-        Everything after <code>#</code> is ignored, e.g. to comment out a line.
+        Everything after <code>#</code> is ignored.
       </p>
+      <details class="format-help" id="format-help">
+        <summary>Input format</summary>
+        <table>
+          <tbody>
+            <tr>
+              <th scope="row"><code>top</code>, <code>bottom</code>, <code>left</code>, <code>right</code></th>
+              <td>the clues, 0 = no clue; 4 to 9 per side, the same number on every side
+                <code>[0,5,0,12,0,0,0,0,0]</code></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>givens</code></th>
+              <td>optional: one digit per cell (81 for 9×9), row by row, 0 = empty
+                <code>"000900000…"</code></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>given_borders</code></th>
+              <td>optional: pairs of neighbouring cells with a region edge between them
+                <code>[[(0,2),(0,3)], …]</code></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>two_cell</code></th>
+              <td>optional: <code class="inline">[op, cell, cell]</code> with op <code class="inline">'&gt;'</code>
+                or <code class="inline">'&lt;'</code> (the first cell is greater or less) or
+                <code class="inline">'o'</code> (white Kropki dot, the digits differ by 1)
+                <code>[['&gt;',(1,1),(0,1)], …]</code></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>title</code>, <code>author</code>, <code>id</code></th>
+              <td>optional, only shown
+                <code>title="Classic Crust 6"</code></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="hint">
+          A cell is <code>(row, column)</code>, counted from 0 at the top left.
+          More in the <a href="docs/#puzzle-format">documentation</a>.
+        </p>
+      </details>
       <div class="buttons">
         <button id="solve" class="primary" disabled>Solve</button>
         <button id="step" disabled>One step</button>
@@ -325,7 +365,7 @@
     return "by " + (info.author || NO_AUTHOR);
   }
 
-  // tags such as "size9", "givens" and "borders" (see puzzle_tags in src/puzzleinput.py), shown as #size9
+  // tags such as "size9", "givens", "borders", "gt" and "kropki" (see puzzle_tags in src/puzzleinput.py), shown as #size9
   function tagsOf(entry) {
     return Array.isArray(entry.tags) ? entry.tags : [];
   }
@@ -545,6 +585,21 @@
     el("status").className = "status" + (kind ? " " + kind : "");
   }
 
+  // after an error in the input: a link that opens the format reference below the input field
+  function addFormatHelpLink() {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "link-button";
+    button.textContent = "Show input format";
+    button.addEventListener("click", () => {
+      const help = el("format-help");
+      help.open = true;
+      help.scrollIntoView({ block: "nearest" });
+      help.querySelector("summary").focus();
+    });
+    el("status").append(button);
+  }
+
   function updateButtons() {
     solveButton.disabled = !isReady || isBusy;
     stepButton.disabled = !isReady || isBusy;
@@ -723,6 +778,8 @@
         canStepBack = false;
         setBusy(false);
         setStatus("Error: " + msg.message, "error");
+        // an error while loading means the input could not be read
+        if (msg.action === "load") addFormatHelpLink();
         break;
     }
   }
