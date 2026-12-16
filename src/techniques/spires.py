@@ -231,6 +231,9 @@ class HeightKnown(Technique):
       difficulty=1
     )
     
+  # (issue #94) reads the heights and the borders only
+  watches = ("n_spire_changes","n_region_changes")
+
   def check_tech(self,puzzle):
     flag = False
     for side,i in puzzle.spires.keys():
@@ -261,6 +264,9 @@ class HeightKnown2(Technique):
       difficulty=1
     )  
     
+  # (issue #94) reads the heights and the borders only
+  watches = ("n_spire_changes","n_region_changes")
+
   def check_tech(self,puzzle):
     flag = False
     for side,i in puzzle.spires.keys():
@@ -359,6 +365,10 @@ class KillerCombosAdjustHeight(Technique):
       difficulty=1
     )
     
+  # (issue #94) reads the killer combos of each height, which update_spire()
+  # first narrows down to the current candidates and heights
+  watches = ("n_candidate_changes","n_spire_changes")
+
   def check_tech(self,puzzle):
     flag = False
     for side,i in puzzle.spires.keys():
@@ -497,9 +507,17 @@ class KillerCombosInSpire(Technique):
     else:
       raise ValueError("KillerCombosInSpire(): difficulty is 3, 5 or 7")
     
+  # (issue #94) reads the candidates, the solution, the heights and killer
+  # combos, and the region of the spire (for the digits solved in it)
+  watches = ("n_candidate_changes","n_region_changes","n_spire_changes")
+
   def check_tech(self,puzzle):
     flag = False
     for side,i in puzzle.spires.keys():
+      # a solved spire has nothing left to remove (a wrong sum is a
+      # contradiction that KillerCombosAdjustHeight finds)
+      if puzzle.is_spire_solved(side,i):
+        continue
       
       puzzle.update_spire(side,i)
       thespire = puzzle.spires[(side,i)]
@@ -520,7 +538,7 @@ class KillerCombosInSpire(Technique):
             else:
               rm_combos.append(combo)
           if rm_combos:
-            thespire.killer_combos[L] = keep_combos
+            thespire.set_combos(L,keep_combos)
             self.post_rm_killer_combos(side,i,rm_combos)
             flag = True
         
@@ -539,7 +557,7 @@ class KillerCombosInSpire(Technique):
             else:
               rm_combos.append(combo)
           if rm_combos:
-            thespire.killer_combos[L] = keep_combos
+            thespire.set_combos(L,keep_combos)
             self.post_rm_killer_combos(side,i,rm_combos)
             flag = True
               
@@ -606,10 +624,20 @@ class KillerLockedDigits(Technique):
     else:
       raise ValueError("KillerLockedDigits(): difficulty is 3, 5 or 7")
     
+  # (issue #94) reads the killer combos, the max height and the spire's
+  # region. It also reads the candidates, but only to skip digits that are
+  # gone already: as candidates are never added back, removing more of them
+  # can't give it something to find.
+  watches = ("n_region_changes","n_spire_changes")
+
   def check_tech(self,puzzle):
     flag = False
     
     for side,i in puzzle.spires.keys():
+      # the digits of a solved spire are already gone from its row/column
+      # and region (solve_digit, Solved in Region)
+      if puzzle.is_spire_solved(side,i):
+        continue
       
       thespire = puzzle.spires[(side,i)]
       
@@ -746,11 +774,11 @@ class KillerForcing(Technique):
                   for cell in kcells
                 ])
                 if len(thecandidates) < k:
-                  thespire.killer_combos[height] = [
+                  thespire.set_combos(height,[
                     item
                     for item in thespire.killer_combos[height]
                     if item != combo
-                  ]
+                  ])
                   self.post_rm_killer_combos(side,i,[combo])
                   return True
         
@@ -942,7 +970,7 @@ class KillerComboCombos(Technique):
                         else:
                           rm_combos.append(item)
                       if rm_combos:
-                        spire1.killer_combos[L] = keep_combos
+                        spire1.set_combos(L,keep_combos)
                         self.post_rm_killer_combos(*region_spires[j],rm_combos)
                     flag = True
                     
@@ -956,7 +984,7 @@ class KillerComboCombos(Technique):
                         else:
                           rm_combos.append(item)
                       if rm_combos:
-                        spire2.killer_combos[L] = keep_combos
+                        spire2.set_combos(L,keep_combos)
                         self.post_rm_killer_combos(*region_spires[k],rm_combos)
                     flag = True
                         
@@ -1043,7 +1071,7 @@ class KillerCombosCrossing(Technique):
               keep_combos = [combo for combo in spire.killer_combos[L] if (L,frozenset(combo)) in fits]
               rm_combos = [combo for combo in spire.killer_combos[L] if (L,frozenset(combo)) not in fits]
               if rm_combos:
-                spire.killer_combos[L] = keep_combos
+                spire.set_combos(L,keep_combos)
                 self.post_rm_killer_combos(*key,rm_combos)
                 flag = True
           if flag:
@@ -1110,7 +1138,7 @@ class KillerComboCombos2(Technique):
                   else:
                     rm_combos.append(item)
                 if rm_combos:
-                  spire1.killer_combos[L] = keep_combos
+                  spire1.set_combos(L,keep_combos)
                   self.post_rm_killer_combos(side,i,rm_combos)
               flag = True
                     
@@ -1124,7 +1152,7 @@ class KillerComboCombos2(Technique):
                   else:
                     rm_combos.append(item)
                 if rm_combos:
-                  spire2.killer_combos[L] = keep_combos
+                  spire2.set_combos(L,keep_combos)
                   self.post_rm_killer_combos(oppside,i,rm_combos)
               flag = True
                   
@@ -1549,7 +1577,7 @@ class SpireOverlapMinSumsInLine(Technique):
               else:
                 rm_combos.append(combo)
             if rm_combos:
-              thespire.killer_combos[L] = keep_combos
+              thespire.set_combos(L,keep_combos)
               self.post_rm_killer_combos(side,i,rm_combos)
               flag = True
 
@@ -1741,7 +1769,7 @@ class KillerInteractions(Technique):
                       if item not in all_valid_combos[k]
                     ]
                     if rm_combos:
-                      thespire.killer_combos[L] = keep_combos
+                      thespire.set_combos(L,keep_combos)
                       self.post_rm_killer_combos(*spire_combo[k],rm_combos)
                       flag = True
                     

@@ -251,6 +251,12 @@ class CrustPuzzle:
             self._disregion_index = None
             self.n_region_changes += 1
             
+  # change counter of the spires (issue #94): every change of a spire's
+  # height or killer combos, see Spire.n_changes and Technique.watches
+  @property
+  def n_spire_changes(self):
+    return sum(spire.n_changes for spire in self.spires.values())
+
   def get_regions(self):
     return [i+1 for i in range(len(self.regions)) if self.regions[i]]
   
@@ -1525,6 +1531,9 @@ class Spire:
     ]
     self.min_len = min_len
     self.max_len = max_len
+    # counts every change of the heights and the killer combos (issue #94,
+    # see CrustPuzzle.n_spire_changes)
+    self.n_changes = 0
     
     self.allowed_digits = set()
     for digs in self.cell_candidates:
@@ -1576,7 +1585,14 @@ class Spire:
           return set()
     return missing_digs
   
+  def set_combos(self,L,combos):
+    # the only way to change the killer combos of a height from outside, so
+    # that n_changes counts it
+    self.killer_combos[L] = combos
+    self.n_changes += 1
+
   def filter_combos(self):
+    self.n_changes += 1
     for L in self.killer_combos.keys():
       self.killer_combos[L] = [
         combo
@@ -1589,6 +1605,7 @@ class Spire:
   
   def set_min(self,new_min):
     if new_min > self.min_len:
+      self.n_changes += 1
       for L in range(self.min_len,new_min):
         if L in self.killer_combos.keys():
           del self.killer_combos[L]
@@ -1599,6 +1616,7 @@ class Spire:
     
   def set_max(self,new_max):
     if new_max < self.max_len:
+      self.n_changes += 1
       for L in range(new_max+1,self.max_len+1):
         if L in self.killer_combos.keys():
           del self.killer_combos[L]
@@ -1623,6 +1641,7 @@ class Spire:
     return self.killer_combos.keys()
   
   def remove_length(self,L):
+    self.n_changes += 1
     del self.killer_combos[L]
     
   def get_min(self):
