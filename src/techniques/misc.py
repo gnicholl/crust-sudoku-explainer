@@ -370,7 +370,7 @@ def quick_copy(puzzle):
   puzzle_copy._disc_masks_owner = None
   puzzle_copy._disregion_index = None
   puzzle_copy._disregion_index_owner = None
-  puzzle_copy.growth_paths = {}
+  puzzle_copy._path_queries = None
   puzzle_copy.need_to_update_paths = True
   puzzle_copy.need_to_run_geoforcing = True
   puzzle_copy.candidates = puzzle.candidates.copy()

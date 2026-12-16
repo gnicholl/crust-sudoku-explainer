@@ -35,7 +35,8 @@ So whenever you see "region" you can typically assume it also applies to a singl
 * One Possible Growth Path (3)
 	* There's only one possible way for a region to grow to 9 cells.
 * All Paths Lead Through (3)
-	* The solver lists every way a region could grow to 9 cells (its "growth paths", see Path Checking below). If another region is part of every one of these paths, the two regions are connected.
+	* The ways a region could grow to 9 cells are its "growth paths" (see Path Checking below). If another region is part of every one of these paths, the two regions are connected.
+	* the solver doesn't list every path for this: it looks for one path that avoids the other region. If there is none, the other region is in every path.
 	* e.g. a region in a corner whose only way out goes past a cell of another region: whichever way it grows, it takes that region along.
 	* every pair found in the same step is combined at once.
 * Only Digit in Reach (5)
@@ -88,10 +89,10 @@ The difficulty is then based on the number of naive growth paths as such:
 Difficulty 9 for a human in practice would essentially equate to trial and error (imagine
 having to check 50 different paths). 
 
-By needing to generate all naive paths up front,
-it creates a bit of a computational bottleneck. In puzzles where the spires don't 
-give you a lot of region information, the solver can be rather slow in the beginning.
-There might be a better/faster way of doing things.
+The solver doesn't list every growth path up front (in an open grid that can be hundreds of
+thousands per region). Each question is answered by a search that stops as soon as the answer is
+known: e.g. "are there at most 5 naive paths between these two regions?" stops at the 6th path,
+and only paths through the other region are looked at.
 
 To invalidate paths I use the following logic rules for all difficulty levels:
 
