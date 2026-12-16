@@ -1,0 +1,7 @@
+title="Chaos Crust #7"
+author="Raumplaner"
+id="CQRw"
+top=[17,1,6,28,19,9,10,5,23]
+bottom=[24,7,3,6,1,18,27,4,22]
+left=[3,16,6,1,10,2,9,8,26]
+right=[14,3,4,15,17,1,15,6,6]
