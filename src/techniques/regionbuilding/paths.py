@@ -293,6 +293,65 @@ def blind_spot_sum_invalid(puzzle,hyp_reg):
 
 
 
+# The results of the path checks for one puzzle state, by (cells of the
+# region with the path, check).
+# Performance: PathChecking(3), (5) and (7) and HeightChecking run on the same
+# puzzle state one after the other, and check many of the same paths again
+# (the higher levels look at the paths of the lower ones too): more than
+# half of all checks were repeats. The results are kept until the state
+# changes.
+_path_check_state = None
+_path_check_results = {}
+
+def path_check_state(puzzle):
+  # everything the path checks read from the puzzle, to see if it changed
+  # (copies: the lists and arrays of the puzzle change in place)
+  return (
+    puzzle.puzzle_size,
+    tuple(puzzle.top), tuple(puzzle.bottom), tuple(puzzle.left), tuple(puzzle.right),
+    puzzle.candidates.tobytes(),
+    puzzle.region_grid.tobytes(),
+    puzzle.cell_connections.tobytes(),
+    [set(pair) for pair in puzzle.disregions],
+    tuple(puzzle.top_min), tuple(puzzle.top_max),
+    tuple(puzzle.bottom_min), tuple(puzzle.bottom_max),
+    tuple(puzzle.left_min), tuple(puzzle.left_max),
+    tuple(puzzle.right_min), tuple(puzzle.right_max),
+    [
+      (key, spire.min_len, spire.max_len, {L: list(combos) for L,combos in spire.killer_combos.items()})
+      for key,spire in puzzle.spires.items()
+    ],
+  )
+
+def valid_paths(puzzle,reg_id,naive_paths,check_funcs):
+  # The paths (bitmasks, see GrowthPathQueries) that pass all the checks,
+  # as sets of cells. A path fails a check if the region with the path's
+  # cells is invalid.
+  global _path_check_state, _path_check_results
+  state = path_check_state(puzzle)
+  if state != _path_check_state:
+    _path_check_state = state
+    _path_check_results = {}
+  results = _path_check_results
+  reg_coords = puzzle.get_region_coords(reg_id)
+  reg_mask = cells_to_mask(reg_coords)
+  valid = []
+  for path in naive_paths:
+    cells = mask_to_cells(path)
+    hyp_reg = cells.union(reg_coords)
+    hyp_mask = path | reg_mask
+    for func in check_funcs:
+      key = (hyp_mask,func)
+      invalid = results.get(key)
+      if invalid is None:
+        invalid = results[key] = bool(func(puzzle,hyp_reg))
+      if invalid:
+        break
+    else:
+      valid.append(cells)
+  return valid
+
+
 class PathChecking(Technique):
   def __init__(self,difficulty):
     super().__init__(
@@ -323,14 +382,7 @@ class PathChecking(Technique):
     return False
   
   def get_valid_paths(self,puzzle,reg_id,naive_paths):
-    # naive_paths are bitmasks (see GrowthPathQueries); the valid ones are returned as sets of cells
-    reg_coords = puzzle.get_region_coords(reg_id)
-    cell_paths = [mask_to_cells(path) for path in naive_paths]
-    return [
-      path
-      for path in cell_paths
-      if not self.apply_path_checks(puzzle,path.union(reg_coords))
-    ]
+    return valid_paths(puzzle,reg_id,naive_paths,self.check_funcs)
     
   def check_tech(self,puzzle):
     flag = False
@@ -411,14 +463,7 @@ class HeightChecking(Technique):
     return False
   
   def get_valid_paths(self,puzzle,reg_id,naive_paths):
-    # naive_paths are bitmasks (see GrowthPathQueries); the valid ones are returned as sets of cells
-    reg_coords = puzzle.get_region_coords(reg_id)
-    cell_paths = [mask_to_cells(path) for path in naive_paths]
-    return [
-      path
-      for path in cell_paths
-      if not self.apply_path_checks(puzzle,path.union(reg_coords))
-    ]
+    return valid_paths(puzzle,reg_id,naive_paths,self.check_funcs)
     
   def check_tech(self,puzzle):
     flag = False
