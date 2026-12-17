@@ -456,6 +456,37 @@ class SmotheredFives(Technique):
 
 
 
+def digits_fit_distinct(cell_cands):
+  # can every cell get a digit of its own from its candidates? (a bipartite
+  # matching of cells to digits, grown one cell at a time)
+  cell_of_digit = {}
+
+  def assign(k, seen):
+    for d in cell_cands[k]:
+      if d in seen:
+        continue
+      seen.add(d)
+      if d not in cell_of_digit or assign(cell_of_digit[d], seen):
+        cell_of_digit[d] = k
+        return True
+    return False
+
+  return all(assign(k, set()) for k in range(len(cell_cands)))
+
+
+def spire_region_cells(puzzle, spire_cells):
+  # the cells that are in one region with the spire if these are its cells:
+  # the spire's cells and every region they touch
+  cells = set()
+  for cell in spire_cells:
+    reg_id = puzzle.region_grid[cell]
+    if reg_id:
+      cells |= set(puzzle.get_region_coords(reg_id))
+    else:
+      cells.add(cell)
+  return cells
+
+
 def is_valid_combo(combo, cell_cands):
 
         n = len(cell_cands)
@@ -543,7 +574,12 @@ class KillerCombosInSpire(Technique):
             flag = True
         
           
-        # step 2: remove invalid killer combos based on candidates in cells
+        # step 2: remove invalid killer combos based on candidates in cells.
+        # The spire is one region with the other cells of the regions its
+        # cells are in, so these cells need digits outside the combo (issue
+        # #95). E.g. Spicy Dessert: the 8 on the left of R5 is 3+5, 1+2+5 or
+        # 1+3+4, and R5C1-2 are in one region with R4C1. R4C1 and R5C1 are
+        # 1 and 5, so 1+2+5 would leave nothing for R4C1.
         for L in thespire.get_cur_lengths():
           keep_combos = []
           rm_combos = []
@@ -551,8 +587,10 @@ class KillerCombosInSpire(Technique):
             set(puzzle.get_candidate_digits(*thecoords[j]))
             for j in range(L)
           ]
+          other_cells = spire_region_cells(puzzle,thecoords[:L]) - set(thecoords[:L])
+          other_cands = [set(puzzle.get_candidate_digits(*cell)) for cell in other_cells]
           for combo in thespire.killer_combos[L]:
-            if is_valid_combo(combo,thecands):
+            if is_valid_combo(combo,thecands) and digits_fit_distinct([digs - combo for digs in other_cands]):
               keep_combos.append(combo)
             else:
               rm_combos.append(combo)
