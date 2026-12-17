@@ -933,12 +933,24 @@ def grow_mask(start,allowed,neighbour_masks):
 
 
 class EnclosedAreas(Technique):
-  def __init__(self):
+  def __init__(self,difficulty=3):
     super().__init__(
       message="Enclosed Areas: if the region took this cell, the cells it cuts off would have to join it as well => impossible",
-      difficulty=3
+      difficulty=difficulty
     )
-    
+    if difficulty==3:
+      self.complete_region_checks = []
+    elif difficulty==5:
+      # Issue #101: the cells the region would have to take can make it
+      # complete. Its digits and sums are then known to be checked like
+      # those of a growth path (see PathChecking(5)), e.g. the 10 at the top
+      # of C7 taking R3C7 of the 20 on the right of R3 cuts off R1-2C8-9, so
+      # the region would be the whole box, but its blind spots R1-3C8 can't
+      # sum to 45-10-10 = 25.
+      self.complete_region_checks = [min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
+    else:
+      raise ValueError("bad!")
+
   def forced_region(self,puzzle,hyp_mask):
     # The cells the region must have if it has the cells of hyp_mask, or
     # None if that is impossible.
@@ -999,8 +1011,14 @@ class EnclosedAreas(Technique):
         return True
     # a spire starting in it would be taller than its maximum height
     # (the region can only grow, so the spire can only get taller)
-    return spire_too_tall(puzzle,mask_to_cells(region_mask))
-    
+    cells = mask_to_cells(region_mask)
+    if spire_too_tall(puzzle,cells):
+      return True
+    # a complete region can't grow any more, so it is the final region
+    if self.complete_region_checks and region_mask.bit_count() == puzzle.puzzle_size:
+      return any(func(puzzle,cells) for func in self.complete_region_checks)
+    return False
+
   def check_tech(self,puzzle):
     for reg_id in puzzle.get_regions():
       if len(puzzle.get_region_coords(reg_id)) >= puzzle.puzzle_size:

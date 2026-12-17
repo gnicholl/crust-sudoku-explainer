@@ -1363,6 +1363,228 @@ class KillerCombosInBetweenSpires(Technique):
 
 
 
+def line_cages(puzzle,line_cells):
+  # The sums known inside a row/column from complete regions (issue #101):
+  # region sum cages (see region_sum_cages) whose cells all lie in the line
+  # and all count the same, as (cells, sum). Weight -1 (e.g. blind spots):
+  # the cells sum to -target. Weight +1 (crossing cells): they sum to target.
+  line_set = set(line_cells)
+  cages = []
+  for reg_id in puzzle.get_completed_regions():
+    coords = set(puzzle.get_region_coords(reg_id))
+    if coords.isdisjoint(line_set):
+      continue
+    for _,weights,target in region_sum_cages(puzzle,coords):
+      if not set(weights) <= line_set:
+        continue
+      ws = set(weights.values())
+      if ws == {-1}:
+        cages.append((frozenset(weights),-target))
+      elif ws == {1}:
+        cages.append((frozenset(weights),target))
+  # the same cells can come from several cages (with the same sum)
+  return sorted(set(cages),key=lambda cage: (sorted(cage[0]),cage[1]))
+
+
+def disjoint_cage_sets(cages):
+  # every non-empty set of cages that don't share a cell
+  sets = []
+  def search(k,used,picked):
+    if k == len(cages):
+      if picked:
+        sets.append(list(picked))
+      return
+    search(k+1,used,picked)
+    cells,_ = cages[k]
+    if used.isdisjoint(cells):
+      search(k+1,used | cells,picked + [cages[k]])
+  search(0,frozenset(),[])
+  return sets
+
+
+def virtual_line_cages(line,L1,L2,remain_sum,cages):
+  # The virtual cages of a row/column whose spires have heights L1 and L2:
+  # its sandwich (summing to remain_sum) minus every set of known sums
+  # (cages, see line_cages) inside it, as (cells, sum). Without the
+  # sandwich itself, which is a cage of KillerCombosInBetweenSpires.
+  n = len(line)
+  in_between = set(line[L1:n-L2])
+  result = []
+  for cage_set in disjoint_cage_sets([cage for cage in cages if cage[0] <= in_between]):
+    covered = set().union(*(cells for cells,_ in cage_set))
+    rest_cells = [cell for cell in line if cell in in_between and cell not in covered]
+    if rest_cells:
+      result.append((rest_cells,remain_sum - sum(total for _,total in cage_set)))
+  return result
+
+
+class VirtualSums(Technique):
+  def __init__(self,difficulty):
+    super().__init__(
+      message="Virtual Sum: the cells of a row/column outside its spires and outside the known sums of complete regions sum to the rest of 45",
+      difficulty=difficulty
+    )
+    # the same thresholds as KillerCombosInBetweenSpires
+    if self.difficulty==5:
+      self.max_n_combos = 8
+    elif self.difficulty==7:
+      self.max_n_combos = 16
+    elif self.difficulty==9:
+      self.max_n_combos = math.inf
+    else:
+      raise ValueError("VirtualSums(): difficulty is 5, 7, or 9")
+
+  watches = ("n_candidate_changes","n_region_changes","n_spire_changes")
+
+  def check_tech(self,puzzle):
+    # Issue #101: the sandwich of a row/column (see KillerCombosInBetweenSpires)
+    # can contain cells whose sum is already known from a complete region,
+    # e.g. its blind spots. Taking those out too, the rest of the sandwich
+    # sums to 45 minus the clues minus the known sums: a "virtual" cage.
+    # E.g. column 7 with 10 at the top (R1-2C7) and 15 at the bottom (R7-9C7),
+    # and a complete region with 20 and 20 on the right whose blind spots are
+    # R5-6C7 = 45-20-20 = 5: R3-4C7 sum to 45-10-15-5 = 15.
+    # As in the sandwich, every possible pair of spire heights is looked at.
+    # A digit is removed from a cell if, for every pair of heights, the cell
+    # is in a virtual cage the digit doesn't fit (in a spire or a known sum,
+    # the cell isn't restricted by that pair).
+    flag = False
+    n = puzzle.puzzle_size
+
+    for side in ["top","left"]:
+      opp_side = opposite_side(side)
+      for i in range(n):
+        this_spire = puzzle.spires.get((side,i))
+        that_spire = puzzle.spires.get((opp_side,i))
+        line = puzzle.get_side_coords(side,i)
+        cages = line_cages(puzzle,line)
+        if not cages:
+          continue
+        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
+        remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
+
+        # for each pair of heights: the virtual cages and their killer combos
+        by_heights = []
+        n_combos = 0
+        for L1 in spire_lengths(this_spire):
+          for L2 in spire_lengths(that_spire):
+            if L1 + L2 > n:
+              continue
+            virtual_cages = []
+            for rest_cells,rest_sum in virtual_line_cages(line,L1,L2,remain_sum,cages):
+              allowed_digits = set().union(*(cands[cell] for cell in rest_cells))
+              all_combos = killer_combos2(len(rest_cells),rest_sum,allowed_digits)
+              n_combos += len(all_combos)
+              virtual_cages.append((rest_cells,all_combos))
+            by_heights.append(virtual_cages)
+        if not any(by_heights) or n_combos > self.max_n_combos:
+          continue
+
+        for cell in line:
+          for d in sorted(cands[cell]):
+            if all(
+              any(
+                cell in rest_cells and not KillerCombosInBetweenSpires.digit_fits(d,cell,rest_cells,all_combos,cands)
+                for rest_cells,all_combos in virtual_cages
+              )
+              for virtual_cages in by_heights
+            ):
+              puzzle.unset_candidate(*cell,d)
+              self.post_unset_candidate(*cell,d)
+              flag = True
+
+    return flag
+
+
+
+class SandwichCrossing(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Sandwich Crossing: a sandwich (or virtual) sum and a spire crossing it in the same region share exactly the digit of their crossing cell",
+      difficulty=5
+    )
+
+  watches = ("n_candidate_changes","n_region_changes","n_spire_changes")
+
+  def check_tech(self,puzzle):
+    # Issue #101: when the heights of both spires of a row/column are known,
+    # its sandwich (see KillerCombosInBetweenSpires) and its virtual cages
+    # (see VirtualSums) are cages with known cells. If all cells of such a
+    # cage are in one region, it works like a spire for KillerCombosCrossing:
+    # a spire from a side across it, headed in the same region, shares a digit
+    # with it only in their crossing cell (if the spire reaches it).
+    # E.g. column 7 with 10 at the top (R1-2C7) and 15 at the bottom
+    # (R7-9C7): R3-6C7 sum to 45-10-15 = 20, all in the region of the 20 on
+    # the right of R4 (R4C6-9). The two 20s share exactly the digit of R4C7.
+    # Combos of the spire without a fitting combo of the cage are removed, and
+    # digits of the cage that are in no fitting combo.
+    n = puzzle.puzzle_size
+    for side in ["top","left"]:
+      opp_side = opposite_side(side)
+      cross_sides = ["left","right"] if side == "top" else ["top","bottom"]
+      for i in range(n):
+        this_spire = puzzle.spires.get((side,i))
+        that_spire = puzzle.spires.get((opp_side,i))
+        L1s = spire_lengths(this_spire)
+        L2s = spire_lengths(that_spire)
+        if len(L1s) != 1 or len(L2s) != 1 or L1s[0] + L2s[0] >= n:
+          continue
+        L1,L2 = L1s[0],L2s[0]
+        line = puzzle.get_side_coords(side,i)
+        remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
+        line_cage_list = [(line[L1:n-L2],remain_sum)]
+        line_cage_list += virtual_line_cages(line,L1,L2,remain_sum,line_cages(puzzle,line))
+        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
+
+        for cage_cells,cage_sum in line_cage_list:
+          reg_id = puzzle.region_grid[cage_cells[0]]
+          if any(puzzle.region_grid[cell] != reg_id for cell in cage_cells):
+            continue
+          allowed_digits = set().union(*(cands[cell] for cell in cage_cells))
+          cage_combos = [frozenset(c) for c in killer_combos2(len(cage_cells),cage_sum,allowed_digits)]
+          cage_combos = [c for c in cage_combos if is_valid_combo(c,[cands[cell] for cell in cage_cells])]
+          for cross_side in cross_sides:
+            for key in puzzle.get_region_spire_ids(reg_id,cross_side):
+              puzzle.update_spire(*key)
+              spire = puzzle.spires[key]
+              spire_coords = puzzle.get_side_coords(*key)
+              cross = (key[1],i) if side == "top" else (i,key[1])
+              k = spire_coords.index(cross)
+              cross_cands = cands[cross]
+              fits_spire = set()
+              fits_cage = set()
+              for L in spire.get_cur_lengths():
+                for combo in spire.killer_combos[L]:
+                  for cage_combo in cage_combos:
+                    shared = set(combo) & cage_combo
+                    if k < L and cross in cage_cells:
+                      ok = len(shared) == 1 and shared <= cross_cands
+                    else:
+                      ok = not shared
+                    if ok:
+                      fits_spire.add((L,frozenset(combo)))
+                      fits_cage.add(cage_combo)
+              flag = False
+              for L in list(spire.get_cur_lengths()):
+                keep_combos = [combo for combo in spire.killer_combos[L] if (L,frozenset(combo)) in fits_spire]
+                rm_combos = [combo for combo in spire.killer_combos[L] if (L,frozenset(combo)) not in fits_spire]
+                if rm_combos:
+                  spire.set_combos(L,keep_combos)
+                  self.post_rm_killer_combos(*key,rm_combos)
+                  flag = True
+              kept_cage_combos = [set(c) for c in cage_combos if c in fits_cage]
+              for cell in cage_cells:
+                for d in sorted(cands[cell]):
+                  if not KillerCombosInBetweenSpires.digit_fits(d,cell,cage_cells,kept_cage_combos,cands):
+                    puzzle.unset_candidate(*cell,d)
+                    self.post_unset_candidate(*cell,d)
+                    flag = True
+              if flag:
+                return True
+    return False
+
+
+
 class BlindSpotSums(Technique):
   def __init__(self,difficulty):
     super().__init__(

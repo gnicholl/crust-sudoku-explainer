@@ -148,6 +148,12 @@ disconnected from each other, or a spire taller than its maximum height.
 * e.g. a region of R1C5-R3C5 with a complete region at R1C1-R4C2 + R4C3. If it took R3C4, it would cut off
 R1C3-R3C3 and R1C4-R2C4, which would have to join it. Then the 4 at the top of C4 would have 3 cells
 (R1C4-R3C4), but it has at most 2. So R3C4 is disconnected from the region.
+* Enclosed Areas (5): if the region would then be complete (9 cells), it is checked like a growth path of
+Path Checking (5) as well: its spire sums, digits and blind spots.
+* e.g. a region of R1C7-R2C7 with 10 at the top of C7, 10 at the top of C9 (R1C9-R2C9) and 20 on the right of
+R3 (R3C7-R3C9). If it took R3C7, it would take the 20 along and cut off R1C8-R2C8 and R1C9-R2C9, so it would be
+the whole box. Its blind spots from the top, R1C8-R3C8, would then sum to 45 - 10 - 10 = 25, but three cells
+are at most 9 + 8 + 7 = 24. So R3C7 is disconnected from the region, and the 10 at the top of C7 is 2 long.
 
 
 

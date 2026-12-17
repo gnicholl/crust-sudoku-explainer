@@ -248,6 +248,7 @@ def gen_techniques():
     spires.KillerInteractions(5), # 5
     paths.PathChecking(5), # 5
     paths.HeightChecking(5), # 5
+    paths.EnclosedAreas(5), # 5
     classic.Jellyfish(), # 7
     fregs.Seeding2(), # 7
     spires.KillerCombosInSpire(7), # 7

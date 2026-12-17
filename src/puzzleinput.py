@@ -115,6 +115,9 @@ def parse_puzzle_text(text):
       for d in cell:
         if (not isinstance(d,int)) or (not 0 <= d < size):
           raise ValueError(given_borders_error)
+    # issue #101: e.g. [(1,6),(2,7)] is no edge between two cells
+    if abs(item[0][0] - item[1][0]) + abs(item[0][1] - item[1][1]) != 1:
+      raise ValueError("given_borders: the cells on both sides of a border must be neighbours, e.g. [(1,6),(2,6)], not " + str(item))
   values["given_borders"] = given_borders
   
   two_cell = values.get("two_cell",[])
