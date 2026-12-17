@@ -95,6 +95,7 @@ def build_techniques(puzzle_size=9):
     classic.JigsawSwordfishRegionGrowth(), # 5
     spires.KillerCombosInSpire(5), # 5
     spires.KillerCombosInBetweenSpires(5), # 5
+    spires.VirtualSums(5), # 5
     spires.BlindSpotSums(5), # 5
     spires.SpireOverlapSums(5), # 5
     spires.SpireOverlapMinSums(), # 5
@@ -103,11 +104,13 @@ def build_techniques(puzzle_size=9):
     spires.KillerLockedDigitsByHeight(), # 5
     spires.KillerComboCombos(5), # 5
     spires.KillerCombosCrossing(), # 5
+    spires.SandwichCrossing(), # 5
     spires.KillerComboCombos2(5), # 5
     spires.KillerForcing(5), # 5
     spires.KillerInteractions(5), # 5
     paths.PathChecking(5), # 5
     paths.HeightChecking(5), # 5
+    paths.EnclosedAreas(5), # 5
     misc.GeometricForcing(difficulty=5,puzzle_size=puzzle_size), #5
     classic.Jellyfish(), # 7
     classic.JigsawJellyfish(), # 7
@@ -116,6 +119,7 @@ def build_techniques(puzzle_size=9):
     fregs.Seeding2(), # 7
     spires.KillerCombosInSpire(7), # 7
     spires.KillerCombosInBetweenSpires(7), # 7
+    spires.VirtualSums(7), # 7
     spires.BlindSpotSums(7), # 7
     spires.SpireOverlapSums(7), # 7
     spires.SpireOverlapMinSumsInLine(), # 7
@@ -128,6 +132,7 @@ def build_techniques(puzzle_size=9):
     misc.GeometricForcing(difficulty=7,puzzle_size=puzzle_size), #7
     spires.KillerCombosInSpire(9), # 9
     spires.KillerCombosInBetweenSpires(9), # 9
+    spires.VirtualSums(9), # 9
     spires.BlindSpotSums(9), # 9
     spires.SpireOverlapSums(9), # 9
     spires.KillerLockedDigits(9), # 9

@@ -96,6 +96,13 @@ There are a few different ways we use killer combos:
 	* the number of combos counted for the difficulty is summed over all possible sandwiches.
 	* this also works with a clue on only one end of the row/column: the cells beyond that spire sum to the house total minus its clue (the end without a clue counts as a spire of height 0).
 	* e.g. row 8 with 20 on the left and no clue on the right, where the left spire is R8C1-3 and R8C8-9 are 6 and 1: R8C4-7 sum to 45 - 20 - 6 - 1 = 18. With R8C6 = 2 and R8C5, R8C7 both from 3, 4, 5, those two add up to at most 9, so R8C4 is at least 18 - 2 - 9 = 7 and can't be 5.
+* Virtual Sums (5/7/9)
+	* the sandwich of a row/column can contain cells whose sum is already known from a complete region, e.g. its blind spots (see Blind Spot Sums) or the crossing cells of its Spire Overlap Sums. Taking those out as well, the rest of the sandwich sums to the house total (45) minus the clues minus the known sums: a "virtual" cage, used like the sandwich.
+	* e.g. column 7 with 10 at the top (R1C7-R2C7) and 15 at the bottom (R7C7-R9C7), and a complete region with 20 and 20 on the right of R3 and R4 whose blind spots are R5C7-R6C7 = 45 - 20 - 20 = 5: R3C7-R4C7 sum to 45 - 10 - 15 - 5 = 15, so they are (6,9) or (7,8).
+	* as in the sandwich, every possible pair of spire heights is looked at; the number of combos counted for the difficulty is summed over all virtual cages.
+* Sandwich Crossing (5)
+	* when the heights of both spires of a row/column are known, its sandwich and its virtual cages are cages with known cells. If all cells of such a cage are in one region, it works like a spire for Killer Combos Crossing: a spire from a side across it, headed in the same region, shares a digit with it only in their crossing cell.
+	* e.g. in the same column 7, R3C7-R6C7 sum to 45 - 10 - 15 = 20, all in the region of the 20 on the right of R4 (R4C6-R4C9). The two 20s share exactly the digit of R4C7, so combos of R4 that don't share exactly one digit (a candidate of R4C7) with some combo of the sandwich are removed.
 * Blind Spot Sums (3/5/7/9)
 	* in a complete region the height of every spire starting in it is known: it runs until the line leaves the region. Looking from one side, the region's cells outside that side's spires (its "blind spots") hold the remaining digits, so they sum to the house total (45) minus that side's clues. So we can apply killer combinations on the blind spots.
 	* e.g. a complete region of R1C1-4, R2C1-2 and R3C1-3 with 25, 0 and 15 on the left: R2C1-2 (the spire without a clue) sum to 45 - 25 - 15 = 5, so they are (1,4) or (2,3).
