@@ -183,45 +183,52 @@ class SumMatchesClue(Technique):
     
   def check_tech(self,puzzle):
     flag = False
+    # Performance: the solved digits are read once as lists (reading single
+    # entries of a numpy array is slow); this technique doesn't solve digits
+    solution = puzzle.solution.tolist()
     for side,i in puzzle.spires.keys():
       theclue = puzzle.get_clue(side,i)
       thecoords = puzzle.get_side_coords(side,i)
+      digsum = 0
       for j in range(1,puzzle.puzzle_size):
         spire_reg = puzzle.region_grid[thecoords[0]]
-        subcoords = [thecoords[k] for k in range(j)]
-        digs = [puzzle.solution[thecoords[k]] for k in range(j)]
-        if not any(digs[k]==0 for k in range(j)):
-          if (builtins.sum(digs) == theclue):
-            for cell in subcoords:
-              if puzzle.region_grid[cell]==0:
-                puzzle.add_to_region(spire_reg,cell)
-                self.post_add_to_region(spire_reg,cell)
-                flag = True
-              elif puzzle.region_grid[cell]!=spire_reg:
-                self.post_combine_regions(spire_reg,puzzle.region_grid[cell])
-                puzzle.combine_regions([spire_reg,puzzle.region_grid[cell]])
-            
-            if puzzle.possible_connection(*thecoords[j-1], *thecoords[j]):
-              if puzzle.region_grid[thecoords[j]] == 0:
-                puzzle.disconnect_from_reg(thecoords[j],puzzle.region_grid[thecoords[j-1]])
-                self.post_disconnect_from_reg(thecoords[j],puzzle.region_grid[thecoords[j-1]])
-              else:
-                puzzle.disconnect_regions(
-                  puzzle.region_grid[thecoords[j-1]],
-                  puzzle.region_grid[thecoords[j]]
-                )
-                self.post_disconnect_regions(
-                  puzzle.region_grid[thecoords[j-1]],
-                  puzzle.region_grid[thecoords[j]]                      
-                )
-              if puzzle.get_min(side,i)!=j:
-                puzzle.set_min(side,i,j)
-                self.post_set_min(side,i,j)
-              if puzzle.get_max(side,i)!=j:
-                puzzle.set_max(side,i,j)
-                self.post_set_max(side,i,j)
+        subcoords = thecoords[:j]
+        r,c = thecoords[j-1]
+        if solution[r][c] == 0:
+          # (the first j cells aren't all solved, nor are more of them)
+          break
+        digsum += solution[r][c]
+        if (digsum == theclue):
+          for cell in subcoords:
+            if puzzle.region_grid[cell]==0:
+              puzzle.add_to_region(spire_reg,cell)
+              self.post_add_to_region(spire_reg,cell)
               flag = True
-              
+            elif puzzle.region_grid[cell]!=spire_reg:
+              self.post_combine_regions(spire_reg,puzzle.region_grid[cell])
+              puzzle.combine_regions([spire_reg,puzzle.region_grid[cell]])
+          
+          if puzzle.possible_connection(*thecoords[j-1], *thecoords[j]):
+            if puzzle.region_grid[thecoords[j]] == 0:
+              puzzle.disconnect_from_reg(thecoords[j],puzzle.region_grid[thecoords[j-1]])
+              self.post_disconnect_from_reg(thecoords[j],puzzle.region_grid[thecoords[j-1]])
+            else:
+              puzzle.disconnect_regions(
+                puzzle.region_grid[thecoords[j-1]],
+                puzzle.region_grid[thecoords[j]]
+              )
+              self.post_disconnect_regions(
+                puzzle.region_grid[thecoords[j-1]],
+                puzzle.region_grid[thecoords[j]]                      
+              )
+            if puzzle.get_min(side,i)!=j:
+              puzzle.set_min(side,i,j)
+              self.post_set_min(side,i,j)
+            if puzzle.get_max(side,i)!=j:
+              puzzle.set_max(side,i,j)
+              self.post_set_max(side,i,j)
+            flag = True
+            
     return flag
   
   
