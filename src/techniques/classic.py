@@ -50,6 +50,9 @@ def get_naked_doubles(puzzle, cells):
   return list(res)
 
 class NakedDoubles(Technique):
+  # (issue #91) reads the candidates and the regions only
+  watches = ("n_candidate_changes","n_region_changes")
+
   def __init__(self):
     super().__init__(
       message="Classic technique: naked doubles",
@@ -137,6 +140,9 @@ def get_naked_triples(puzzle, cells):
 
   
 class NakedTriples(Technique):
+  # (issue #91) reads the candidates and the regions only
+  watches = ("n_candidate_changes","n_region_changes")
+
   def __init__(self):
     super().__init__(
       message="Classic technique: naked triples",
@@ -227,6 +233,9 @@ class SolvedInRegion(Technique):
 
 # Locked Sets (by row, column, jigsaw region)
 class LockedSets(Technique):
+  # (issue #91) reads the candidates and the regions only
+  watches = ("n_candidate_changes","n_region_changes")
+
   def __init__(self):
     super().__init__(
       message="Digits locked in intersection of row or column with jigsaw region.",
@@ -305,6 +314,10 @@ class LockedSets(Technique):
 
 
 class SeenByAllPlaces(Technique):
+  # (issue #91) reads the candidates and the regions only (the reach search
+  # of region_is_complete_for_digit too)
+  watches = ("n_candidate_changes","n_region_changes")
+
   # All places for a digit d in a row, column or region see the same cell:
   # the house's d is in one of them, so that cell can't be d.
   # This is locked sets (pointing and claiming) for regions of any shape:
@@ -432,6 +445,9 @@ class HiddenSingles(Technique):
 
 ### FISHIES ####################################################################
 class Fish(Technique):
+  # (issue #91) reads the candidates only
+  watches = ("n_candidate_changes",)
+
   def __init__(self,message,difficulty,fishsize):
     super().__init__(
       message=message,
@@ -1225,6 +1241,9 @@ class FinnedXWing(Technique):
 # Naked Quads
 
 class NakedQuads(Technique):
+  # (issue #91) reads the candidates and the regions only
+  watches = ("n_candidate_changes","n_region_changes")
+
   def __init__(self):
     super().__init__(
       message="Classic technique: naked quads",
