@@ -59,6 +59,20 @@ def get_cells_within_n_steps(puzzle,reg_id,n,blockcells=(),limit=None):
   # but with one search instead of n.
   # With limit, stops as soon as that many cells are found (for callers that
   # only need to know whether there are at least limit cells).
+  # Performance: the same search is asked for again and again (e.g. for each
+  # digit in region_is_complete_for_digit), so the results are kept until the
+  # regions or connections change (n_region_changes counts every change).
+  cache = puzzle.__dict__.get("_reach_cache")
+  if cache is None or cache[0] != puzzle.n_region_changes:
+    cache = puzzle._reach_cache = (puzzle.n_region_changes,{})
+  key = (reg_id,n,frozenset(blockcells),limit)
+  res = cache[1].get(key)
+  if res is None:
+    res = cache[1][key] = _cells_within_n_steps(puzzle,reg_id,n,blockcells,limit)
+  return set(res)
+
+
+def _cells_within_n_steps(puzzle,reg_id,n,blockcells,limit):
   Q = deque()
   visited = set()
   for cell in puzzle.get_region_coords(reg_id):
