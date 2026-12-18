@@ -4,7 +4,7 @@ import numpy as np
 import itertools
 import builtins
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import PuzzleContradiction
+from src.crustpuzzle.crustpuzzle import PuzzleContradiction, CELL_BIT, cells_to_mask
 from src.techniques.helpers import spire_lengths_in_region, region_sum_cages, weighted_digit_combos, cage_assignments
 from src.techniques.helpers import region_min_sum_cages, min_sum_assignments, get_cells_within_n_steps, combo_fits_cage
 
@@ -1583,6 +1583,168 @@ class SandwichCrossing(Technique):
                 return True
     return False
 
+
+
+class RegionEntersSandwich(Technique):
+  def __init__(self):
+    super().__init__(
+      message="Region Enters Sandwich: a region that can't grow to full size without a cell of a row/column takes a cell of its sandwich or joins one of its spires",
+      difficulty=5
+    )
+
+  watches = ("n_candidate_changes","n_region_changes","n_spire_changes")
+
+  def check_tech(self,puzzle):
+    # Issue #105 (h4nv, hanson): a region with no cell in a row/column that
+    # can't reach its full size without one (no growth path avoids the line)
+    # takes a cell of the line. That cell is in the sandwich (see
+    # KillerCombosInBetweenSpires), or the region is the region of a spire.
+    # In the sandwich, the cell is a digit of the sandwich's combo that the
+    # region's other cells leave free. A combo of a sandwich (for a pair of
+    # spire heights) that allows neither is impossible. Then
+    # - the heights of the spires and the digits of the sandwich come from
+    #   the combos that are left, and
+    # - if the region can't join a spire and the cell it takes can only be
+    #   one digit, its other cells can't be that digit.
+    # E.g. R1-2C3 can't grow to 9 cells in R1-2, and R3 has 24 on the left
+    # (R3C1-3 or R3C1-4) and 20 on the right: the sandwich is a single 1 in
+    # R3C4 or R3C5, and R1-2C3 takes it, so R1-2C3 aren't 1. Or the region
+    # already holds 1 and 2 and the sandwich is 3 or 1+2: it can only take
+    # a 3, so the sandwich is the single cell 3.
+    n = puzzle.puzzle_size
+    queries = puzzle.path_queries()
+    regions = [
+      reg_id for reg_id in puzzle.get_regions()
+      if 0 < len(puzzle.get_region_coords(reg_id)) < n
+    ]
+
+    for side in ["top","left"]:
+      opp_side = opposite_side(side)
+      for i in range(n):
+        this_spire = puzzle.spires.get((side,i))
+        that_spire = puzzle.spires.get((opp_side,i))
+        if this_spire is None and that_spire is None:
+          continue
+        line = puzzle.get_side_coords(side,i)
+        line_set = set(line)
+        line_mask = cells_to_mask(line)
+        remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
+        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
+
+        # the sandwich and its killer combos for each possible pair of heights
+        sandwiches = []
+        for L1 in spire_lengths(this_spire):
+          for L2 in spire_lengths(that_spire):
+            cells = line[L1:n-L2] if L1 + L2 <= n else []
+            allowed_digits = set().union(*(cands[cell] for cell in cells))
+            combos = [
+              combo for combo in killer_combos2(len(cells),remain_sum,allowed_digits)
+              if is_valid_combo(combo,[cands[cell] for cell in cells])
+            ]
+            sandwiches.append((L1,L2,cells,combos))
+
+        for reg_id in regions:
+          coords = puzzle.get_region_coords(reg_id)
+          if not line_set.isdisjoint(coords):
+            continue
+          if not queries.paths(reg_id,1) or queries.paths(reg_id,1,avoid=line_mask):
+            continue
+
+          # the digits a new cell of the region can be: the region's cells
+          # still get digits of their own without it (also the cells of its
+          # spires up to their minimum heights, which are in the region too)
+          reg_cells = set(coords)
+          for spire_side in ["top","bottom","left","right"]:
+            for key in puzzle.get_region_spire_ids(reg_id,spire_side):
+              reg_cells.update(puzzle.get_side_coords(*key)[:puzzle.get_min(*key)])
+          reg_cands = [set(puzzle.get_candidate_digits(*cell)) for cell in reg_cells]
+          free_digits = {
+            d for d in range(1,n+1)
+            if digits_fit_distinct([c - {d} for c in reg_cands])
+          }
+          reachable = [cell for cell in line if queries.paths(reg_id,1,must=CELL_BIT[cell])]
+
+          fitting = []        # (L1,L2,cells,combo) that are still possible
+          taken_digits = set() # digits of the sandwich cell the region takes
+          joins_spire = False
+          for L1,L2,cells,combos in sandwiches:
+            # the region is the region of a spire: it has the spire's cells,
+            # but not the cell after them
+            joins = False
+            for spire_cells,next_cells in [(line[:L1],line[L1:L1+1]),(line[n-L2:],line[n-L2-1:n-L2])]:
+              if spire_cells and len(spire_cells) < n and queries.paths(
+                reg_id,1,must=cells_to_mask(spire_cells),avoid=cells_to_mask(next_cells)
+              ):
+                joins = True
+            for combo in combos:
+              fits = joins
+              for cell in reachable:
+                if cell not in cells:
+                  continue
+                others = [cands[other] for other in cells if other != cell]
+                for d in combo & cands[cell] & free_digits:
+                  if is_valid_combo(combo - {d},others):
+                    taken_digits.add(d)
+                    fits = True
+              if fits:
+                fitting.append((L1,L2,cells,combo))
+                joins_spire = joins_spire or joins
+
+          # (only what the sandwich's combos alone don't tell, see
+          # KillerCombosInBetweenSpires)
+          plain = [(L1,L2,cells,combo) for L1,L2,cells,combos in sandwiches for combo in combos]
+          if not fitting:
+            continue
+          flag = False
+
+          # heights of the spires
+          for spire_side,spire,k in [(side,this_spire,0),(opp_side,that_spire,1)]:
+            if spire is None:
+              continue
+            lengths = [s[k] for s in fitting]
+            plain_lengths = [s[k] for s in plain]
+            if min(lengths) > max(puzzle.get_min(spire_side,i),min(plain_lengths)):
+              puzzle.set_min(spire_side,i,min(lengths))
+              self.post_set_min(spire_side,i,min(lengths))
+              flag = True
+            if max(lengths) < min(puzzle.get_max(spire_side,i),max(plain_lengths)):
+              puzzle.set_max(spire_side,i,max(lengths))
+              self.post_set_max(spire_side,i,max(lengths))
+              flag = True
+          if flag:
+            return True
+
+          # digits of the cells that are in every sandwich left
+          sure_cells = [cell for cell in line if all(cell in s[2] for s in fitting)]
+          for cell in sure_cells:
+            for d in sorted(cands[cell]):
+              if not any(
+                KillerCombosInBetweenSpires.digit_fits(d,cell,cells,[combo],cands)
+                for _,_,cells,combo in plain
+                if cell in cells
+              ):
+                # (the sandwich alone rules it out)
+                continue
+              if not any(
+                KillerCombosInBetweenSpires.digit_fits(d,cell,cells,[combo],cands)
+                for _,_,cells,combo in fitting
+              ):
+                puzzle.unset_candidate(*cell,d)
+                self.post_unset_candidate(*cell,d)
+                flag = True
+
+          # the digit the region takes from the sandwich
+          if not joins_spire and len(taken_digits) == 1:
+            d = next(iter(taken_digits))
+            for cell in sorted(reg_cells):
+              if puzzle.is_candidate(*cell,d):
+                puzzle.unset_candidate(*cell,d)
+                self.post_unset_candidate(*cell,d)
+                flag = True
+          if flag:
+            return True
+
+    return False
 
 
 class BlindSpotSums(Technique):
