@@ -8,6 +8,7 @@ importScripts(`https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/pyodide
 const SOURCE_FILES = [
   "src/solver.py",
   "src/puzzleinput.py",
+  "src/satsolver.py",
   "src/crustpuzzle/crustpuzzle.py",
   "src/techniques/headclasses.py",
   "src/techniques/helpers.py",
@@ -156,7 +157,7 @@ async function init() {
 
   post("status", { text: "Loading numpy and matplotlib…" });
   // keep Pyodide's own loading messages out of the solver log
-  await pyodide.loadPackage(["numpy", "matplotlib"], { messageCallback: () => {} });
+  await pyodide.loadPackage(["numpy", "matplotlib", "python-sat"], { messageCallback: () => {} });
 
   post("status", { text: "Loading solver…" });
   await writeSources();

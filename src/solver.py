@@ -149,8 +149,8 @@ def build_techniques(puzzle_size=9):
     paths.PathChecking(9), # 9
     misc.GeometricForcing(difficulty=9,puzzle_size=puzzle_size), #9
     # last resort, after everything else: they try a lot of assumptions
-    misc.TrySpireHeight(), #9
-    misc.TryDigit(), #9
+    #misc.TrySpireHeight(), #9
+    #misc.TryDigit(), #9
   ]
 
 
@@ -209,6 +209,14 @@ def solve(puzzle, techniques, verbose=True, on_step=None):
     n_steps += 1
     if on_step is not None:
       on_step(n_steps)
+      
+  if not is_solved(puzzle):
+    bftech = misc.BruteForce()
+    if bftech.apply(puzzle):
+      if verbose:
+        bftech.msg()
+    techniques.append(bftech)
+    
   return is_solved(puzzle)
 
 
