@@ -2,15 +2,10 @@
 import numpy as np
 import itertools
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, solve_chaos_border_sum
 import copy
 from src.crustpuzzle.crustpuzzle import CrustPuzzle, PuzzleContradiction
-
-# helpers ######################################################################
-
-
-
-################################################################################
+from src.techniques.regionbuilding.finalregions import get_disconnected_region_sets, mutually_disconnected_combos
 
 class LockedInReachable(Technique):
   def __init__(self):
@@ -745,3 +740,162 @@ class TryDigit(Technique):
             return True
 
     return False
+
+
+
+
+### BRUTE FORCE ################################################################
+
+class BruteForce(OneTimeTechnique):
+  # Converts information from the partially-solved puzzle into 
+  # a Constraint Programming problem and solves with OR-Tools
+  def __init__(self):
+    super().__init__(
+      message="Brute Force: CP-SAT Solver",
+      difficulty=11
+    )
+    self.already_used = False
+
+  def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    
+    # solved digits (0 = not solved)
+    givens = [[puzzle.solution[i,j] for j in range(n)] for i in range(n)]
+    
+    # crust clues (None = no clue)
+    top_clues = [
+      puzzle.top[i] if puzzle.top[i]!=0 else None
+      for i in range(n)
+    ]
+    bottom_clues = [
+      puzzle.bottom[i] if puzzle.bottom[i]!=0 else None
+      for i in range(n)
+    ]
+    left_clues = [
+      puzzle.left[i] if puzzle.left[i]!=0 else None
+      for i in range(n)
+    ]
+    right_clues = [
+      puzzle.right[i] if puzzle.right[i]!=0 else None
+      for i in range(n)
+    ]
+    
+    # known mutually-disconnected regions
+    if puzzle.final_regions:
+      # n final regions already set
+      known_regions = [
+        [
+          puzzle.get_freg_index(puzzle.region_grid[i,j])
+          if puzzle.region_grid[i,j] in puzzle.final_regions else None
+          for j in range(n)
+        ]
+        for i in range(n)
+      ]
+      partial_regs = puzzle.final_regions
+    else:
+      # find biggest number of mutually disconnected regions possible
+      target = 8
+      complete_regs = set(puzzle.get_completed_regions())
+      n_complete = len(complete_regs)
+      target -= n_complete
+      disconnected = get_disconnected_region_sets(puzzle)
+      big_regs = set(puzzle.get_big_regions()) - complete_regs
+      partial_regs = []
+      while target >= 2:
+        # not enough partial regions, reduce target number
+        if target > len(big_regs):
+          target -= 1
+          continue
+        
+        # stop once you've found target number of disconnected regions
+        for reg_combo in mutually_disconnected_combos(big_regs, target, disconnected):
+          partial_regs = list(reg_combo)
+          break
+        
+        if partial_regs:
+          break
+        else:
+          target -= 1
+      
+      # set the regions, using reg_ids recast from 0 to n
+      known_regions = [[None] * n for _ in range(n)]
+      new_id = 0
+      for reg_id in partial_regs:
+        for cell in puzzle.get_region_coords(reg_id):
+          known_regions[cell[0]][cell[1]] = new_id
+        new_id += 1
+        
+    # cell clusters (connected cells, possibly part of the regions above)
+    # (exclude regions found in previous step)
+    known_clusters = [
+      list(puzzle.get_region_coords(reg_id))
+      for reg_id in puzzle.get_big_regions()
+      if reg_id not in partial_regs
+    ]
+          
+    # cells known to be disconnected
+    disjoint_cells = []
+    for reg1 in puzzle.get_regions():
+      cell1 = list(puzzle.get_region_coords(reg1))[0]
+      for reg2 in puzzle.get_disconnected_regions(reg1):
+        if reg2 > reg1:
+          if puzzle.get_region_coords(reg2):
+            cell2 = list(puzzle.get_region_coords(reg2))[0]
+            disjoint_cells.append((cell1,cell2))
+      
+    candidate_digits = [
+      [set(puzzle.get_candidate_digits(i,j)) for j in range(n)]
+      for i in range(n)
+    ]
+    
+    attempt_solve = solve_chaos_border_sum(
+      N = n,
+      givens = givens,
+      top_clues = top_clues,
+      bottom_clues = bottom_clues,
+      left_clues = left_clues,
+      right_clues = right_clues,
+      known_regions = known_regions,
+      known_clusters = known_clusters,
+      disjoint_cells = disjoint_cells,
+      candidate_digits = candidate_digits,
+    )
+    
+    if attempt_solve is not None:
+      digits, regions = attempt_solve
+      
+      # solve digits
+      for i in range(n):
+        for j in range(n):
+          if not puzzle.is_solved(i,j):
+            puzzle.solve_digit(i,j,digits[i][j])
+            
+      # solve regions
+      reg_dict = {}
+      for R in range(n):
+        reg_dict[R] = set()
+      for i in range(n):
+        for j in range(n):
+          reg_dict[regions[i][j]].add(puzzle.region_grid[i,j])
+      for R in range(n):
+        if len(reg_dict[R]) > 1:
+          puzzle.combine_regions(list(reg_dict[R]))
+      
+      return True
+
+
+    return False
+
+################################################################################
+
+
+
+
+
+
+
+
+
+
+
+

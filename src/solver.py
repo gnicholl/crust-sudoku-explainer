@@ -149,6 +149,8 @@ def build_techniques(puzzle_size=9):
     # last resort, after everything else: they try a lot of assumptions
     misc.TrySpireHeight(), #9
     misc.TryDigit(), #9
+    # last last resort: brute force it
+    misc.BruteForce(),
   ]
 
 

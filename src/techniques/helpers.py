@@ -2,7 +2,7 @@
 import itertools
 from collections import deque
 from src.crustpuzzle.crustpuzzle import CELL_BIT
-
+from ortools.sat.python import cp_model
 
 def disconnected_from_reg(puzzle,reg_id):
   # bitmask of the cells disconnected from region reg_id: the cells c for
@@ -318,3 +318,246 @@ def cage_assignments(cells,weights,cands,target_sum,limit=None):
   if limit is not None and len(results) > limit:
     return None
   return results
+
+def solve_chaos_border_sum(
+    N: int,
+    givens: list[list[int]],
+    top_clues: list[int | None],
+    bottom_clues: list[int | None],
+    left_clues: list[int | None],
+    right_clues: list[int | None],
+    known_regions: list[list[int | None]] | None = None,
+    known_clusters: list[list[tuple[int, int]]] | None = None,
+    disjoint_cells: list[tuple[tuple[int, int], tuple[int, int]]] | None = None,
+    candidate_digits: list[list[set[int] | list[int] | None]] | None = None,
+) -> tuple[list[list[int]], list[list[int]]] | None:
+    """
+    Solves a NxN Chaos Construction Sudoku with outside border-sum clues.
+
+    Args:
+        N: means it's a NxN puzzle
+        givens: NxN grid of digits (0 for empty, 1..N for given).
+        top_clues, bottom_clues, left_clues, right_clues: length-9 clue lists.
+        known_regions: NxN grid of mutually distinct region IDs (0..N-1) or None.
+        known_clusters: List of cell lists [[(r1, c1), (r2, c2)], ...] where cells
+                        in each list share a region, but may merge with known_regions
+                        or other clusters.
+        disjoint_cells: List of cell pairs [((r1, c1), (r2, c2)), ...] (adjacent or
+                        non-adjacent) known to be in DIFFERENT regions.
+        candidate_digits: Optional NxN grid where each entry is an iterable of
+                          allowed digits (e.g., {1, 4, 7}) or None for full 1..N.
+    """
+    if not known_clusters:
+      known_clusters = None
+    disjoint_clusters = None
+    if not disjoint_cells:
+      disjoint_cells = None
+    if not candidate_digits:
+      candidate_digits = None
+    
+    model = cp_model.CpModel()
+    ALL_CELLS = [(r, c) for r in range(N) for c in range(N)]
+
+    def neighbors(r: int, c: int) -> list[tuple[int, int]]:
+        res = []
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < N and 0 <= nc < N:
+                res.append((nr, nc))
+        return res
+
+    # 1. Core Variables (with restricted initial domains from givens & pencilmarks)
+    val = [[None] * N for _ in range(N)]
+    cell_domains: dict[tuple[int, int], set[int]] = {}
+
+    for r, c in ALL_CELLS:
+        allowed = set(range(1, N+1))
+        if candidate_digits is not None and candidate_digits[r][c] is not None:
+            allowed &= set(candidate_digits[r][c])
+        if givens[r][c] != 0:
+            allowed &= {givens[r][c]}
+
+        if not allowed:
+            return None
+
+        cell_domains[(r, c)] = allowed
+        val[r][c] = model.NewIntVarFromDomain(
+            cp_model.Domain.FromValues(sorted(allowed)), f"v_{r}_{c}"
+        )
+
+    reg = [[model.NewIntVar(0, N-1, f"r_{r}_{c}") for c in range(N)] for r in range(N)]
+    in_reg = [
+        [[model.NewBoolVar(f"ir_{r}_{c}_{k}") for k in range(N)] for c in range(N)]
+        for r in range(N)
+    ]
+
+    for r, c in ALL_CELLS:
+        model.AddExactlyOne(in_reg[r][c])
+        for k in range(N):
+            model.Add(reg[r][c] == k).OnlyEnforceIf(in_reg[r][c][k])
+
+    # 2. Known Distinct Regions, Unknown-ID Clusters, & Disjoint Constraints
+    used_preset_ids: list[int] = []
+    normalized_presets: dict[tuple[int, int], int] = {}
+
+    if known_regions is not None:
+        id_remap: dict[int, int] = {}
+        for r, c in ALL_CELLS:
+            raw_id = known_regions[r][c]
+            if raw_id is not None and raw_id >= 0:
+                if raw_id not in id_remap:
+                    if len(id_remap) >= N:
+                        raise ValueError("More than N distinct region IDs in known_regions.")
+                    id_remap[raw_id] = len(id_remap)
+                mapped_id = id_remap[raw_id]
+                normalized_presets[(r, c)] = mapped_id
+                model.Add(reg[r][c] == mapped_id)
+        used_preset_ids = list(id_remap.values())
+
+    def bind_cluster(cluster: list[tuple[int, int]]) -> None:
+        if len(cluster) > 1:
+            r0, c0 = cluster[0]
+            for r, c in cluster[1:]:
+                model.Add(reg[r][c] == reg[r0][c0])
+
+    if known_clusters:
+        for cluster in known_clusters:
+            bind_cluster(cluster)
+
+    # Any two cells (adjacent or distant) known to belong to different regions
+    if disjoint_cells:
+        for (r1, c1), (r2, c2) in disjoint_cells:
+            model.Add(reg[r1][c1] != reg[r2][c2])
+
+    # Any two clusters known to belong to different regions (bind internally + 1 inequality)
+    if disjoint_clusters:
+        for cluster_a, cluster_b in disjoint_clusters:
+            if not cluster_a or not cluster_b:
+                continue
+            bind_cluster(cluster_a)
+            bind_cluster(cluster_b)
+            ra, ca = cluster_a[0]
+            rb, cb = cluster_b[0]
+            model.Add(reg[ra][ca] != reg[rb][cb])
+
+    # Safe canonical ordering for remaining unassigned region IDs
+    flat_regs = [reg[r][c] for r, c in ALL_CELLS]
+    max_preset = max(used_preset_ids) if used_preset_ids else -1
+
+    if not normalized_presets:
+        model.Add(reg[0][0] == 0)
+
+    for idx in range(1, (N*N)):
+        r, c = ALL_CELLS[idx]
+        if (r, c) in normalized_presets:
+            continue
+        prev_max = model.NewIntVar(0, N-1, f"pmax_{idx}")
+        if max_preset >= 0:
+            preset_const = model.NewConstant(max_preset)
+            model.AddMaxEquality(prev_max, flat_regs[:idx] + [preset_const])
+        else:
+            model.AddMaxEquality(prev_max, flat_regs[:idx])
+        model.Add(flat_regs[idx] <= prev_max + 1)
+
+    # 3. Standard Row & Column AllDifferent
+    for i in range(N):
+        model.AddAllDifferent([val[i][c] for c in range(N)])
+        model.AddAllDifferent([val[r][i] for r in range(N)])
+
+    # 4. Region Size = N & No Repeated Digits Inside Any Region
+    for k in range(N):
+        model.Add(sum(in_reg[r][c][k] for r, c in ALL_CELLS) == N)
+
+        for d in range(1, N+1):
+            in_k_with_d = []
+            for r, c in ALL_CELLS:
+                if d not in cell_domains[(r, c)]:
+                    continue
+                if cell_domains[(r, c)] == {d}:
+                    in_k_with_d.append(in_reg[r][c][k])
+                    continue
+
+                is_d = model.NewBoolVar(f"isd_{r}_{c}_{d}")
+                model.Add(val[r][c] == d).OnlyEnforceIf(is_d)
+                model.Add(val[r][c] != d).OnlyEnforceIf(is_d.Not())
+
+                both = model.NewBoolVar(f"kd_{r}_{c}_{k}_{d}")
+                model.AddBoolAnd([in_reg[r][c][k], is_d]).OnlyEnforceIf(both)
+                model.AddBoolOr([in_reg[r][c][k].Not(), is_d.Not()]).OnlyEnforceIf(both.Not())
+                in_k_with_d.append(both)
+            model.Add(sum(in_k_with_d) <= 1)
+
+    # 5. Region Contiguity via Rooted Spanning Forests
+    depth = [[model.NewIntVar(0, N-1, f"dep_{r}_{c}") for c in range(N)] for r in range(N)]
+    is_root = [[model.NewBoolVar(f"root_{r}_{c}") for c in range(N)] for r in range(N)]
+
+    for r, c in ALL_CELLS:
+        parent_choices = [is_root[r][c]]
+        model.Add(depth[r][c] == 0).OnlyEnforceIf(is_root[r][c])
+
+        for nr, nc in neighbors(r, c):
+            p_edge = model.NewBoolVar(f"par_{r}_{c}_to_{nr}_{nc}")
+            parent_choices.append(p_edge)
+            model.Add(reg[r][c] == reg[nr][nc]).OnlyEnforceIf(p_edge)
+            model.Add(depth[r][c] == depth[nr][nc] + 1).OnlyEnforceIf(p_edge)
+
+        model.AddExactlyOne(parent_choices)
+
+    for k in range(N):
+        roots_in_k = []
+        for r, c in ALL_CELLS:
+            rk = model.NewBoolVar(f"rootk_{r}_{c}_{k}")
+            model.AddBoolAnd([is_root[r][c], in_reg[r][c][k]]).OnlyEnforceIf(rk)
+            model.AddBoolOr([is_root[r][c].Not(), in_reg[r][c][k].Not()]).OnlyEnforceIf(rk.Not())
+            roots_in_k.append(rk)
+        model.Add(sum(roots_in_k) == 1)
+
+    # 6. Border-Sum Clues
+    def add_border_sum_clue(line_coords: list[tuple[int, int]], target_sum: int | None, tag: str):
+        if target_sum is None:
+            return
+
+        run_choices = []
+        r0, c0 = line_coords[0]
+
+        for k in range(1, N+1):
+            min_possible = k * (k + 1) // 2
+            max_possible = k * (2 * N + 1 - k) // 2
+            if not (min_possible <= target_sum <= max_possible):
+                continue
+
+            rk_bool = model.NewBoolVar(f"{tag}_len_{k}")
+            run_choices.append(rk_bool)
+
+            for i in range(1, k):
+                ri, ci = line_coords[i]
+                model.Add(reg[ri][ci] == reg[r0][c0]).OnlyEnforceIf(rk_bool)
+
+            if k < N:
+                rk_cell_r, rk_cell_c = line_coords[k]
+                model.Add(reg[rk_cell_r][rk_cell_c] != reg[r0][c0]).OnlyEnforceIf(rk_bool)
+
+            prefix_vals = [val[line_coords[i][0]][line_coords[i][1]] for i in range(k)]
+            model.Add(sum(prefix_vals) == target_sum).OnlyEnforceIf(rk_bool)
+
+        model.AddExactlyOne(run_choices)
+
+    for c in range(N):
+        add_border_sum_clue([(r, c) for r in range(N)], top_clues[c], f"top_{c}")
+        add_border_sum_clue([(r, c) for r in range(N - 1, -1, -1)], bottom_clues[c], f"bot_{c}")
+
+    for r in range(N):
+        add_border_sum_clue([(r, c) for c in range(N)], left_clues[r], f"left_{r}")
+        add_border_sum_clue([(r, c) for c in range(N - 1, -1, -1)], right_clues[r], f"right_{r}")
+
+    # 7. Solve
+    solver = cp_model.CpSolver()
+    solver.parameters.num_search_workers = 8
+    status = solver.Solve(model)
+
+    if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        digits = [[solver.Value(val[r][c]) for c in range(N)] for r in range(N)]
+        regions = [[solver.Value(reg[r][c]) for c in range(N)] for r in range(N)]
+        return digits, regions
+
+    return None
