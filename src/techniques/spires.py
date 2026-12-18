@@ -336,6 +336,39 @@ class ImpossibleHeight(Technique):
           
     return flag
 
+class MinHeightInRegion(Technique):
+  # The cells of a spire up to its minimum height are in the region of its
+  # first cell. StartingSpires puts them there for the heights known at the
+  # start; this does it when a minimum height grows later (issue #105: Region
+  # Enters Sandwich makes the 20 on the right of R3 at least 4 long, so R3C6
+  # joins its region).
+  watches = ("n_region_changes","n_spire_changes")
+
+  def __init__(self):
+    super().__init__(
+      message="Minimum spire height => the cells up to it are in the spire's region",
+      difficulty=1
+    )
+
+  def check_tech(self,puzzle):
+    for side,i in puzzle.spires.keys():
+      thecoords = puzzle.get_side_coords(side,i)
+      flag = False
+      for cell in thecoords[1:puzzle.get_min(side,i)]:
+        spire_reg = puzzle.region_grid[thecoords[0]]
+        if puzzle.region_grid[cell] == 0:
+          puzzle.add_to_region(spire_reg,cell)
+          self.post_add_to_region(spire_reg,cell)
+          flag = True
+        elif puzzle.region_grid[cell] != spire_reg:
+          self.post_combine_regions(spire_reg,puzzle.region_grid[cell])
+          puzzle.combine_regions([spire_reg,puzzle.region_grid[cell]])
+          flag = True
+      if flag:
+        return True
+    return False
+
+
 class ConnectionExtendsHeight(Technique):
   def __init__(self):
     super().__init__(

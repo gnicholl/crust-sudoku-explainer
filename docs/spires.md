@@ -28,6 +28,8 @@ I list those implemented here with difficulty level in brackets:
 	* If n solved cells in the spire add up to the clue, we know that the height of the spire must be n.
 * Connection Extends Height (1)
 	* This just says that if the first n cells in a spire are known to be in the same region, then the height of the spire must be at least n.
+* Minimum Height In Region (1)
+	* The other way round: if the height of the spire is at least n, its first n cells are in the same region.
 * Height Known (1)
 	* If n is the only possible height for the spire, then you can draw a border.
 	* Conversely, if a border is drawn after n cells, then the height of the spire must be n.
