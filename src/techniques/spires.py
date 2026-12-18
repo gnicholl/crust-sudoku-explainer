@@ -172,6 +172,9 @@ class SmallCluesInCorners(OneTimeTechnique):
   
 
 class SumMatchesClue(Technique):
+  # (issue #91) reads the solved digits, the regions and the connections only
+  watches = ("n_candidate_changes","n_region_changes")
+
   def __init__(self):
     super().__init__(
       message="Sum equals clue => spire height determined",
