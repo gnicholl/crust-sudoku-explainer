@@ -56,6 +56,7 @@ I list those implemented here with difficulty level in brackets:
 	* the spire clues for a region adding to less than the house total restricts how high each spire can be.
 * Corner Sums (5)
 	* Looking at a region sitting in the corner, so that there are spire clues on two sides of it. For every rectangle within the region and sittin on the two borders of the puzzle, if the sum of spire clues on one side is larger, then one of its spires must be taller.
+	* this needs every clue on the smaller side. A missing clue on the larger side is fine (its spire still adds something, so the side is only larger), but a missing clue on the smaller side could hide any sum.
 
 ## Killer combinations
 

@@ -2075,10 +2075,15 @@ class CornerSums(Technique):
           if any([puzzle.region_grid[cell] != reg_id for cell in rectangle]):
             continue
           
-          sumclues1 = sum([puzzle.get_clue(side1,m) for m in steps_h])
-          sumclues2 = sum([puzzle.get_clue(side2,n) for n in steps_w])
+          clues1 = [puzzle.get_clue(side1,m) for m in steps_h]
+          clues2 = [puzzle.get_clue(side2,n) for n in steps_w]
+          sumclues1 = sum(clues1)
+          sumclues2 = sum(clues2)
+          # a missing clue (0) stands for an unknown sum of at least the rectangle's
+          # part of its spire, so on the larger side it only makes the sum a lower
+          # bound (still fine), but the smaller side needs all its clues
           
-          if sumclues2 > sumclues1:
+          if sumclues2 > sumclues1 and all(clue > 0 for clue in clues1):
             possible_growth_regs = set()
             for n in steps_w:
               thecell = (i+stepi*h,n)
@@ -2092,7 +2097,7 @@ class CornerSums(Technique):
               puzzle.combine_regions([reg_id,list(possible_growth_regs)[0]])
               return True
             
-          if sumclues1 > sumclues2:
+          if sumclues1 > sumclues2 and all(clue > 0 for clue in clues2):
             possible_growth_regs = set()
             for m in steps_h:
               thecell = (m,j+stepj*w)
