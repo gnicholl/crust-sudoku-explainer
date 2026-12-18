@@ -1733,6 +1733,20 @@ class RegionEntersSandwich(Technique):
                 self.post_unset_candidate(*cell,d)
                 flag = True
 
+          # digits in every combo left: the line's digit is in the sandwich,
+          # so it isn't in a cell that is in none of the sandwiches left
+          # (only digits the sandwich's combos alone don't lock)
+          locked = set.intersection(*(set(combo) for _,_,_,combo in fitting))
+          if plain:
+            locked -= set.intersection(*(set(combo) for _,_,_,combo in plain))
+          outside = [cell for cell in line if not any(cell in s[2] for s in fitting)]
+          for d in sorted(locked):
+            for cell in outside:
+              if puzzle.is_candidate(*cell,d):
+                puzzle.unset_candidate(*cell,d)
+                self.post_unset_candidate(*cell,d)
+                flag = True
+
           # the digit the region takes from the sandwich
           if not joins_spire and len(taken_digits) == 1:
             d = next(iter(taken_digits))
