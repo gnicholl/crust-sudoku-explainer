@@ -1306,6 +1306,9 @@ def killer_combos2(cage_size, target_sum, allowed_digits):
   ]    
 
 class KillerCombosInBetweenSpires(Technique):
+  # (issue #91) reads the candidates and the spires only
+  watches = ("n_candidate_changes","n_spire_changes")
+
   def __init__(self,difficulty):
     super().__init__(
       message="Sandwich Sum: the cells of a row/column outside its spires sum to 45 minus its clues",
@@ -1798,6 +1801,9 @@ class RegionEntersSandwich(Technique):
 
 
 class BlindSpotSums(Technique):
+  # (issue #91) reads the candidates and the complete regions only
+  watches = ("n_candidate_changes","n_region_changes")
+
   def __init__(self,difficulty):
     super().__init__(
       message="Blind Spot Sum: in a complete region, the cells outside one side's spires sum to 45 minus that side's clues",
@@ -1868,6 +1874,9 @@ class BlindSpotSums(Technique):
 
 
 class SpireOverlapSums(Technique):
+  # (issue #91) reads the candidates and the complete regions only
+  watches = ("n_candidate_changes","n_region_changes")
+
   def __init__(self,difficulty):
     super().__init__(
       message="Spire Overlap Sum: in a complete region, the cells in two of its spires minus the cells in none of them equal the clues minus 45",
