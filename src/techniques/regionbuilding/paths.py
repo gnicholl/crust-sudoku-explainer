@@ -300,36 +300,29 @@ def blind_spot_sum_invalid(puzzle,hyp_reg):
 # (the higher levels look at the paths of the lower ones too): more than
 # half of all checks were repeats. The results are kept until the state
 # changes.
+_path_check_owner = None
 _path_check_state = None
 _path_check_results = {}
 
-def path_check_state(puzzle):
-  # everything the path checks read from the puzzle, to see if it changed
-  # (copies: the lists and arrays of the puzzle change in place)
-  return (
-    puzzle.puzzle_size,
-    tuple(puzzle.top), tuple(puzzle.bottom), tuple(puzzle.left), tuple(puzzle.right),
-    puzzle.candidates.tobytes(),
-    puzzle.region_grid.tobytes(),
-    puzzle.cell_connections.tobytes(),
-    [set(pair) for pair in puzzle.disregions],
-    tuple(puzzle.top_min), tuple(puzzle.top_max),
-    tuple(puzzle.bottom_min), tuple(puzzle.bottom_max),
-    tuple(puzzle.left_min), tuple(puzzle.left_max),
-    tuple(puzzle.right_min), tuple(puzzle.right_max),
-    [
-      (key, spire.min_len, spire.max_len, {L: list(combos) for L,combos in spire.killer_combos.items()})
-      for key,spire in puzzle.spires.items()
-    ],
-  )
+def path_check_counts(puzzle):
+  # The change counters that cover everything the path checks read
+  # (candidates and solved digits, regions, connections and disconnected
+  # regions, spire heights and combos: none of them changes without its
+  # counter moving). Performance: comparing a copy of all of that instead
+  # took longer than many of the checks.
+  return (puzzle.n_candidate_changes,puzzle.n_region_changes,puzzle.n_spire_changes)
 
 def valid_paths(puzzle,reg_id,naive_paths,check_funcs):
   # The paths (bitmasks, see GrowthPathQueries) that pass all the checks,
   # as sets of cells. A path fails a check if the region with the path's
   # cells is invalid.
-  global _path_check_state, _path_check_results
-  state = path_check_state(puzzle)
-  if state != _path_check_state:
+  global _path_check_owner, _path_check_state, _path_check_results
+  # (the puzzle itself is compared too: copies of a puzzle, e.g. for trial
+  # & error, start with its counters but go their own way; it is kept
+  # referenced, so another puzzle can't take its place under the same id)
+  state = path_check_counts(puzzle)
+  if _path_check_owner is not puzzle or state != _path_check_state:
+    _path_check_owner = puzzle
     _path_check_state = state
     _path_check_results = {}
   results = _path_check_results
@@ -411,8 +404,11 @@ class PathChecking(Technique):
             continue
         
         # see if regions connected
+        # (the regions disconnected from reg1 before this loop: a pair that
+        # gets disconnected below is one reg2 that the loop is already past)
+        disconnected = set(puzzle.get_disconnected_regions(reg1))
         for reg2 in puzzle.get_regions():
-          if (reg2>reg1) and reg2 not in puzzle.get_disconnected_regions(reg1):
+          if (reg2>reg1) and reg2 not in disconnected:
             # paths that merge with reg2 (its cells when the paths were looked at)
             naive_paths = queries.paths(reg1,limit,must=queries.region_mask.get(reg2,0))
             if not naive_paths:

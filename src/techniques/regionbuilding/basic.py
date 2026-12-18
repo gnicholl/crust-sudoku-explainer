@@ -136,6 +136,9 @@ class OneWayOutSubregion(Technique):
     return flag
 
 class OneWayOut2(Technique):
+  # (issue #91) reads the regions and connections only
+  watches = ("n_region_changes",)
+
   def __init__(self):
     super().__init__(
       message="One Way Out: only one possible cell two steps away from region",
