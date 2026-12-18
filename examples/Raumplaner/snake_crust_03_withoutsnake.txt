@@ -1,0 +1,8 @@
+# note, this does not use the snake constraint!
+title='Snake Crust 3'
+author='Raumplaner'
+id='MVsS'
+top=[5,4,8,13,9,12,0,5,0]
+bottom=[17,0,2,8,0,6,10,7,8]
+left=[2,0,11,8,7,4,5,7,0]
+right=[9,4,7,0,8,9,6,3,0]
