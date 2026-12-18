@@ -148,9 +148,40 @@ def spire_lengths_in_region(puzzle,hyp_reg):
 #   - spires from different sides: cells where a row spire crosses a column
 #     spire count twice (see SpireOverlapSums)
 
+# (puzzle size and clues, region cells, spire heights) -> region_sum_cages.
+# The cages only depend on these (not on candidates), and the same complete
+# region is looked at again and again (e.g. once per row/column in line_cages).
+# Shared by all puzzles, so the key says which puzzle it is.
+_region_sum_cages_cache = {}
+
+def puzzle_clue_key(puzzle):
+  # the puzzle's size and clues, e.g. as part of a cache key
+  # (kept on the puzzle: the clues never change)
+  key = puzzle.__dict__.get("_clue_key")
+  if key is None:
+    key = puzzle._clue_key = (puzzle.puzzle_size,) + tuple(
+      tuple(int(puzzle.get_clue(side,i)) for i in range(puzzle.puzzle_size))
+      for side in ("top","bottom","left","right")
+    )
+  return key
+
 def region_sum_cages(puzzle,hyp_reg,lengths=None):
   # the cages of the complete region hyp_reg as (spires, weights, target),
   # weights maps each cell that doesn't drop out to its weight (never 0)
+  # (cached: callers must not change the result)
+  key = (
+    puzzle_clue_key(puzzle),
+    tuple(sorted(hyp_reg)),
+    None if lengths is None else tuple(sorted(lengths.items())),
+  )
+  cages = _region_sum_cages_cache.get(key)
+  if cages is None:
+    if len(_region_sum_cages_cache) > 5000:
+      _region_sum_cages_cache.clear()
+    cages = _region_sum_cages_cache[key] = _region_sum_cages(puzzle,hyp_reg,lengths)
+  return cages
+
+def _region_sum_cages(puzzle,hyp_reg,lengths):
   if lengths is None:
     lengths = spire_lengths_in_region(puzzle,set(hyp_reg))
   spire_ids = sorted(lengths.keys())
