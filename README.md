@@ -1,6 +1,6 @@
 This is a solver for "chaos crust" variant sudoku invented by Pruz in the puzzle [Bread Crusts 1](https://sudoku.coach/en/s/8Kcs).
-The goal of this solver is to mimic human logic in its solve path analogously to sudoku-explainer. As a side effect, this means it can
-similarly rate the difficulty of crust puzzles.
+The solver is analogous to sudoku-explainer (SE) for classic sudoku. It attempts to mimic human logic in its solve path and assigns to each
+puzzle a difficulty rating based on the most difficult technique used.
 
 The easiest way to use the solver is through the [web app](https://gnicholl.github.io/crust-sudoku-explainer/).
 
