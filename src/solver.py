@@ -38,6 +38,7 @@ def build_techniques(puzzle_size=9):
     spires.ConnectionExtendsHeight(), # 1
     spires.HeightKnown(), # 1
     spires.HeightKnown2(), # 1
+    spires.MinHeightInRegion(), # 1
     spires.KillerCombosAdjustHeight(), # 1
     spires.ImpossibleHeight(), # 1
     basic.RegionIsComplete(), # 1
@@ -105,6 +106,7 @@ def build_techniques(puzzle_size=9):
     spires.KillerComboCombos(5), # 5
     spires.KillerCombosCrossing(), # 5
     spires.SandwichCrossing(), # 5
+    spires.RegionEntersSandwich(), # 5
     spires.KillerComboCombos2(5), # 5
     spires.KillerForcing(5), # 5
     spires.KillerInteractions(5), # 5
