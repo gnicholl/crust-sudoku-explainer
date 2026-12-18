@@ -6,8 +6,8 @@
 /examples/h4nv/_*
 /examples/hanson/_*
 /examples/vica*
-
 /examples/_*
+_crust_solver.py
 
 .idea
 
