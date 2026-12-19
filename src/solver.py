@@ -8,6 +8,7 @@ import base64
 import io
 
 import matplotlib.pyplot as plt
+import numpy as np
 
 from src.crustpuzzle.crustpuzzle import CrustPuzzle, PuzzleContradiction
 import src.puzzleinput as puzzleinput
@@ -200,9 +201,11 @@ def solve_step(puzzle, techniques, verbose=True):
   return None
 
 
-def solve(puzzle, techniques, verbose=True, on_step=None):
+def solve(puzzle, techniques, verbose=True, on_step=None, brute_force=True):
   # the main loop: keeps applying techniques until none of them make progress
   # on_step(n_steps) is called after every step, e.g. to show progress
+  # brute_force=False leaves the puzzle unsolved where the techniques get stuck,
+  # instead of finishing it with misc.BruteForce
   # returns True if the puzzle is completely solved
   n_steps = 0
   while solve_step(puzzle, techniques, verbose) is not None:
@@ -210,7 +213,7 @@ def solve(puzzle, techniques, verbose=True, on_step=None):
     if on_step is not None:
       on_step(n_steps)
       
-  if not is_solved(puzzle):
+  if brute_force and not is_solved(puzzle):
     bftech = misc.BruteForce()
     if bftech.apply(puzzle):
       if verbose:
@@ -218,6 +221,95 @@ def solve(puzzle, techniques, verbose=True, on_step=None):
     techniques.append(bftech)
     
   return is_solved(puzzle)
+
+
+# "One step" of the web app ###################################################
+#
+# One step goes on until the grid shows a change: steps that only change what
+# the grid doesn't show (spire heights, killer combos, regions that can't meet,
+# ...) are taken together with the next step that the grid shows.
+
+def drawn_state(puzzle):
+  # what puzzle.draw() shows of the puzzle (see CrustPuzzle.draw)
+  n = puzzle.puzzle_size
+  # the edges between neighbouring cells drawn as region borders
+  borders = set()
+  for i in range(n):
+    for j in range(n):
+      if j+1 < n and puzzle.is_disconnected(i,j,i,j+1):
+        borders.add(((i,j),(i,j+1)))
+      if i+1 < n and puzzle.is_disconnected(i,j,i+1,j):
+        borders.add(((i,j),(i+1,j)))
+  # cell -> the cells of its region, only for the regions of 2+ cells (the coloured ones)
+  regions = {}
+  for reg_id in puzzle.get_big_regions():
+    coords = frozenset(puzzle.get_region_coords(reg_id))
+    for cell in coords:
+      regions[cell] = coords
+  return {
+    "candidates": puzzle.candidates.copy(),
+    "solution": puzzle.solution.copy(),
+    "borders": borders,
+    "regions": regions,
+  }
+
+
+def step_highlight(before, after, spires=()):
+  # what changed in the grid between two drawn_state()s, for CrustPuzzle.draw(highlight=...):
+  #   solved:     cells solved in between
+  #   eliminated: (row, column, digit) of the candidates removed (not those of the solved cells)
+  #   borders:    the new region borders
+  #   regions:    cells that joined a region (all cells of regions that were merged or are new)
+  #   spires:     the spires (side, i) whose heights or killer combos changed
+  solved = {(int(i),int(j)) for i,j in zip(*np.nonzero(after["solution"] != before["solution"]))}
+  eliminated = {
+    (int(i),int(j),int(d)+1)
+    for i,j,d in zip(*np.nonzero(before["candidates"] > after["candidates"]))
+    if (int(i),int(j)) not in solved
+  }
+  region_cells = set()
+  for region in set(after["regions"].values()):
+    if all(before["regions"].get(cell) == region for cell in region):
+      continue
+    # the regions (or single cells) it was made of
+    parts = {before["regions"].get(cell, frozenset([cell])) for cell in region}
+    big_parts = [part for part in parts if len(part) > 1]
+    if len(big_parts) == 1:
+      # a region grew: only the cells that joined it
+      region_cells |= region - big_parts[0]
+    else:
+      # regions merged, or a new region: all its cells
+      region_cells |= region
+  return {
+    "solved": solved,
+    "eliminated": eliminated,
+    "borders": after["borders"] - before["borders"],
+    "regions": region_cells,
+    "spires": set(spires),
+  }
+
+
+def is_visible(highlight):
+  # whether the grid shows a change (the spires alone aren't one)
+  return any(highlight[key] for key in ("solved", "eliminated", "borders", "regions"))
+
+
+def solve_visible_step(puzzle, techniques, verbose=True):
+  # takes steps (solve_step) until the grid shows a change or no technique applies
+  # returns (the techniques applied, step_highlight() of all of them together)
+  before = drawn_state(puzzle)
+  applied = []
+  spires = set()
+  while True:
+    tech = solve_step(puzzle, techniques, verbose)
+    if tech is None:
+      break
+    applied.append(tech)
+    spires |= getattr(tech, "last_spires", set())
+    highlight = step_highlight(before, drawn_state(puzzle), spires)
+    if is_visible(highlight):
+      return applied, highlight
+  return applied, step_highlight(before, drawn_state(puzzle), spires)
 
 
 def is_solved(puzzle):
@@ -253,9 +345,10 @@ def print_summary(techniques):
 
 # drawing ######################################################################
 
-def puzzle_png_base64(puzzle):
+def puzzle_png_base64(puzzle, highlight=None):
   # renders the current grid to a PNG image (base64 encoded), e.g. for the browser
-  fig = puzzle.draw(show=False)
+  # highlight: what to mark as changed, see step_highlight()
+  fig = puzzle.draw(show=False, highlight=highlight)
   buffer = io.BytesIO()
   fig.savefig(buffer, format="png", bbox_inches="tight", dpi=110)
   plt.close(fig)

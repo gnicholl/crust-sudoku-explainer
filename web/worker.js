@@ -66,13 +66,19 @@ def web_load(text):
     }
 
 def web_step():
+    # steps until the grid shows a change (see solver.solve_visible_step),
+    # the image marks what changed
     global previous
     # techniques count their uses, so they are copied together with the puzzle
     snapshot = copy.deepcopy((puzzle, techniques))
-    tech = solver.solve_step(puzzle, techniques)
-    if tech is not None:
+    applied, highlight = solver.solve_visible_step(puzzle, techniques)
+    if applied:
         previous = snapshot
-    return web_state(tech is not None)
+    return {
+        **web_state(bool(applied), highlight),
+        "steps": len(applied),
+        "visible": solver.is_visible(highlight),
+    }
 
 def web_step_back():
     global puzzle, techniques, previous
@@ -80,13 +86,13 @@ def web_step_back():
     previous = None
     return web_state(True)
 
-def web_state(progress):
+def web_state(progress, highlight=None):
     return {
         "progress": progress,
         "can_step_back": previous is not None,
         "solved": solver.is_solved(puzzle),
         "solution": solver.solution_string(puzzle),
-        "image": solver.puzzle_png_base64(puzzle),
+        "image": solver.puzzle_png_base64(puzzle, highlight),
     }
 
 import time
@@ -96,8 +102,9 @@ import js
 # at most every GRID_UPDATE_SECONDS instead of after every single step
 GRID_UPDATE_SECONDS = 1.0
 
-def web_solve(live_grid):
+def web_solve(live_grid, brute_force):
     # live_grid=False only reports the number of steps, skipping the drawing makes solving faster
+    # brute_force=False stops where the techniques get stuck (see solver.solve)
     global previous
     previous = None
     last_update = time.monotonic()
@@ -112,7 +119,7 @@ def web_solve(live_grid):
     # the solve time includes the grid updates while solving (if they are on),
     # but not loading the puzzle or drawing the final grid
     start = time.monotonic()
-    solved = solver.solve(puzzle, techniques, on_step=on_step)
+    solved = solver.solve(puzzle, techniques, on_step=on_step, brute_force=brute_force)
     seconds = time.monotonic() - start
     return {**web_result(solved), "seconds": seconds}
 
@@ -194,7 +201,7 @@ const ready = init().catch((error) => {
 
 self.onmessage = async (event) => {
   await ready;
-  const { action, text, liveGrid } = event.data;
+  const { action, text, liveGrid, bruteForce } = event.data;
   try {
     if (action === "load") {
       post("loaded", call("web_load", text));
@@ -204,7 +211,7 @@ self.onmessage = async (event) => {
       post("stepped-back", call("web_step_back"));
     } else if (action === "solve") {
       post("status", { text: "Solving…" });
-      post("finished", call("web_solve", Boolean(liveGrid)));
+      post("finished", call("web_solve", Boolean(liveGrid), Boolean(bruteForce)));
     }
   } catch (error) {
     // python errors (e.g. a badly formatted puzzle) end up here,
