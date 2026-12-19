@@ -42,8 +42,9 @@ puzzle.draw()
 # the main loop: tries techniques in order until none of them make progress
 # (set verbose=False if you don't want text output of the steps being taken)
 # (if the clues have no solution, the solver stops with a contradiction)
+# (where the techniques get stuck, brute force finishes the puzzle; set brute_force=False to stop there)
 try:
-  solved = solve(puzzle, list_of_techniques, verbose=True)
+  solved = solve(puzzle, list_of_techniques, verbose=True, brute_force=True)
   print("puzzle solved!" if solved else "solver got stuck, puzzle not solved", flush=True)
 except PuzzleContradiction as e:
   print(e, flush=True)

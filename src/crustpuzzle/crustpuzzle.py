@@ -4,13 +4,28 @@ import numpy as np
 import itertools
 import builtins
 import matplotlib.pyplot as plt
-from matplotlib.colors import ListedColormap
+from matplotlib.patches import Rectangle
 from collections import deque
 
 
 # helpers ######################################################################
 
 ALL_DIGITS = tuple()
+
+# drawing (CrustPuzzle.draw): where in its cell a candidate dot is (digits 1-3
+# in the top row, ...), and the colours that mark what the last step changed
+CANDIDATE_OFFSETS = (-0.25,0,0.25)
+HIGHLIGHT_NEW = "#15a046"       # new digits and region borders
+HIGHLIGHT_REMOVED = "#e02424"   # removed candidates
+HIGHLIGHT_INVOLVED = "#f08c00"  # cells that joined a region
+# region colours: tab20 without its oranges, greens and reds (indices 2-7),
+# so that the marks above stand out from every region, and the lighter blues
+# and purples of tab20b (the darkest ones hide the black candidate dots), so
+# that up to 20 regions of 2+ cells have different colours
+REGION_PALETTE = (
+  tuple(c for k,c in enumerate(plt.colormaps['tab20'].colors) if not 2 <= k <= 7)
+  + tuple(c for k,c in enumerate(plt.colormaps['tab20b'].colors) if 1 <= k <= 3 or k >= 17)
+)
 SIDE_COORDS = {}
 ALL_CELLS = []
 CELL_BIT = {}
@@ -1094,37 +1109,69 @@ class CrustPuzzle:
     state["_path_queries"] = None
     return state
 
-  def draw(self,show=True):
+  def region_colors(self):
+    # region id -> index of its colour, for the regions of 2+ cells (single cells stay white)
+    # A region keeps its colour from one drawing to the next, so that a new,
+    # grown or merged region doesn't change the colours of the others. The
+    # colour goes with the cells, not with the region id: when regions are
+    # combined, the region keeps the id of one of its parts, often of a single
+    # cell that joined it. So a region takes the colour of the region drawn
+    # last time that it shares the most cells with (the larger regions choose
+    # first), and a region without one gets the first colour no other region has.
+    n_colors = len(REGION_PALETTE)
+    # (cells, colour) of the regions drawn last time
+    previous = getattr(self,"_region_colors",())
+    regions = sorted(
+      self.get_big_regions(),
+      key=lambda reg_id: (-len(self.get_region_coords(reg_id)), reg_id)
+    )
+    colors = {}
+    for reg_id in regions:
+      cells = self.get_region_coords(reg_id)
+      used = set(colors.values())
+      overlaps = [
+        (len(cells & old_cells), color)
+        for old_cells,color in previous
+        if color not in used and cells & old_cells
+      ]
+      if overlaps:
+        colors[reg_id] = max(overlaps, key=lambda item: (item[0], -item[1]))[1]
+    # only then the new regions, so that they don't take a colour another region keeps
+    # (preferably one that no region had last time)
+    old_colors = {color for _,color in previous}
+    for reg_id in regions:
+      if reg_id not in colors:
+        used = set(colors.values())
+        free = sorted(
+          (k for k in range(n_colors) if k not in used),
+          key=lambda k: (k in old_colors, k)
+        )
+        colors[reg_id] = free[0] if free else reg_id % n_colors
+    # a new tuple, so that copies of the puzzle don't share it
+    self._region_colors = tuple(
+      (frozenset(self.get_region_coords(reg_id)), color)
+      for reg_id,color in colors.items()
+    )
+    return colors
+
+  def draw(self,show=True,highlight=None):
+    # highlight (optional): what the last step changed, marked in the grid,
+    # see solver.step_highlight(): new digits and region borders in green,
+    # removed candidates as red dots, the cells that joined a region in orange
     plt.close('all')
     n = self.puzzle_size
+    hl = highlight or {}
+    hl_solved = hl.get("solved",set())
+    hl_eliminated = hl.get("eliminated",set())
+    hl_borders = hl.get("borders",set())
+    hl_regions = hl.get("regions",set())
     
-    # make copy of region grid and mask single cells
-    region_grid_copy = self.region_grid.copy().astype(float)
-    for i in range(n):
-      for j in range(n):
-        if self.region_grid[i,j]==0:
-          region_grid_copy[i,j] = np.nan
-    
-    for reg_id in self.get_onecell_regions():
-      cell = list(self.get_region_coords(reg_id))[0]
-      region_grid_copy[cell] = np.nan
-      
-    unique_vals = sorted(set([
-      region_grid_copy[i,j]
-      for i in range(n) for j in range(n)
-      if not np.isnan(region_grid_copy[i,j])
-    ]))
-    mapping = {val: i for i, val in enumerate(unique_vals, start=1)}
-    for i in range(n):
-      for j in range(n):
-        if not np.isnan(region_grid_copy[i,j]):
-          region_grid_copy[i,j] = mapping[region_grid_copy[i,j]]
-    
-    # plots the regions as colours
-    fig = plt.matshow(
-      region_grid_copy,
-      cmap=ListedColormap(list(plt.colormaps['tab20'].colors))
-    )
+    # the regions of 2+ cells as colours, single cells white
+    image = np.ones((n,n,3))
+    for reg_id,color in self.region_colors().items():
+      for cell in self.get_region_coords(reg_id):
+        image[cell] = REGION_PALETTE[color]
+    fig = plt.matshow(image)
     axis_x_2 = fig.axes.secondary_xaxis('bottom')
     axis_y_2 = fig.axes.secondary_yaxis('right')
     
@@ -1140,30 +1187,52 @@ class CrustPuzzle:
     for i in range(n):
       for j in range(n):
         if self.is_solved(i,j):
-          fig.axes.text(j, i, str(self.solution[i,j]), ha="center", va="center", color="black", fontsize=25)
+          color = HIGHLIGHT_NEW if (i,j) in hl_solved else "black"
+          fig.axes.text(j, i, str(self.solution[i,j]), ha="center", va="center", color=color, fontsize=25)
     
     # loop through cell_connections matrix
     for i in range(n):
       for j in range(n):
         if (j+1) < n:
           if self.is_disconnected(i,j,i,j+1):
-            plt.plot([j+0.5,j+0.5],[i-0.5,i+0.5],color="black")
+            if ((i,j),(i,j+1)) in hl_borders:
+              plt.plot([j+0.5,j+0.5],[i-0.5,i+0.5],color=HIGHLIGHT_NEW,linewidth=3,zorder=3)
+            else:
+              plt.plot([j+0.5,j+0.5],[i-0.5,i+0.5],color="black")
         if (i+1) < n:
           if self.is_disconnected(i,j,i+1,j):
-            plt.plot([j-0.5,j+0.5],[i+0.5,i+0.5],color="black")
+            if ((i,j),(i+1,j)) in hl_borders:
+              plt.plot([j-0.5,j+0.5],[i+0.5,i+0.5],color=HIGHLIGHT_NEW,linewidth=3,zorder=3)
+            else:
+              plt.plot([j-0.5,j+0.5],[i+0.5,i+0.5],color="black")
     
     # show candidate dots
     x = []
     y = []
     for i in range(n):
       for j in range(n):
-        offsets = [(j+b,i+a) for a in [-0.25,0,0.25] for b in [-0.25,0,0.25]]
+        offsets = [(j+b,i+a) for a in CANDIDATE_OFFSETS for b in CANDIDATE_OFFSETS]
         for d in range(n):
           if not self.is_solved(i,j):
             if self.candidates[i,j,d]==1:
               x.append(offsets[d][0])
               y.append(offsets[d][1])
     plt.scatter(x,y,color="black",s=2)
+    
+    # removed candidates: a red dot where the candidate was
+    if hl_eliminated:
+      plt.scatter(
+        [j + CANDIDATE_OFFSETS[(d-1)%3] for i,j,d in hl_eliminated],
+        [i + CANDIDATE_OFFSETS[(d-1)//3] for i,j,d in hl_eliminated],
+        color=HIGHLIGHT_REMOVED,s=16,linewidths=0,zorder=4
+      )
+    
+    # cells that joined a region: an orange frame inside the cell
+    for i,j in hl_regions:
+      fig.axes.add_patch(Rectangle(
+        (j-0.42,i-0.42),0.84,0.84,
+        fill=False,edgecolor=HIGHLIGHT_INVOLVED,linewidth=2.5,zorder=3
+      ))
     
     # draw greater-than (>) sign between two cells
     # --> make sure it's pointed the right way!!
