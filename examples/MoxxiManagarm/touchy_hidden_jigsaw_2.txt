@@ -1,0 +1,10 @@
+title="Touchy Hidden Jigsaw 2"
+author="MoxxiManagarm"
+id="B61Y"
+top=[31,4,7,3,15,7,9,13,1]
+bottom=[3,15,27,31,16,23,18,9,18]
+left=[6,10,5,8,9,12,13,12,15]
+right=[6,9,6,5,9,2,6,7,16]
+two_cell = [
+   ['>',(5,6),(6,6)]
+]
