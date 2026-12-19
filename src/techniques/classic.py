@@ -9,6 +9,9 @@ from itertools import combinations
 
 # Naked Singles
 class NakedSingles(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # a new naked single needs a candidate to be removed first (issue #91)
   watches = ("n_candidate_changes",)
 
@@ -50,6 +53,9 @@ def get_naked_doubles(puzzle, cells):
   return list(res)
 
 class NakedDoubles(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # (issue #91) reads the candidates and the regions only
   watches = ("n_candidate_changes","n_region_changes")
 
@@ -152,6 +158,9 @@ def get_naked_triples(puzzle, cells):
 
   
 class NakedTriples(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # (issue #91) reads the candidates and the regions only
   watches = ("n_candidate_changes","n_region_changes")
 
@@ -237,6 +246,9 @@ class NakedTriples(Technique):
 
 # Solved in Region
 class SolvedInRegion(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # reads the candidates, the solution and the regions (issue #91)
   watches = ("n_candidate_changes","n_region_changes")
 
@@ -269,6 +281,9 @@ class SolvedInRegion(Technique):
 
 # Locked Sets (by row, column, jigsaw region)
 class LockedSets(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # (issue #91) reads the candidates and the regions only
   watches = ("n_candidate_changes","n_region_changes")
 
@@ -358,6 +373,9 @@ class LockedSets(Technique):
 
 
 class SeenByAllPlaces(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # (issue #91) reads the candidates and the regions only (the reach search
   # of region_is_complete_for_digit too)
   watches = ("n_candidate_changes","n_region_changes")
@@ -426,6 +444,9 @@ class SeenByAllPlaces(Technique):
 
 
 class HiddenSingles(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # reads the regions too: complete regions are houses (issue #91)
   watches = ("n_candidate_changes","n_region_changes")
 
@@ -491,6 +512,9 @@ class HiddenSingles(Technique):
 
 ### FISHIES ####################################################################
 class Fish(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # (issue #91) reads the candidates only
   watches = ("n_candidate_changes",)
 
@@ -671,6 +695,9 @@ class JigsawFishState:
 
 
 class JigsawFish(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # A fish for one digit d between rows (or columns) and the final regions,
   # which also works while the regions are still being built.
   # - Regions as base: if every cell where d can go in k regions (including
@@ -852,6 +879,9 @@ def peers_among(puzzle, cells):
 
 
 class YWing(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # Pivot cell with candidates {X,Y} sees two "pincer" cells with candidates
   # {X,Z} and {Y,Z}. Whichever digit the pivot gets, one of the pincers must
   # be Z, so Z can be removed from every cell that sees both pincers.
@@ -914,6 +944,9 @@ class YWing(Technique):
 
 ### XYZ-WING ###################################################################
 class XYZWing(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # Pivot cell with candidates {X,Y,Z} sees two "pincer" cells with candidates
   # {X,Z} and {Y,Z}. Whichever digit the pivot gets, the pivot or one of the
   # pincers must be Z, so Z can be removed from every cell that sees the
@@ -971,6 +1004,9 @@ class XYZWing(Technique):
 
 ### W-WING #####################################################################
 class WWing(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # Two cells P and Q with the same two candidates {X,Y} that don't see each
   # other. A row, column or region that needs an X, where every cell that can
   # still be X sees P or Q: if P and Q were both X, the house would have no
@@ -1127,6 +1163,9 @@ def format_chain(chain):
 
 
 class XChain(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # A chain of cells for one digit d, with links that alternate between
   # strong (the two cells are the only places for d in a row, column or
   # complete region: one of them is d) and weak (the two cells see each other:
@@ -1236,6 +1275,9 @@ class LongXChain(XChain):
 
 ### FINNED X-WING ##############################################################
 class FinnedXWing(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # For a digit d (shown here for rows, columns work the same way):
   # base row A has d only in two columns (the cover columns); base row B has
   # d in one or both cover columns plus extra cells outside them (the fins).
@@ -1317,6 +1359,9 @@ class FinnedXWing(Technique):
 # Naked Quads
 
 class NakedQuads(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # (issue #91) reads the candidates and the regions only
   watches = ("n_candidate_changes","n_region_changes")
 

@@ -78,6 +78,9 @@ class StartingSpires(OneTimeTechnique):
 
 # Small clues
 class SmallClues(OneTimeTechnique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Small clues",
@@ -113,6 +116,9 @@ class SmallClues(OneTimeTechnique):
     return flag
   
 class LastCellInSum(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Last Cell in Sum: set cell to total minus the sum of the other cells",
@@ -149,6 +155,9 @@ class LastCellInSum(Technique):
 
 # corner clues (3 4 or 5)
 class SmallCluesInCorners(OneTimeTechnique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Small clues in the corners",
@@ -506,6 +515,9 @@ class KillerCombosAdjustHeight(Technique):
 
 
 class SmotheredFives(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Smothered Fives: Two-cell 5 clue can't be trapped by two-cell 3 or 4 clue.",
@@ -632,6 +644,9 @@ def remove_killer_locked_digits(tech,puzzle,side,i):
 
 
 class KillerCombosInSpire(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # Issue #120: the digits locked in the killer combos (in all of them) are
   # removed from the rest of the row/column and region here as well. A human
   # finds them as a result of the reduced list of combos, so this isn't a
@@ -769,6 +784,9 @@ class KillerCombosInSpire(Technique):
 
 
 class KillerLockedDigitsByHeight(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Locked in Killer Combos by height: a digit fits no height of the spire, neither in the spire nor beyond it",
@@ -814,6 +832,9 @@ class KillerLockedDigitsByHeight(Technique):
 
 
 class KillerForcing(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self,difficulty):
     super().__init__(
       message="Killer Forcing: Killer combo causes contradiction in the rest of the row or column.",
@@ -1081,6 +1102,9 @@ class KillerComboCombos(Technique):
 
 
 class KillerCombosCrossing(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Killer Combos Crossing: a row spire and a column spire of the same region share exactly the digit of their crossing cell",
@@ -1148,6 +1172,9 @@ class KillerCombosCrossing(Technique):
 
 
 class KillerComboCombos2(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self,difficulty):
     super().__init__(
       message="Killer Combo Combos: Inferences from interaction between two spires in the same row/column",
@@ -1508,6 +1535,9 @@ def virtual_line_cages(line,L1,L2,remain_sum,cages):
 
 
 class VirtualSums(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self,difficulty):
     super().__init__(
       message="Virtual Sum: the cells of a row/column outside its spires and outside the known sums of complete regions sum to the rest of 45",
@@ -1597,6 +1627,9 @@ class VirtualSums(Technique):
 
 
 class SandwichCrossing(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Sandwich Crossing: a sandwich (or virtual) sum and a spire crossing it in the same region share exactly the digit of their crossing cell",
@@ -1873,6 +1906,9 @@ class RegionEntersSandwich(Technique):
 
 
 class BlindSpotSums(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # (issue #91) reads the candidates and the complete regions only
   watches = ("n_candidate_changes","n_region_changes")
 
@@ -1953,6 +1989,9 @@ class BlindSpotSums(Technique):
 
 
 class SpireOverlapSums(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # (issue #91) reads the candidates and the complete regions only
   watches = ("n_candidate_changes","n_region_changes")
 
@@ -2021,6 +2060,9 @@ class SpireOverlapSums(Technique):
 
 
 class SpireOverlapMinSums(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Spire Overlap Minimum: in a region that isn't complete yet, the cells in two of its spires sum to at least the clues minus 45",
@@ -2285,6 +2327,9 @@ def is_mutually_disjoint(x):
 
 
 class KillerInteractions(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self,difficulty):
     super().__init__(
       message="Killer Combo n-way Interactions (n>=3): Inferences from interaction between spires in the same region",

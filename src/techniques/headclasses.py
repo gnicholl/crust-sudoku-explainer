@@ -128,7 +128,21 @@ class Technique:
   # from then on without looking at the regions one by one.
   builds_regions = False
 
+  # A technique that only changes candidates and digits (or killer combos,
+  # which follow from the digits) has nothing left to do once every digit is
+  # solved: from then on only the region building ones run (regions grow and
+  # are combined or disconnected, borders are drawn), see apply().
+  only_digits = False
+
   def check_tech(self,puzzle):
+    return False
+
+  def skipped(self,puzzle):
+    # nothing left to do (see builds_regions and only_digits)
+    if self.builds_regions and puzzle.all_regions_complete():
+      return True
+    if self.only_digits and puzzle.all_digits_solved():
+      return True
     return False
 
   def _watched_counts(self,puzzle):
@@ -136,7 +150,7 @@ class Technique:
 
   def apply(self,puzzle):
     self.clear_changes()
-    if self.builds_regions and puzzle.all_regions_complete():
+    if self.skipped(puzzle):
       return False
     if self.watches:
       # (the puzzle itself is compared too: a technique can be run on another
@@ -157,7 +171,7 @@ class OneTimeTechnique(Technique):
     self.already_used = False
     
   def apply(self,puzzle):
-    if self.already_used:
+    if self.already_used or self.skipped(puzzle):
       return False
     self.already_used = True
     if self.check_tech(puzzle):
