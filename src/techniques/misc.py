@@ -753,29 +753,37 @@ class TryDigit(Technique):
       difficulty=9
     )
     self.max_iter = max_iter
+    self.start_idx = 0
 
   def check_tech(self,puzzle):
-    for i in range(puzzle.puzzle_size):
-      for j in range(puzzle.puzzle_size):
-        cands = puzzle.get_candidate_digits(i,j)
-        # (cells with two candidates were already tried by Bifurcation)
-        if puzzle.is_solved(i,j) or len(cands) <= 2:
-          continue
-        print("TryDigit --- trying cell "+str((i,j)),flush=True)
-        for d in cands:
-          print("--- trying digit "+str(d),flush=True)
-          contradiction, m = assume_until_contradiction(
-            quick_copy(puzzle), lambda puzzle_copy: puzzle_copy.solve_digit(i,j,d), self.max_iter
-          )
-          if contradiction:
-            self.message = (
-              "Try Digit: " + str(d) + " in " + str((i,j))
-              + " leads to a contradiction (" + str(m) + " iters)"
-            )
-            puzzle.unset_candidate(i,j,d)
-            self.post_unset_candidate(i,j,d)
-            return True
+    n = puzzle.puzzle_size
+    total_cells = n*n
+    
+    for offset in range(total_cells):
+      idx = (self.start_idx + offset) % total_cells
+      i,j = divmod(idx,n)
 
+      cands = puzzle.get_candidate_digits(i,j)
+      # (cells with two candidates were already tried by Bifurcation)
+      if puzzle.is_solved(i,j) or len(cands) <= 2:
+        continue
+      print("TryDigit --- trying cell "+str((i,j)),flush=True)
+      for d in cands:
+        print("--- trying digit "+str(d),flush=True)
+        contradiction, m = assume_until_contradiction(
+          quick_copy(puzzle), lambda puzzle_copy: puzzle_copy.solve_digit(i,j,d), self.max_iter
+        )
+        if contradiction:
+          self.message = (
+            "Try Digit: " + str(d) + " in " + str((i,j))
+            + " leads to a contradiction (" + str(m) + " iters)"
+          )
+          puzzle.unset_candidate(i,j,d)
+          self.post_unset_candidate(i,j,d)
+          self.start_idx = idx
+          return True
+        
+    self.start_idx = 0
     return False
 
 ### BRUTE FORCE ################################################################
@@ -877,11 +885,14 @@ class BruteForce(OneTimeTechnique):
             cell2 = list(puzzle.get_region_coords(reg2))[0]
             disjoint_cells.append((cell1,cell2))
       
+    # cell candidates
     candidate_digits = [
       [set(puzzle.get_candidate_digits(i,j)) for j in range(n)]
       for i in range(n)
     ]
     
+
+    # attempt solve with cpsat solver
     attempt_solve = solve_chaos_border_sum(
       givens = givens,
       top_clues = top_clues,
@@ -892,27 +903,37 @@ class BruteForce(OneTimeTechnique):
       known_clusters = known_clusters,
       disjoint_cells = disjoint_cells,
       candidate_digits = candidate_digits,
+      greater_than = copy.deepcopy(puzzle.two_cell_constraints['>']),
+      kropki_white = copy.deepcopy(puzzle.two_cell_constraints['o']),
+      max_region_solutions = 100
     )
     
     if attempt_solve is not None:
-      digits, regions = attempt_solve
+      puzzle.digits_unique = True
+      cpsat_digits, cpsat_same_region, cpsat_borders, puzzle.regions_unique = attempt_solve
       
       # solve digits
       for i in range(n):
         for j in range(n):
           if not puzzle.is_solved(i,j):
-            puzzle.solve_digit(i,j,digits[i][j])
+            puzzle.solve_digit(i,j,cpsat_digits[i][j])
+            self.post_solved(i,j,cpsat_digits[i][j])
             
-      # solve regions
-      reg_dict = {}
-      for R in range(n):
-        reg_dict[R] = set()
-      for i in range(n):
-        for j in range(n):
-          reg_dict[regions[i][j]].add(puzzle.region_grid[i,j])
-      for R in range(n):
-        if len(reg_dict[R]) > 1:
-          puzzle.combine_regions(list(reg_dict[R]))
+      # solve cell pair connections
+      for cell1,cell2 in cpsat_same_region:
+        reg1 = puzzle.region_grid[cell1]
+        reg2 = puzzle.region_grid[cell2]
+        if reg1 != reg2:
+          puzzle.combine_regions([reg1,reg2])
+          self.post_combine_regions(reg1,reg2)
+          
+      # solve cell pair borders
+      for cell1,cell2 in cpsat_borders:
+        reg1 = puzzle.region_grid[cell1]
+        reg2 = puzzle.region_grid[cell2]
+        if (reg1 != reg2) and reg2 not in puzzle.get_disconnected_regions(reg1):
+          puzzle.disconnect_regions(reg1,reg2)
+          self.post_disconnect_regions(reg1,reg2)
       
       return True
 

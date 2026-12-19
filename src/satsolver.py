@@ -4,7 +4,7 @@ from pysat.formula import IDPool
 from pysat.solvers import Solver
 
 
-def solve_chaos_border_sum(
+def _build_cnf_model(
     givens: list[list[int]],
     top_clues: list[int | None],
     bottom_clues: list[int | None],
@@ -15,10 +15,12 @@ def solve_chaos_border_sum(
     disjoint_cells: list[tuple[tuple[int, int], tuple[int, int]]] | None = None,
     disjoint_clusters: list[tuple[list[tuple[int, int]], list[tuple[int, int]]]] | None = None,
     candidate_digits: list[list[set[int] | list[int] | None]] | None = None,
-) -> tuple[list[list[int]], list[list[int]]] | None:
+    greater_than: list[list[tuple[int, int]]] | None = None,
+    kropki_white: list[list[tuple[int, int]]] | None = None,
+):
     """
-    Solves an NxN Chaos Construction Sudoku with outside border-sum clues
-    using PySAT (CaDiCaL). Works identically in Pyodide and desktop CPython.
+    Shared helper that builds the CNF clauses and variable lookup helpers
+    for an NxN Chaos Construction Border-Sum puzzle.
     """
     N = len(givens)
     if N == 0 or any(len(row) != N for row in givens):
@@ -38,7 +40,6 @@ def solve_chaos_border_sum(
                 res.append((nr, nc))
         return res
 
-    # Variable ID helpers
     def v_dig(r: int, c: int, d: int) -> int:
         return vpool.id(("d", r, c, d))
 
@@ -58,7 +59,7 @@ def solve_chaos_border_sum(
     def v_dep(r: int, c: int, step: int) -> int:
         return vpool.id(("dep", r, c, step))
 
-    # 1. Cell Domains (Givens + Pencilmarks) & Exactly One Digit / Region per Cell
+    # 1. Initial Cell Domains (Givens + Pencilmarks)
     cell_domains: dict[tuple[int, int], set[int]] = {}
     for r, c in ALL_CELLS:
         allowed = set(range(1, N + 1))
@@ -70,6 +71,47 @@ def solve_chaos_border_sum(
             return None
         cell_domains[(r, c)] = allowed
 
+    gt_pairs = [
+        ((int(chain[i][0]), int(chain[i][1])), (int(chain[i + 1][0]), int(chain[i + 1][1])))
+        for chain in (greater_than or [])
+        for i in range(len(chain) - 1)
+    ]
+    kw_pairs = [
+        ((int(chain[i][0]), int(chain[i][1])), (int(chain[i + 1][0]), int(chain[i + 1][1])))
+        for chain in (kropki_white or [])
+        for i in range(len(chain) - 1)
+    ]
+
+    # Pre-prune domains from two-cell constraints (arc-consistency pass)
+    changed = True
+    while changed:
+        changed = False
+        for c1, c2 in gt_pairs:
+            new_d1 = {d1 for d1 in cell_domains[c1] if any(d1 > d2 for d2 in cell_domains[c2])}
+            new_d2 = {d2 for d2 in cell_domains[c2] if any(d1 > d2 for d1 in new_d1)}
+            if not new_d1 or not new_d2:
+                return None
+            if len(new_d1) < len(cell_domains[c1]):
+                cell_domains[c1] = new_d1
+                changed = True
+            if len(new_d2) < len(cell_domains[c2]):
+                cell_domains[c2] = new_d2
+                changed = True
+
+        for c1, c2 in kw_pairs:
+            new_d1 = {d1 for d1 in cell_domains[c1] if any(abs(d1 - d2) == 1 for d2 in cell_domains[c2])}
+            new_d2 = {d2 for d2 in cell_domains[c2] if any(abs(d1 - d2) == 1 for d1 in new_d1)}
+            if not new_d1 or not new_d2:
+                return None
+            if len(new_d1) < len(cell_domains[c1]):
+                cell_domains[c1] = new_d1
+                changed = True
+            if len(new_d2) < len(cell_domains[c2]):
+                cell_domains[c2] = new_d2
+                changed = True
+
+    for r, c in ALL_CELLS:
+        allowed = cell_domains[(r, c)]
         for d in range(1, N + 1):
             if d not in allowed:
                 clauses.append([-v_dig(r, c, d)])
@@ -91,7 +133,19 @@ def solve_chaos_border_sum(
             ).clauses
         )
 
-    # 2. Known Regions, Clusters, Disjointness & Canonical Symmetry Breaking
+    for (r1, c1), (r2, c2) in gt_pairs:
+        for d1 in cell_domains[(r1, c1)]:
+            for d2 in cell_domains[(r2, c2)]:
+                if d1 <= d2:
+                    clauses.append([-v_dig(r1, c1, d1), -v_dig(r2, c2, d2)])
+
+    for (r1, c1), (r2, c2) in kw_pairs:
+        for d1 in cell_domains[(r1, c1)]:
+            for d2 in cell_domains[(r2, c2)]:
+                if abs(d1 - d2) != 1:
+                    clauses.append([-v_dig(r1, c1, d1), -v_dig(r2, c2, d2)])
+
+    # 2. Known Regions, Clusters, Pre-Specified Borders & Canonical Symmetry Breaking
     used_preset_ids: list[int] = []
     normalized_presets: dict[tuple[int, int], int] = {}
 
@@ -152,7 +206,6 @@ def solve_chaos_border_sum(
             cb = (int(cluster_b[0][0]), int(cluster_b[0][1]))
             clauses.append([-link_same_region(ca, cb)])
 
-    # Canonical ordering for remaining unassigned region IDs
     max_preset = max(used_preset_ids) if used_preset_ids else -1
     if not normalized_presets:
         clauses.append([v_reg(0, 0, 0)])
@@ -245,7 +298,7 @@ def solve_chaos_border_sum(
             CardEnc.equals(rk_lits, bound=1, vpool=vpool, encoding=EncType.seqcounter).clauses
         )
 
-    # 6. Border-Sum Clues via Valid-Tuple Enumeration
+    # 6. Border-Sum Clues
     def add_border_sum_clue(line_coords: list[tuple[int, int]], target_sum: int | None, tag: str) -> None:
         if target_sum is None:
             return
@@ -298,22 +351,204 @@ def solve_chaos_border_sum(
         add_border_sum_clue([(r, c) for c in range(N)], left_clues[r], f"left_{r}")
         add_border_sum_clue([(r, c) for c in range(N - 1, -1, -1)], right_clues[r], f"right_{r}")
 
-    # 7. Solve with CaDiCaL
+    def extract_solution(model_set: set[int]) -> tuple[list[list[int]], list[list[int]]]:
+        digits = [[0] * N for _ in range(N)]
+        regions = [[0] * N for _ in range(N)]
+        for r, c in ALL_CELLS:
+            for d in cell_domains[(r, c)]:
+                if v_dig(r, c, d) in model_set:
+                    digits[r][c] = d
+                    break
+            for k in range(N):
+                if v_reg(r, c, k) in model_set:
+                    regions[r][c] = k
+                    break
+        return digits, regions
+
+    def build_digit_blocking_clause(digits: list[list[int]]) -> list[int]:
+        """Forbids reproducing the exact same digit grid."""
+        return [-v_dig(r, c, int(digits[r][c])) for r, c in ALL_CELLS]
+
+    def build_border_blocking_clause(regions: list[list[int]]) -> list[int]:
+        """Forbids reproducing the exact same orthogonal region borders."""
+        nogood: list[int] = []
+        for r in range(N):
+            for c in range(N):
+                for nr, nc in ((r + 1, c), (r, c + 1)):
+                    if nr < N and nc < N:
+                        edge_var = link_same_region((r, c), (nr, nc))
+                        if regions[r][c] == regions[nr][nc]:
+                            nogood.append(-edge_var)
+                        else:
+                            nogood.append(edge_var)
+        return nogood
+
+    return (
+        clauses,
+        vpool,
+        extract_solution,
+        build_digit_blocking_clause,
+        build_border_blocking_clause,
+    )
+
+
+
+def solve_chaos_border_sum(
+    givens: list[list[int]],
+    top_clues: list[int | None],
+    bottom_clues: list[int | None],
+    left_clues: list[int | None],
+    right_clues: list[int | None],
+    known_regions: list[list[int | None]] | None = None,
+    known_clusters: list[list[tuple[int, int]]] | None = None,
+    disjoint_cells: list[tuple[tuple[int, int], tuple[int, int]]] | None = None,
+    disjoint_clusters: list[tuple[list[tuple[int, int]], list[tuple[int, int]]]] | None = None,
+    candidate_digits: list[list[set[int] | list[int] | None]] | None = None,
+    greater_than: list[list[tuple[int, int]]] | None = None,
+    kropki_white: list[list[tuple[int, int]]] | None = None,
+    max_region_solutions: int = 100,
+) -> tuple[
+    list[list[int]],
+    list[tuple[tuple[int, int], tuple[int, int]]],
+    list[tuple[tuple[int, int], tuple[int, int]]],
+] | None:
+    """
+    Solves an NxN Chaos Construction Border-Sum puzzle.
+
+    Returns:
+        None if 0 solutions exist OR if the digits are not unique.
+        Otherwise returns (digits, same_region_edges, border_edges), where:
+          - digits: NxN solved digit grid.
+          - same_region_edges: orthogonal pairs [((r1, c1), (r2, c2)), ...] that belong
+            to the SAME region across ALL valid solutions.
+          - border_edges: orthogonal pairs [((r1, c1), (r2, c2)), ...] that belong
+            to DIFFERENT regions across ALL valid solutions.
+          - flag that's True if unique region soln; False otherwise
+    """
+    N = len(givens)
+
+    built = _build_cnf_model(
+        givens, top_clues, bottom_clues, left_clues, right_clues,
+        known_regions, known_clusters, disjoint_cells, disjoint_clusters,
+        candidate_digits, greater_than, kropki_white,
+    )
+    if built is None:
+        return None
+    clauses, vpool, extract_solution, build_digit_blocking, build_border_blocking = built
+
     with Solver(name="cadical153", bootstrap_with=clauses) as solver:
         if not solver.solve():
             return None
-        model = set(solver.get_model())
+        digits1, regions1 = extract_solution(set(solver.get_model()))
 
-    digits = [[0] * N for _ in range(N)]
-    regions = [[0] * N for _ in range(N)]
-    for r, c in ALL_CELLS:
-        for d in cell_domains[(r, c)]:
-            if v_dig(r, c, d) in model:
-                digits[r][c] = d
-                break
-        for k in range(N):
-            if v_reg(r, c, k) in model:
-                regions[r][c] = k
-                break
+        # 1. Require digits to be strictly unique
+        sel_dig = vpool.id(("sel_diff_digits_solve",))
+        solver.add_clause([-sel_dig] + build_digit_blocking(digits1))
+        if solver.solve(assumptions=[sel_dig]):
+            return None  # Digits are NOT unique
 
-    return digits, regions
+        # 2. Enumerate all valid region layouts for these unique digits
+        all_region_layouts = [regions1]
+        solver.add_clause(build_border_blocking(regions1))
+
+        while len(all_region_layouts) < max_region_solutions and solver.solve():
+            _, next_regions = extract_solution(set(solver.get_model()))
+            all_region_layouts.append(next_regions)
+            solver.add_clause(build_border_blocking(next_regions))
+
+        # 3. Extract orthogonal edges that agree across ALL valid region layouts
+        same_region_edges: list[tuple[tuple[int, int], tuple[int, int]]] = []
+        border_edges: list[tuple[tuple[int, int], tuple[int, int]]] = []
+
+        # only extract edges if we've looked at ALL region assignments
+        if len(all_region_layouts) < max_region_solutions:
+          for r in range(N):
+              for c in range(N):
+                  for nr, nc in ((r + 1, c), (r, c + 1)):
+                      if nr < N and nc < N:
+                          states = {
+                              layout[r][c] == layout[nr][nc]
+                              for layout in all_region_layouts
+                          }
+                          if states == {True}:
+                              same_region_edges.append(((r, c), (nr, nc)))
+                          elif states == {False}:
+                              border_edges.append(((r, c), (nr, nc)))
+
+        return digits1, same_region_edges, border_edges, (len(all_region_layouts) == 1)
+
+
+def check_uniqueness(
+    givens: list[list[int]],
+    top_clues: list[int | None],
+    bottom_clues: list[int | None],
+    left_clues: list[int | None],
+    right_clues: list[int | None],
+    existing_solution: tuple[list[list[int]], list[list[int]]] | None = None,
+    known_regions: list[list[int | None]] | None = None,
+    known_clusters: list[list[tuple[int, int]]] | None = None,
+    disjoint_cells: list[tuple[tuple[int, int], tuple[int, int]]] | None = None,
+    disjoint_clusters: list[tuple[list[tuple[int, int]], list[tuple[int, int]]]] | None = None,
+    greater_than: list[list[tuple[int, int]]] | None = None,
+    kropki_white: list[list[tuple[int, int]]] | None = None,
+) -> dict:
+    """
+    Separately checks whether the digits are unique and whether the region
+    borders are unique.
+    """
+    built = _build_cnf_model(
+        givens, top_clues, bottom_clues, left_clues, right_clues,
+        known_regions=known_regions,
+        known_clusters=known_clusters,
+        disjoint_cells=disjoint_cells,
+        disjoint_clusters=disjoint_clusters,
+        greater_than=greater_than,
+        kropki_white=kropki_white,
+    )
+    if built is None:
+        return {
+            "solvable": False,
+            "digits_unique": False,
+            "borders_unique": False,
+            "solution": None,
+            "alt_digits_solution": None,
+            "alt_borders_solution": None,
+        }
+
+    clauses, vpool, extract_solution, build_digit_blocking, build_border_blocking = built
+
+    with Solver(name="cadical153", bootstrap_with=clauses) as solver:
+        if existing_solution is not None:
+            sol1 = existing_solution
+        else:
+            if not solver.solve():
+                return {
+                    "solvable": False,
+                    "digits_unique": False,
+                    "borders_unique": False,
+                    "solution": None,
+                    "alt_digits_solution": None,
+                    "alt_borders_solution": None,
+                }
+            sol1 = extract_solution(set(solver.get_model()))
+
+        # 1. Check Digit Uniqueness
+        sel_dig = vpool.id(("sel_diff_digits",))
+        solver.add_clause([-sel_dig] + build_digit_blocking(sol1[0]))
+        has_alt_digits = solver.solve(assumptions=[sel_dig])
+        alt_digits_sol = extract_solution(set(solver.get_model())) if has_alt_digits else None
+
+        # 2. Check Region-Border Uniqueness
+        sel_reg = vpool.id(("sel_diff_borders",))
+        solver.add_clause([-sel_reg] + build_border_blocking(sol1[1]))
+        has_alt_borders = solver.solve(assumptions=[sel_reg])
+        alt_borders_sol = extract_solution(set(solver.get_model())) if has_alt_borders else None
+
+        return {
+            "solvable": True,
+            "digits_unique": not has_alt_digits,
+            "borders_unique": not has_alt_borders,
+            "solution": sol1,
+            "alt_digits_solution": alt_digits_sol,
+            "alt_borders_solution": alt_borders_sol,
+        }

@@ -15,7 +15,7 @@ from src.crustpuzzle.crustpuzzle import mask_to_cells
 class RegionIsComplete(Technique):
   def __init__(self):
     super().__init__(
-      message="Region has nine cells: disconnect from all other cells+regions",
+      message="Region is complete: disconnect from all other cells+regions",
       difficulty=1
     )
     self.complete_regions = set()
