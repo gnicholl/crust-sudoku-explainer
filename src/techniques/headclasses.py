@@ -56,7 +56,7 @@ class Technique:
         self.mark_candidate(*cell,d)
 
   def mark_digit(self,i,j):
-    # a solved digit that the step uses: an orange circle
+    # a solved digit that the step uses: drawn in orange
     self.marks["digits"].add((int(i),int(j)))
 
   def mark_cage(self,cells):

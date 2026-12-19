@@ -4,7 +4,7 @@ import numpy as np
 import itertools
 import builtins
 import matplotlib.pyplot as plt
-from matplotlib.patches import Circle, Rectangle
+from matplotlib.patches import Rectangle
 from collections import deque
 
 
@@ -18,7 +18,7 @@ CANDIDATE_OFFSETS = (-0.25,0,0.25)
 HIGHLIGHT_NEW = "#15a046"       # new digits and region borders
 HIGHLIGHT_REMOVED = "#e02424"   # removed candidates
 HIGHLIGHT_INVOLVED = "#f08c00"  # cells that joined a region, and what a step is based on:
-                                # clues and solved digits (circled), cages (dashed)
+                                # clues (circled), solved digits, cages (dashed)
 HIGHLIGHT_PATTERN = HIGHLIGHT_NEW  # candidates of a pattern (locked candidates, fish, wings ...)
 # region colours: tab20 without its oranges, greens and reds (indices 2-7),
 # so that the marks above stand out from every region, and the lighter blues
@@ -1198,8 +1198,8 @@ class CrustPuzzle:
     # see solver.step_highlight(): new digits and region borders in green,
     # removed candidates as red dots, the cells that joined a region in orange
     # and what the step was based on (issue #120, see solver.add_marks()):
-    # clues and solved digits circled in orange, the candidates of a pattern
-    # as green dots, cages as orange dashed lines
+    # clues circled in orange, solved digits in orange, the candidates of a
+    # pattern as green dots, cages as orange dashed lines
     plt.close('all')
     n = self.puzzle_size
     hl = highlight or {}
@@ -1233,7 +1233,13 @@ class CrustPuzzle:
     for i in range(n):
       for j in range(n):
         if self.is_solved(i,j):
-          color = HIGHLIGHT_NEW if (i,j) in hl_solved else "black"
+          # new digits in green, the digits the step is based on in orange
+          if (i,j) in hl_solved:
+            color = HIGHLIGHT_NEW
+          elif (i,j) in hl_digits:
+            color = HIGHLIGHT_INVOLVED
+          else:
+            color = "black"
           fig.axes.text(j, i, str(self.solution[i,j]), ha="center", va="center", color=color, fontsize=25)
     
     # loop through cell_connections matrix
@@ -1282,12 +1288,6 @@ class CrustPuzzle:
         [i + CANDIDATE_OFFSETS[(d-1)//3] for i,j,d in shown],
         color=HIGHLIGHT_PATTERN,s=16,linewidths=0,zorder=4
       )
-
-    # solved digits the step is based on: an orange circle around the digit
-    for i,j in hl_digits:
-      fig.axes.add_patch(Circle(
-        (j,i),0.38,fill=False,edgecolor=HIGHLIGHT_INVOLVED,linewidth=2,zorder=3
-      ))
 
     # cages whose sum the step uses: an orange dashed line inside their cells
     for cage in hl_cages:
