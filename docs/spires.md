@@ -99,6 +99,10 @@ There are a few different ways we use killer combos:
 	* the number of combos counted for the difficulty is summed over all possible sandwiches.
 	* this also works with a clue on only one end of the row/column: the cells beyond that spire sum to the house total minus its clue (the end without a clue counts as a spire of height 0).
 	* e.g. row 8 with 20 on the left and no clue on the right, where the left spire is R8C1-3 and R8C8-9 are 6 and 1: R8C4-7 sum to 45 - 20 - 6 - 1 = 18. With R8C6 = 2 and R8C5, R8C7 both from 3, 4, 5, those two add up to at most 9, so R8C4 is at least 18 - 2 - 9 = 7 and can't be 5.
+* Sandwich Length (3)
+	* the sum of the sandwich (the house total minus both clues) also limits how many cells it can have: n different digits are at least 1+2+...+n. Every pair of spire heights whose sandwich has no killer combo its cells can hold is impossible, and a height that is in no possible pair is removed.
+	* e.g. in Crust of Void III, R8 has 20 on the left and 20 on the right, and the left spire is at most R8C1-3. The sandwich sums to 45 - 20 - 20 = 5, so it has at most 2 cells (3 cells are at least 1+2+3 = 6). So the right spire is at least 9 - 3 - 2 = 4 long, and R8C6 is in its region.
+	* this also works with a clue on only one end of the row/column (the end without a clue counts as a spire of height 0).
 * Virtual Sums (5/7/9)
 	* the sandwich of a row/column can contain cells whose sum is already known from a complete region, e.g. its blind spots (see Blind Spot Sums) or the crossing cells of its Spire Overlap Sums. Taking those out as well, the rest of the sandwich sums to the house total (45) minus the clues minus the known sums: a "virtual" cage, used like the sandwich.
 	* e.g. column 7 with 10 at the top (R1C7-R2C7) and 15 at the bottom (R7C7-R9C7), and a complete region with 20 and 20 on the right of R3 and R4 whose blind spots are R5C7-R6C7 = 45 - 20 - 20 = 5: R3C7-R4C7 sum to 45 - 10 - 15 - 5 = 15, so they are (6,9) or (7,8).
