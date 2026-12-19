@@ -132,6 +132,10 @@
     .link-button { border: none; background: none; padding: 0; color: var(--accent); font-size: 0.85rem; margin-top: 6px; }
     .option { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-weight: normal; cursor: pointer; }
     .option input { margin: 0; accent-color: var(--accent); }
+    /* the colours that mark the last step in the grid (src/crustpuzzle/crustpuzzle.py) */
+    .mark-new { color: #15a046; font-weight: 600; }
+    .mark-removed { color: #e02424; font-weight: 600; }
+    .mark-involved { color: #f08c00; font-weight: 600; }
     .status { margin-top: 12px; font-size: 0.9rem; color: var(--muted); min-height: 1.5em; }
     .status.ok { color: var(--ok); font-weight: 600; }
     .status.error { color: var(--warn); font-weight: 600; }
@@ -262,6 +266,20 @@
         Drawing the grid takes time, so "Solve" takes longer with this on.
         Turn it off for the fastest solve, the final grid is shown either way.
       </p>
+      <label class="option">
+        <input type="checkbox" id="brute-force" checked>
+        Finish with brute force when the techniques get stuck
+      </label>
+      <p class="hint">
+        Turn it off to see how far "Solve" gets with the techniques alone.
+      </p>
+      <p class="hint">
+        "One step" goes on until the grid changes, so the log can show several steps.
+        The grid marks the change: new digits and region borders in
+        <span class="mark-new">green</span>, removed candidates as
+        <span class="mark-removed">red dots</span>, cells that joined a region with an
+        <span class="mark-involved">orange</span> frame.
+      </p>
       <div id="status" class="status" role="status">Starting…</div>
       <div id="solution-block" class="solution" hidden>
         <label for="solution">Solution (row by row)</label>
@@ -318,6 +336,16 @@
   } catch {}
   liveGridInput.addEventListener("change", () => {
     try { localStorage.setItem(LIVE_GRID_KEY, String(liveGridInput.checked)); } catch {}
+  });
+
+  const bruteForceInput = el("brute-force");
+  const BRUTE_FORCE_KEY = "crust-solver-brute-force";
+  try {
+    const saved = localStorage.getItem(BRUTE_FORCE_KEY);
+    if (saved !== null) bruteForceInput.checked = saved === "true";
+  } catch {}
+  bruteForceInput.addEventListener("change", () => {
+    try { localStorage.setItem(BRUTE_FORCE_KEY, String(bruteForceInput.checked)); } catch {}
   });
 
   // loader: tabs with puzzles that can be put into the input field ##########
@@ -607,6 +635,7 @@
     stepBackButton.disabled = !isReady || isBusy || !canStepBack;
     // the choice is passed when "Solve" starts, so changing it while solving would have no effect
     liveGridInput.disabled = isBusy;
+    bruteForceInput.disabled = isBusy;
   }
 
   function setBusy(busy) {
@@ -753,7 +782,9 @@
         setBusy(false);
         showSolution(msg.solved ? msg.solution : null);
         if (msg.solved) setStatus("Solved!", "ok");
-        else if (msg.progress) setStatus("Step done.");
+        else if (msg.visible) setStatus(msg.steps === 1 ? "Step done." : msg.steps + " steps done until the grid changed.");
+        else if (msg.progress) setStatus(msg.steps + (msg.steps === 1 ? " step" : " steps")
+          + " done without a change in the grid, now no technique makes progress.", "error");
         else setStatus("No technique makes progress, the solver is stuck.", "error");
         break;
       case "stepped-back":
@@ -802,7 +833,8 @@
     setBusy(true);
     // "Solve" always starts from the beginning, so the summary covers the whole solve
     const liveGrid = liveGridInput.checked;
-    withPuzzle(() => worker.postMessage({ action: "solve", liveGrid }), true);
+    const bruteForce = bruteForceInput.checked;
+    withPuzzle(() => worker.postMessage({ action: "solve", liveGrid, bruteForce }), true);
   });
 
   stepButton.addEventListener("click", () => {
