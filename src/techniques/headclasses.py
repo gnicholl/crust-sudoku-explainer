@@ -9,6 +9,10 @@ def format_digits(d):
   return str(int(d))
 
 
+# the words of the changes listed (post_...) that the grid doesn't show, see visible_since
+INVISIBLE_CHANGES = ("combo =/=", "min height", "max height", "paths removed")
+
+
 def new_marks():
   # see Technique.mark_clue and the others
   return {"clues": set(), "candidates": set(), "digits": set(), "cages": []}
@@ -58,6 +62,17 @@ class Technique:
   def mark_cage(self,cells):
     # cells whose sum the step uses (e.g. blind spots): an orange dashed cage
     self.marks["cages"].append(frozenset((int(i),int(j)) for i,j in cells))
+
+  def visible_since(self,n_changes):
+    # whether the changes listed since len(self.last_changes) was n_changes
+    # show in the grid: candidates, digits, regions and borders do, killer
+    # combos, spire heights and growth paths don't. A technique that changes
+    # several spires (lines, ...) in one step marks only those with a change
+    # in the grid, a mark for a change the grid doesn't show confuses.
+    return any(
+      not any(word in change for word in INVISIBLE_CHANGES)
+      for change in self.last_changes[n_changes:]
+    )
 
   def unset(self,puzzle,cell,d):
     # removes candidate d from the cell (and lists it), returns whether it was one

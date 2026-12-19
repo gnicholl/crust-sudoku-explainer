@@ -337,8 +337,11 @@ def solve_visible_step(puzzle, techniques, verbose=True, brute_force=False):
     applied.append(tech)
     highlight = step_highlight(before, drawn_state(puzzle))
     if is_visible(highlight):
-      return applied, add_marks(highlight, applied)
-  return applied, add_marks(step_highlight(before, drawn_state(puzzle)), applied)
+      # only the marks of the step that changed the grid: the steps before it
+      # changed nothing the grid shows (killer combos, heights ...), so marks
+      # of theirs would point at something without a visible change (issue #120)
+      return applied, add_marks(highlight, applied[-1:])
+  return applied, add_marks(step_highlight(before, drawn_state(puzzle)), [])
 
 
 def is_solved(puzzle):

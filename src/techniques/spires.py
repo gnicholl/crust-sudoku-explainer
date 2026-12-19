@@ -108,7 +108,7 @@ class SmallClues(OneTimeTechnique):
             puzzle.unset_candidate(*thecoords[1],theclue)
             self.post_unset_candidate(*thecoords[1],theclue)
             flag = True
-        if len(self.last_changes) > n_changes:
+        if self.visible_since(n_changes):
           mark_spire_clue(self,puzzle,side,i)
     return flag
   
@@ -256,7 +256,7 @@ class SumMatchesClue(Technique):
               self.post_set_max(side,i,j)
             flag = True
           # issue #120: the clue and the digits that add up to it
-          if len(self.last_changes) > n_changes:
+          if self.visible_since(n_changes):
             mark_spire_clue(self,puzzle,side,i)
             for cell in subcoords:
               self.mark_digit(*cell)
@@ -457,6 +457,7 @@ class KillerCombosAdjustHeight(Technique):
     flag = False
     for side,i in puzzle.spires.keys():
         puzzle.update_spire(side,i)
+        n_changes = len(self.last_changes)
         
         thespire = puzzle.spires[(side,i)]
         cur_lengths = thespire.get_cur_lengths()
@@ -498,7 +499,8 @@ class KillerCombosAdjustHeight(Technique):
           self.post_set_max(side,i,new_max)
           flag = True
 
-        if new_min > cur_min or new_max < cur_max:
+        # issue #120: only a spire whose new height changed the regions
+        if self.visible_since(n_changes):
           mark_spire_clue(self,puzzle,side,i)
             
     return flag    
@@ -758,7 +760,7 @@ class KillerCombosInSpire(Technique):
           flag = True
 
       # issue #120: circle the clue of every spire this step changed
-      if len(self.last_changes) > n_changes:
+      if self.visible_since(n_changes):
         mark_spire_clue(self,puzzle,side,i)
                       
     return flag
@@ -1074,7 +1076,7 @@ class KillerComboCombos(Technique):
     return flag  
 
   def mark_pair_if_changed(self,puzzle,n_changes,key1,key2):
-    if len(self.last_changes) > n_changes:
+    if self.visible_since(n_changes):
       mark_spire_clue(self,puzzle,*key1)
       mark_spire_clue(self,puzzle,*key2)
 
@@ -1226,7 +1228,7 @@ class KillerComboCombos2(Technique):
               flag = True
 
             # issue #120: the clues of both spires
-            if len(self.last_changes) > n_changes:
+            if self.visible_since(n_changes):
               self.mark_clue(side,i)
               self.mark_clue(oppside,i)
                   
@@ -1432,7 +1434,7 @@ class KillerCombosInBetweenSpires(Technique):
 
         # issue #120: the clues of the line, and the sandwich as a cage when
         # the heights are known (only one sandwich)
-        if len(self.last_changes) > n_changes:
+        if self.visible_since(n_changes):
           mark_spire_clue(self,puzzle,side,i)
           mark_spire_clue(self,puzzle,opp_side,i)
           if len(sandwiches) == 1:
@@ -1585,7 +1587,7 @@ class VirtualSums(Technique):
 
         # issue #120: the clues of the line, and the virtual cages when the
         # heights are known (only one pair of heights)
-        if len(self.last_changes) > n_changes:
+        if self.visible_since(n_changes):
           mark_spire_clue(self,puzzle,side,i)
           mark_spire_clue(self,puzzle,opp_side,i)
           if len(by_heights) == 1:
@@ -1943,7 +1945,7 @@ class BlindSpotSums(Technique):
               flag = True
 
         # issue #120: the clues of the side's spires and the blind spots as a cage
-        if len(self.last_changes) > n_changes:
+        if self.visible_since(n_changes):
           for i,L in side_spires:
             mark_spire_clue(self,puzzle,side,i)
           self.mark_cage(blind_spots)
@@ -2237,7 +2239,7 @@ class BlindSpotMax(Technique):
             flag = True
 
         # issue #120: the clues of the side's spires in the region and the blind spots as a cage
-        if len(self.last_changes) > n_changes:
+        if self.visible_since(n_changes):
           for i in range(n):
             if puzzle.get_clue(side,i) > 0 and puzzle.get_side_coords(side,i)[0] in coords:
               self.mark_clue(side,i)
