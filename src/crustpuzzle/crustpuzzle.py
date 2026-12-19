@@ -1405,7 +1405,19 @@ class GrowthPathQueries:
     key = (reg_id,avoid,must)
     entry = self._found.get(key)
     if entry is None:
-      entry = self._found[key] = [[],self._search(reg_id,avoid,must)]
+      every = self._found.get((reg_id,0,0))
+      if (avoid or must) and every is not None and every[1] is None:
+        # Performance: all paths of the region are known already (e.g.
+        # PathChecking asks for them before the paths that merge with each
+        # other region), so these are the ones among them, without a search
+        # of their own. (In another order than a search would find them;
+        # the callers only use them as a set, or their number.)
+        entry = self._found[key] = [
+          [path for path in every[0] if not path & avoid and path & must == must],
+          None,
+        ]
+      else:
+        entry = self._found[key] = [[],self._search(reg_id,avoid,must)]
     found, search = entry
     if len(found) < limit and search is not None:
       # Performance: the search creates millions of short-lived tuples.
