@@ -15,6 +15,9 @@ from src.satsolver import solve_chaos_border_sum
 ################################################################################
 
 class LockedInReachable(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # issue #120: nothing to do once all regions are found
   builds_regions = True
 
@@ -77,6 +80,9 @@ class LockedInReachable(Technique):
     
 
 class KillerCombosOutOfSpires(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Killer Combos: Maximum sum of cells not contained in spires restricts digits",
@@ -120,6 +126,9 @@ class KillerCombosOutOfSpires(Technique):
 #### Two-Cell Constraints ######################################################
 
 class GreaterLesser(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self):
     super().__init__(
       message="Greater/Lesser: Basic Deduction",
@@ -147,6 +156,9 @@ class GreaterLesser(Technique):
     return flag
   
 class KropkiWhiteDot(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self,difference=1):
     super().__init__(
       message="Kropki White Dot (diff = " + str(difference) + "): Basic Deduction",
@@ -642,6 +654,9 @@ class TryExtendingRegion(Technique):
 
 
 class Bifurcation(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   def __init__(self,max_iter=50):
     super().__init__(
       message="Bifurcation: Cells with two digits => try each digit to find contradiction",
@@ -725,6 +740,9 @@ class TrySpireHeight(Technique):
 
 
 class TryDigit(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
   # Like Bifurcation, but for cells with more than two candidates: assume a
   # candidate in a copy of the puzzle. If that leads to a contradiction, the
   # candidate is removed.

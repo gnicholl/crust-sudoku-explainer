@@ -343,6 +343,10 @@ class CrustPuzzle:
       if self.is_complete_region(R)
     ]    
 
+  def all_digits_solved(self):
+    # every cell has its digit: only the regions can still be missing
+    return bool((self.solution > 0).all())
+
   def all_regions_complete(self):
     # every cell is in a region of n cells: all regions are found (issue #120)
     return all(len(coords) in (0,self.puzzle_size) for coords in self.regions) and bool(self.region_grid.all())
