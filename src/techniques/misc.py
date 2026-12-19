@@ -226,7 +226,6 @@ def gen_techniques():
     spires.KillerCombosInSpire(3), # 3 
     spires.KillerCombosInBetweenSpires(3), # 3
     spires.BlindSpotSums(3), # 3
-    spires.KillerLockedDigits(3), # 3
     spires.KillerComboCombos(3), # 3
     spires.KillerComboCombos2(3), # 3
     fregs.NineDisconnectedRegions(), # 3
@@ -247,7 +246,6 @@ def gen_techniques():
     spires.KillerCombosInBetweenSpires(5), # 5
     spires.BlindSpotSums(5), # 5
     spires.BlindSpotMax(), # 5
-    spires.KillerLockedDigits(5), # 5
     spires.KillerComboCombos(5), # 5
     spires.KillerComboCombos2(5), # 5
     spires.KillerInteractions(5), # 5
@@ -259,7 +257,6 @@ def gen_techniques():
     spires.KillerCombosInSpire(7), # 7
     spires.KillerCombosInBetweenSpires(7), # 7
     spires.BlindSpotSums(7), # 7
-    spires.KillerLockedDigits(7), # 7
     spires.KillerComboCombos(7), # 7
     spires.KillerComboCombos2(7), # 7
     spires.KillerInteractions(7), # 7
@@ -336,7 +333,6 @@ def trial_techs():
     spires.KillerCombosInSpire(3), # 3 
     spires.KillerCombosInBetweenSpires(3), # 3
     spires.BlindSpotSums(3), # 3
-    spires.KillerLockedDigits(3), # 3
     spires.KillerComboCombos(3), # 3
     spires.KillerComboCombos2(3), # 3
     spires.KillerForcing(3), # 3
@@ -354,7 +350,6 @@ def trial_techs():
     spires.KillerCombosInBetweenSpires(5), # 5
     spires.BlindSpotSums(5), # 5
     spires.BlindSpotMax(), # 5
-    spires.KillerLockedDigits(5), # 5
     spires.KillerComboCombos(5), # 5
     spires.KillerComboCombos2(5), # 5
     spires.KillerForcing(5), # 5

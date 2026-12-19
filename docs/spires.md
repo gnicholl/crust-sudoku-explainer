@@ -90,6 +90,7 @@ There are a few different ways we use killer combos:
 	* this is the most basic one: consider combos within a single spire and eliminates digits from the spire if don't match any combos.
 	* a combo also has to leave digits for the other cells of the spire's region: the spire is one region with them, so they can't use the combo's digits.
 	* e.g. in Spicy Dessert (5×5), the 8 on the left of R5 is 3+5, 1+2+5 or 1+3+4, and R5C1-2 are in one region with R4C1. R4C1 and R5C1 are both 1 or 5, so 1+2+5 would leave no digit for R4C1, and R5C2 can't be 2.
+	* if all combos left contain the same digit, it is in the spire, so it is removed from the rest of the row/column and the spire's region. A human finds these locked digits as a result of the reduced list of combos, so they are part of this technique (they used to be the technique Killer Locked Digits).
 * Killer Combos In Between Spires (3/5/7/9)
 	* the cells in between two spires across from each other in the same row/column (the "sandwich") hold the digits that are in neither spire, so they must sum to the house total (45) minus both clues. So we can apply killer combinations on this middle area.
 	* the heights of the spires don't need to be known: every possible pair of heights gives a sandwich of its own size, and a cell beyond the maximum height of both spires is in the sandwich either way. Such a cell can only hold a digit that fits a killer combo of one of these sandwiches.
@@ -131,8 +132,6 @@ There are a few different ways we use killer combos:
 * Spire Overlap Minimum in a line (7)
 	* two Spire Overlap Minimum cages of different regions in the same row or column need different digits in all their cells. If that keeps a cage at exactly its minimum, the region's cells in none of the spires sum to 0: the region has no cells outside its spires, and can't take a cell the spires can't reach. A spire that has all of the crossing cells keeps only the killer combos where they make exactly the minimum.
 	* e.g. in Crust of Void III, the same holds for the region with 20 on the right of R8 and R9 and 20 at the bottom of C8: R8C8 + R9C8 ≥ 15. All four cells are in C8, and 6+7+8+9 = 30, so both pairs are exactly 15. Both regions are just their three 20-spires, and R7C8 (+ R6C8) = 20 - 15 = 5.
-* Killer Locked Digits (3/5/7/9)
-	* If all combos in a spire contain the same digit, we can eliminate that digit from elsewhere in the row/column and the spire's region.
 * Killer Locked Digits by height (5)
 	* for a cell that is in the spire for some heights and beyond it for others: a digit can't be in the cell if, for every height, it is in none of the combos (cell in the spire) or in all of them (cell beyond the spire, the digit is already used in the line).
 	* e.g. in Crust of Void III, the 20 at the top of C8 is R1C8-R3C8 = 569 or 578, or R1C8-R4C8 = 1469, 1478, 2369 or 2378. R4C8 can't be 5: if the spire is 4 long, it has no 5; if it is 3 long, the 5 is in R1C8-R3C8.

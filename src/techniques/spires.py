@@ -556,10 +556,36 @@ def is_valid_combo(combo, cell_cands):
         return False
 
 
+def remove_killer_locked_digits(tech,puzzle,side,i):
+  # A digit that is in every killer combo of the spire is in the spire (within
+  # its maximum height), so it isn't in the rest of the row/column or of the
+  # spire's region. Returns whether a candidate was removed.
+  locked_digs = puzzle.spires[(side,i)].get_locked_digits()
+  if not locked_digs:
+    return False
+  flag = False
+  thecoords = puzzle.get_side_coords(side,i)
+  max_hgt = puzzle.get_max(side,i)
+  in_spire = set(thecoords[:max_hgt])
+  theregion = puzzle.region_grid[thecoords[0]]
+  other_cells = list(thecoords[max_hgt:]) + sorted(puzzle.get_region_coords(theregion) - in_spire)
+  for d in locked_digs:
+    for cell in other_cells:
+      if puzzle.is_candidate(*cell,d):
+        puzzle.unset_candidate(*cell,d)
+        tech.post_unset_candidate(*cell,d)
+        flag = True
+  return flag
+
+
 class KillerCombosInSpire(Technique):
+  # Issue #120: the digits locked in the killer combos (in all of them) are
+  # removed from the rest of the row/column and region here as well. A human
+  # finds them as a result of the reduced list of combos, so this isn't a
+  # technique of its own (it was Killer Locked Digits).
   def __init__(self,difficulty):
     super().__init__(
-      message="Killer Combos in Spire",
+      message="Killer Combos in Spire: remove the combos that don't fit, then the digits that fit no combo, and the digits in all combos from the rest of the row/column/region",
       difficulty=difficulty
     )
     if self.difficulty==3:
@@ -671,84 +697,17 @@ class KillerCombosInSpire(Technique):
               puzzle.unset_candidate(*thecoords[k],d)
               self.post_unset_candidate(*thecoords[k],d)
               flag = True
+
+        # step 4: digits in all combos are in the spire, remove them from the
+        # rest of the row/column and region
+        if remove_killer_locked_digits(self,puzzle,side,i):
+          flag = True
                       
     return flag
 
 
 
 
-
-
-class KillerLockedDigits(Technique):
-  def __init__(self,difficulty):
-    super().__init__(
-      message="Locked in Killer Combos: All killer combinations contain the same digit(s); remove from rest of row/col/region",
-      difficulty=difficulty
-    )  
-    
-    if self.difficulty==3:
-      # this represents the naive number of combos for a 9 (or 36) clue
-      self.max_n_combos = 4
-      
-    elif self.difficulty==5:
-      # this represents the naive number of combos for a 14 (or 31) clue
-      self.max_n_combos = 8
-      
-    elif self.difficulty==7:
-      # 23 is the maximum number of combos (seen for clues 21 to 24)
-      self.max_n_combos = 16
-      
-    elif self.difficulty==9:
-      # 23 is the maximum number of combos (seen for clues 21 to 24)
-      self.max_n_combos = math.inf
-      
-    else:
-      raise ValueError("KillerLockedDigits(): difficulty is 3, 5 or 7")
-    
-  # (issue #94) reads the killer combos, the max height and the spire's
-  # region. It also reads the candidates, but only to skip digits that are
-  # gone already: as candidates are never added back, removing more of them
-  # can't give it something to find.
-  watches = ("n_region_changes","n_spire_changes")
-
-  def check_tech(self,puzzle):
-    flag = False
-    
-    for side,i in puzzle.spires.keys():
-      # the digits of a solved spire are already gone from its row/column
-      # and region (solve_digit, Solved in Region)
-      if puzzle.is_spire_solved(side,i):
-        continue
-      
-      thespire = puzzle.spires[(side,i)]
-      
-      if thespire.get_n_combos() <= self.max_n_combos:
-        
-        locked_digs = thespire.get_locked_digits()
-        
-        if locked_digs:
-          # remove locked digits from rest of row/column
-          thecoords = puzzle.get_side_coords(side,i)
-          out_of_spire_cells = [thecoords[k] for k in range(puzzle.get_max(side,i),puzzle.puzzle_size)]
-          for d in locked_digs:
-            for cell in out_of_spire_cells:
-              if puzzle.is_candidate(*cell,d):
-                puzzle.unset_candidate(*cell,d)
-                self.post_unset_candidate(*cell,d)
-                flag = True
-                
-          # remove locked digits from rest of region
-          exclude_cells = set([thecoords[k] for k in range(puzzle.get_max(side,i))])
-          theregion = puzzle.region_grid[thecoords[0]]
-          other_region_cells = puzzle.get_region_coords(theregion) - exclude_cells
-          for d in locked_digs:
-            for cell in other_region_cells:
-              if puzzle.is_candidate(*cell,d):
-                puzzle.unset_candidate(*cell,d)
-                self.post_unset_candidate(*cell,d)
-                flag = True          
-        
-    return flag  
 
 
 class KillerLockedDigitsByHeight(Technique):

@@ -66,7 +66,6 @@ def build_techniques(puzzle_size=9):
     spires.SandwichLength(), # 3
     spires.BlindSpotSums(3), # 3
     spires.SpireOverlapSums(3), # 3
-    spires.KillerLockedDigits(3), # 3
     spires.KillerComboCombos(3), # 3
     spires.KillerComboCombos2(3), # 3
     spires.KillerForcing(3), # 3
@@ -102,7 +101,6 @@ def build_techniques(puzzle_size=9):
     spires.SpireOverlapSums(5), # 5
     spires.SpireOverlapMinSums(), # 5
     spires.BlindSpotMax(), # 5
-    spires.KillerLockedDigits(5), # 5
     spires.KillerLockedDigitsByHeight(), # 5
     spires.KillerComboCombos(5), # 5
     spires.KillerCombosCrossing(), # 5
@@ -126,7 +124,6 @@ def build_techniques(puzzle_size=9):
     spires.BlindSpotSums(7), # 7
     spires.SpireOverlapSums(7), # 7
     spires.SpireOverlapMinSumsInLine(), # 7
-    spires.KillerLockedDigits(7), # 7
     spires.KillerComboCombos(7), # 7
     spires.KillerComboCombos2(7), # 7
     spires.KillerForcing(7), # 7
@@ -138,7 +135,6 @@ def build_techniques(puzzle_size=9):
     spires.VirtualSums(9), # 9
     spires.BlindSpotSums(9), # 9
     spires.SpireOverlapSums(9), # 9
-    spires.KillerLockedDigits(9), # 9
     spires.KillerComboCombos(9), # 9
     spires.KillerComboCombos2(9), # 9
     spires.KillerForcing(9), # 9
