@@ -41,8 +41,6 @@ I list those implemented here with difficulty level in brackets:
 * Impossible Height II (3)
 	* Height h is impossible if the cell at height h+1 is in the same region.
 	* The spire only ends where its line leaves the region, so if the next cell is in the region too, the spire carries on.
-* Spires Must Meet (3)
-	* If the clues for spires on opposite ends of a column or row add to the house total (45), then they must meet in the middle. You can use this to argue that one or both of the spires must extend higher.
 * Small Clues In Corners (5)
 	* when two small-valued clues (3,4,5) are on different sides in the same corner, you can spot short forcing chains
 	* e.g. 3 at the bottom of C1 and 3 on the left of R8. If the C1 spire were 2 long, R9C1 + R8C1 = 3 would be 1 and 2, and R8C1 couldn't be 3 alone, so the R8 spire would be 2 long too: R8C1 + R8C2 = 3. Then R9C1, R8C1 and R8C2 are all in the same region, but R9C1 and R8C2 would both be 3 minus R8C1. So the C1 spire is 1 long and R9C1 = 3. The same works with 4 (1+3) and 5 (1+4 or 2+3), with the clues the other way round (C2 and R9) and in every corner.
@@ -103,6 +101,7 @@ There are a few different ways we use killer combos:
 	* the sum of the sandwich (the house total minus both clues) also limits how many cells it can have: n different digits are at least 1+2+...+n. Every pair of spire heights whose sandwich has no killer combo its cells can hold is impossible, and a height that is in no possible pair is removed.
 	* e.g. in Crust of Void III, R8 has 20 on the left and 20 on the right, and the left spire is at most R8C1-3. The sandwich sums to 45 - 20 - 20 = 5, so it has at most 2 cells (3 cells are at least 1+2+3 = 6). So the right spire is at least 9 - 3 - 2 = 4 long, and R8C6 is in its region.
 	* this also works with a clue on only one end of the row/column (the end without a clue counts as a spire of height 0).
+	* if the two clues add up to the house total (45), the sandwich sums to 0: it has no cells, so the spires must meet in the middle. This used to be a technique of its own (Spires Must Meet), which every example solves as well without.
 * Virtual Sums (5/7/9)
 	* the sandwich of a row/column can contain cells whose sum is already known from a complete region, e.g. its blind spots (see Blind Spot Sums) or the crossing cells of its Spire Overlap Sums. Taking those out as well, the rest of the sandwich sums to the house total (45) minus the clues minus the known sums: a "virtual" cage, used like the sandwich.
 	* e.g. column 7 with 10 at the top (R1C7-R2C7) and 15 at the bottom (R7C7-R9C7), and a complete region with 20 and 20 on the right of R3 and R4 whose blind spots are R5C7-R6C7 = 45 - 20 - 20 = 5: R3C7-R4C7 sum to 45 - 10 - 15 - 5 = 15, so they are (6,9) or (7,8).

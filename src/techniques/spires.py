@@ -939,57 +939,6 @@ class MinimumCellsOutOfSpire(Technique):
     return False 
 
 
-class SpiresMustMeet(Technique):
-  # issue #120: nothing to do once all regions are found
-  builds_regions = True
-
-  def __init__(self):
-    super().__init__(
-      message="Spires Must Meet: Opposite clues sum to house total => spires must meet in the middle",
-      difficulty=3
-    )
-    
-  def check_tech(self,puzzle):
-    n = puzzle.puzzle_size
-    
-    for sides in [["left","right"],["top","bottom"]]:
-      for i in range(n):
-        side1 = sides[0]
-        side2 = sides[1]
-        clue1 = puzzle.get_clue(side1,i)
-        clue2 = puzzle.get_clue(side2,i)
-        if min(clue1,clue2)>0 and clue1+clue2==puzzle.house_sum:
-          thecoords1 = puzzle.get_side_coords(side1,i)
-          thecoords2 = puzzle.get_side_coords(side2,i)
-          reg1 = puzzle.region_grid[thecoords1[0]]
-          reg2 = puzzle.region_grid[thecoords2[0]]
-          max_hgt1 = puzzle.get_max(side1,i)
-          max_hgt2 = puzzle.get_max(side2,i)
-          flag = False
-          for j in range(max_hgt1,n):
-            if puzzle.region_grid[thecoords1[j]] != reg2:
-              flag = True
-              if puzzle.region_grid[thecoords1[j]] == 0:
-                puzzle.add_to_region(reg2,thecoords1[j])
-                self.post_add_to_region(reg2,thecoords1[j]) 
-              else:
-                self.post_combine_regions(reg2,puzzle.region_grid[thecoords1[j]])
-                puzzle.combine_regions([reg2,puzzle.region_grid[thecoords1[j]]])
-          for j in range(max_hgt2,n):
-            if puzzle.region_grid[thecoords2[j]] != reg1:
-              flag = True
-              if puzzle.region_grid[thecoords2[j]] == 0:
-                puzzle.add_to_region(reg1,thecoords2[j])
-                self.post_add_to_region(reg1,thecoords2[j]) 
-              else:
-                self.post_combine_regions(reg1,puzzle.region_grid[thecoords2[j]])
-                puzzle.combine_regions([reg1,puzzle.region_grid[thecoords2[j]]]) 
-          if flag:
-            return True
-        
-    return False 
-
-
 class KillerComboCombos(Technique):
   def __init__(self,difficulty):
     super().__init__(
@@ -1421,6 +1370,8 @@ class SandwichLength(Technique):
   # e.g. CoV III, R8 with 20 on the left (at most R8C1-3) and 20 on the right:
   # the sandwich sums to 45 - 20 - 20 = 5, so it has at most 2 cells (3 cells
   # are at least 1+2+3 = 6). So the right spire is at least 9 - 3 - 2 = 4 long.
+  # Clues that add up to 45 leave a sandwich of 0 cells: the spires meet
+  # (issue #120, this used to be the technique Spires Must Meet).
   # Pairs of heights whose spires would overlap (the whole line is one region)
   # have no sandwich, they are never removed.
   watches = ("n_candidate_changes","n_spire_changes")

@@ -56,7 +56,6 @@ def build_techniques(puzzle_size=9):
     classic.SeenByAllPlaces(), # 3
     classic.NakedTriples(), # 3
     spires.ImpossibleHeight2(), # 3
-    spires.SpiresMustMeet(), # 3
     classic.XWing(), # 3
     classic.JigsawLockedSets(), # 3
     classic.JigsawXWing(), # 3
