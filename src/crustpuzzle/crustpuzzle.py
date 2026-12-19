@@ -643,15 +643,29 @@ class CrustPuzzle:
       # overflows past 64 bits)
       self._disc_masks[self.puzzle_size*i2 + j2] |= CELL_BIT[i,j]
       self._disc_masks[self.puzzle_size*i + j] |= CELL_BIT[i2,j2]
-    
-  #def disconnect_cells(self)
+
+  def disconnect_cells(self,cells1,cells2):
+    # set_disconnected for every cell of cells1 with every cell of cells2.
+    # Performance: merging regions disconnects them again from every region
+    # they were disconnected from, so most of the pairs are disconnected
+    # already: a cell that is disconnected from all of cells2 is skipped
+    # (its pairs still count in n_region_changes, as if they were set again).
+    cells2 = list(cells2)
+    masks = self.disconnected_masks()
+    mask2 = cells_to_mask(cells2)
+    n = self.puzzle_size
+    for c1 in cells1:
+      if masks[n*c1[0] + c1[1]] & mask2 == mask2:
+        self.n_region_changes += len(cells2)
+        continue
+      for c2 in cells2:
+        self.set_disconnected(*c1,*c2)
     
   def disconnect_from_reg(self,coord,reg_id):
     self.n_region_changes += 1
     
     # disconnect coord from all cells in reg_id
-    for cell in self.get_region_coords(reg_id):
-      self.set_disconnected(*coord,*cell)
+    self.disconnect_cells([coord],self.get_region_coords(reg_id))
       
     # if final regions known, update region candidates for coord
     if reg_id in self.final_regions:
@@ -765,9 +779,7 @@ class CrustPuzzle:
         for R in pair:
           index.setdefault(R,[]).extend(S for S in pair if S != R)
       
-    for c1 in self.get_region_coords(reg1):
-      for c2 in self.get_region_coords(reg2):
-        self.set_disconnected(*c1,*c2)
+    self.disconnect_cells(self.get_region_coords(reg1),self.get_region_coords(reg2))
         
     if reg2 in self.final_regions:
       idx = self.get_freg_index(reg2)
