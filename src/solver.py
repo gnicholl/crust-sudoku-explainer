@@ -214,14 +214,27 @@ def solve(puzzle, techniques, verbose=True, on_step=None, brute_force=True):
     if on_step is not None:
       on_step(n_steps)
       
-  if brute_force and not is_solved(puzzle):
-    bftech = misc.BruteForce()
-    if bftech.apply(puzzle):
-      if verbose:
-        bftech.msg()
-    techniques.append(bftech)
+  if brute_force:
+    brute_force_step(puzzle, techniques, verbose)
     
   return is_solved(puzzle)
+
+
+def brute_force_step(puzzle, techniques, verbose=True):
+  # finishes the puzzle with misc.BruteForce where the techniques got stuck
+  # it is added to the techniques (once), so that it counts in the summary and the rating
+  # returns it if it made progress, else None
+  if is_solved(puzzle):
+    return None
+  bftech = next((tech for tech in techniques if isinstance(tech, misc.BruteForce)), None)
+  if bftech is None:
+    bftech = misc.BruteForce()
+    techniques.append(bftech)
+  if bftech.apply(puzzle):
+    if verbose:
+      bftech.msg()
+    return bftech
+  return None
 
 
 # "One step" of the web app ###################################################
@@ -293,13 +306,17 @@ def is_visible(highlight):
   return any(highlight.values())
 
 
-def solve_visible_step(puzzle, techniques, verbose=True):
+def solve_visible_step(puzzle, techniques, verbose=True, brute_force=False):
   # takes steps (solve_step) until the grid shows a change or no technique applies
+  # brute_force=True finishes the puzzle with brute force where the techniques
+  # get stuck, like solve() does (issue #120)
   # returns (the techniques applied, step_highlight() of all of them together)
   before = drawn_state(puzzle)
   applied = []
   while True:
     tech = solve_step(puzzle, techniques, verbose)
+    if tech is None and brute_force:
+      tech = brute_force_step(puzzle, techniques, verbose)
     if tech is None:
       break
     applied.append(tech)
