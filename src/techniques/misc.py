@@ -219,7 +219,6 @@ def gen_techniques():
     classic.LockedSets(), # 3
     classic.NakedTriples(), # 3
     spires.ImpossibleHeight2(), # 3
-    spires.SandwichLength(), # 3
     classic.XWing(), # 3
     basic.SharedDigits2(), # 3
     spires.SmallCluesInCorners(), # 3
@@ -326,7 +325,6 @@ def trial_techs():
     classic.LockedSets(), # 3
     classic.NakedTriples(), # 3
     spires.ImpossibleHeight2(), # 3
-    spires.SandwichLength(), # 3
     classic.XWing(), # 3
     basic.SharedDigits2(), # 3
     spires.SmallCluesInCorners(), # 3
