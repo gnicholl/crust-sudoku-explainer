@@ -1,0 +1,7 @@
+title="Crustal Clear"
+author="MoxxiManagarm"
+id="MbbT"
+top=[23,7,2,6,3,14,4,35,7]
+bottom=[11,14,20,30,18,27,3,4,38]
+left=[9,23,8,3,2,9,7,13,21]
+right=[9,14,11,5,9,3,8,7,11]
