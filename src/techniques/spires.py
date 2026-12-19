@@ -1,4 +1,5 @@
 
+import functools
 import math
 import numpy as np
 import itertools
@@ -591,29 +592,46 @@ def spire_region_cells(puzzle, spire_cells):
 
 
 def is_valid_combo(combo, cell_cands):
+  # True if the cells can take distinct digits of combo, each cell one of its
+  # candidates (cell_cands: one set of digits per cell)
+  # Performance: called about a million times while solving the examples,
+  # mostly with the same few combos and candidates, so the digits are turned
+  # into bitmasks and the answer for them is kept (see _combo_fits).
+  if not cell_cands:
+    return True
+  available = 0
+  for d in combo:
+    available |= 1 << d
+  masks = []
+  for cands in cell_cands:
+    mask = 0
+    for d in cands:
+      mask |= 1 << d
+    mask &= available
+    if not mask:
+      return False
+    masks.append(mask)
+  # (the cells with the fewest digits first: the search finds dead ends sooner)
+  masks.sort(key=int.bit_count)
+  return _combo_fits(available,tuple(masks))
 
-        n = len(cell_cands)
-        if n == 0:
-            return True
 
-        # Stack stores tuples of (current_cell_index, frozenset_of_available_digits)
-        stack = [(0, frozenset(combo))]
-
-        while stack:
-            cell_idx, remaining_digits = stack.pop()
-
-            # All cells have been assigned a valid digit
-            if cell_idx == n:
-                return True
-
-            # Only check digits that are BOTH still available AND valid for this cell
-            possible_digits = remaining_digits & cell_cands[cell_idx]
-
-            for digit in possible_digits:
-                # Create a new set without the chosen digit and push the next state
-                stack.append((cell_idx + 1, remaining_digits - {digit}))
-
-        return False
+@functools.lru_cache(maxsize=1 << 16)
+def _combo_fits(available,masks):
+  # is_valid_combo with bitmasks: can each cell (masks[k]: its digits) take a
+  # distinct digit of available?
+  n = len(masks)
+  def search(k,available):
+    if k == n:
+      return True
+    options = masks[k] & available
+    while options:
+      low = options & -options
+      if search(k+1,available ^ low):
+        return True
+      options ^= low
+    return False
+  return search(0,available)
 
 
 def remove_killer_locked_digits(tech,puzzle,side,i):

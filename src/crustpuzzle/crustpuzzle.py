@@ -643,15 +643,29 @@ class CrustPuzzle:
       # overflows past 64 bits)
       self._disc_masks[self.puzzle_size*i2 + j2] |= CELL_BIT[i,j]
       self._disc_masks[self.puzzle_size*i + j] |= CELL_BIT[i2,j2]
-    
-  #def disconnect_cells(self)
+
+  def disconnect_cells(self,cells1,cells2):
+    # set_disconnected for every cell of cells1 with every cell of cells2.
+    # Performance: merging regions disconnects them again from every region
+    # they were disconnected from, so most of the pairs are disconnected
+    # already: a cell that is disconnected from all of cells2 is skipped
+    # (its pairs still count in n_region_changes, as if they were set again).
+    cells2 = list(cells2)
+    masks = self.disconnected_masks()
+    mask2 = cells_to_mask(cells2)
+    n = self.puzzle_size
+    for c1 in cells1:
+      if masks[n*c1[0] + c1[1]] & mask2 == mask2:
+        self.n_region_changes += len(cells2)
+        continue
+      for c2 in cells2:
+        self.set_disconnected(*c1,*c2)
     
   def disconnect_from_reg(self,coord,reg_id):
     self.n_region_changes += 1
     
     # disconnect coord from all cells in reg_id
-    for cell in self.get_region_coords(reg_id):
-      self.set_disconnected(*coord,*cell)
+    self.disconnect_cells([coord],self.get_region_coords(reg_id))
       
     # if final regions known, update region candidates for coord
     if reg_id in self.final_regions:
@@ -765,9 +779,7 @@ class CrustPuzzle:
         for R in pair:
           index.setdefault(R,[]).extend(S for S in pair if S != R)
       
-    for c1 in self.get_region_coords(reg1):
-      for c2 in self.get_region_coords(reg2):
-        self.set_disconnected(*c1,*c2)
+    self.disconnect_cells(self.get_region_coords(reg1),self.get_region_coords(reg2))
         
     if reg2 in self.final_regions:
       idx = self.get_freg_index(reg2)
@@ -992,8 +1004,32 @@ class CrustPuzzle:
   
   def is_valid_state(self):
     # Performance: runs before every step (and every step of the trial &
-    # error copies), so the numpy arrays are read once as lists instead of
-    # entry by entry (reading single entries of a numpy array is slow)
+    # error copies). Each part is checked again only if what it reads has
+    # changed since it last passed: its change counters (see watches in
+    # Technique) are kept with the result, and a step changes the digits,
+    # the regions or the spires, rarely all of them.
+    checks = (
+      ((self.n_solution_changes,self.n_region_changes), self._valid_digits),
+      ((self.n_region_changes,), self._valid_regions),
+      ((self.n_candidate_changes,), self._valid_candidates),
+      ((self.n_spire_changes,self.n_region_changes), self._valid_spires),
+    )
+    passed = getattr(self,"_valid_passed",None)
+    if passed is None:
+      passed = self._valid_passed = {}
+    for counts,check in checks:
+      name = check.__name__
+      if passed.get(name) == counts:
+        continue
+      if not check():
+        return False
+      passed[name] = counts
+    return True
+
+  def _valid_digits(self):
+    # no solved digit repeats in a row, column or region
+    # Performance: the numpy arrays are read once as lists instead of entry
+    # by entry (reading single entries of a numpy array is slow)
     solution = self.solution.tolist()
 
     # check there are no repeat solved digits
@@ -1017,8 +1053,10 @@ class CrustPuzzle:
           solved_set.add(solution[i][j])
       if len(solved_list) != len(solved_set):
         return False
-    ##########################################  
-    
+    return True
+
+  def _valid_regions(self):
+    # no region is too big or can't grow any more
     # regions must have n or fewer cells
     for reg_id in self.get_regions():
       if len(self.get_region_coords(reg_id)) > self.puzzle_size:
@@ -1029,14 +1067,20 @@ class CrustPuzzle:
       if len(self.get_region_coords(reg_id)) < self.puzzle_size:
         if not self.get_reg_avail_neighs(reg_id):
           return False
-        
+    return True
+
+  def _valid_candidates(self):
+    # every cell has a candidate left
     # check if any cells have no possible candidates
     candidates = self.candidates.tolist()
     for i in range(self.puzzle_size):
       for j in range(self.puzzle_size):
         if sum(candidates[i][j])==0:
           return False
-        
+    return True
+
+  def _valid_spires(self):
+    # every spire has a height and killer combos that fit
     # check if any spire's minimum height is above its maximum height
     for side,i in self.spires.keys():
       if self.get_min(side,i) > self.get_max(side,i):
@@ -1063,7 +1107,6 @@ class CrustPuzzle:
     for side,i in self.spires.keys():
       if not self.spires[(side,i)].killer_combos:
         return False
-    
     return True
   
   def get_growth_paths(self,reg_id):
@@ -1405,7 +1448,19 @@ class GrowthPathQueries:
     key = (reg_id,avoid,must)
     entry = self._found.get(key)
     if entry is None:
-      entry = self._found[key] = [[],self._search(reg_id,avoid,must)]
+      every = self._found.get((reg_id,0,0))
+      if (avoid or must) and every is not None and every[1] is None:
+        # Performance: all paths of the region are known already (e.g.
+        # PathChecking asks for them before the paths that merge with each
+        # other region), so these are the ones among them, without a search
+        # of their own. (In another order than a search would find them;
+        # the callers only use them as a set, or their number.)
+        entry = self._found[key] = [
+          [path for path in every[0] if not path & avoid and path & must == must],
+          None,
+        ]
+      else:
+        entry = self._found[key] = [[],self._search(reg_id,avoid,must)]
     found, search = entry
     if len(found) < limit and search is not None:
       # Performance: the search creates millions of short-lived tuples.
