@@ -30,6 +30,13 @@ def combos_fit_in_line(combo1, combo2, puzzle_size=9):
   return len(combo1) == puzzle_size and len(combo2) == puzzle_size
 
 
+def mark_spire_clue(tech,puzzle,side,i):
+  # issue #120: circle the clue of a spire whose sum the step used (a side
+  # without a clue has nothing to circle)
+  if puzzle.get_clue(side,i) > 0:
+    tech.mark_clue(side,i)
+
+
 def num_leading_dups(lst):
   if not lst:
     return 0
@@ -85,6 +92,7 @@ class SmallClues(OneTimeTechnique):
       for i in range(n):
         theclue = puzzle.get_clue(side,i)
         thecoords = puzzle.get_side_coords(side,i)
+        n_changes = len(self.last_changes)
         if theclue in [1,2]:
           if not puzzle.is_solved(*thecoords[0]):
             puzzle.solve_digit(*thecoords[0],theclue)
@@ -100,6 +108,8 @@ class SmallClues(OneTimeTechnique):
             puzzle.unset_candidate(*thecoords[1],theclue)
             self.post_unset_candidate(*thecoords[1],theclue)
             flag = True
+        if self.visible_since(n_changes):
+          mark_spire_clue(self,puzzle,side,i)
     return flag
   
 class LastCellInSum(Technique):
@@ -126,6 +136,9 @@ class LastCellInSum(Technique):
             puzzle.solution[thecoords[k]]
             for k in range(n_cells)
           ])
+          # (issue #120: the clue; the other digits of the spire are clear
+          # without marks of their own)
+          mark_spire_clue(self,puzzle,side,i)
           for k in range(n_cells):
             if not puzzle.is_solved(*thecoords[k]):
               puzzle.solve_digit(*thecoords[k],theclue-sum_so_far)
@@ -142,6 +155,13 @@ class SmallCluesInCorners(OneTimeTechnique):
       difficulty=5
     )
     
+  def mark_corner_clues(self,puzzle,d,pairs):
+    # issue #120: the two clues d of the corner that solved it
+    for pair in pairs:
+      if all(puzzle.get_clue(side,i)==d for side,i in pair):
+        for side,i in pair:
+          self.mark_clue(side,i)
+
   def check_tech(self,puzzle):
     if puzzle.puzzle_size != 9:
       return False
@@ -152,21 +172,25 @@ class SmallCluesInCorners(OneTimeTechnique):
         if not puzzle.is_solved(8,0):
           puzzle.solve_digit(8,0,d)
           self.post_solved(8,0,d)
+          self.mark_corner_clues(puzzle,d,[[("bottom",0),("left",7)],[("bottom",1),("left",8)]])
           flag=True
       if (puzzle.top[0]==d and puzzle.left[1]==d) | (puzzle.top[1]==d and puzzle.left[0]==d):
         if not puzzle.is_solved(0,0):
           puzzle.solve_digit(0,0,d)
           self.post_solved(0,0,d)
+          self.mark_corner_clues(puzzle,d,[[("top",0),("left",1)],[("top",1),("left",0)]])
           flag=True
       if (puzzle.bottom[8]==d and puzzle.right[7]==d) | (puzzle.bottom[7]==d and puzzle.right[8]==d):
         if not puzzle.is_solved(8,8):
           puzzle.solve_digit(8,8,d)
           self.post_solved(8,8,d)
+          self.mark_corner_clues(puzzle,d,[[("bottom",8),("right",7)],[("bottom",7),("right",8)]])
           flag=True
       if (puzzle.top[8]==d and puzzle.right[1]==d) | (puzzle.top[7]==d and puzzle.right[0]==d):
         if not puzzle.is_solved(0,8):
           puzzle.solve_digit(0,8,d)
           self.post_solved(0,8,d)
+          self.mark_corner_clues(puzzle,d,[[("top",8),("right",1)],[("top",7),("right",0)]])
           flag=True
     return flag
   
@@ -199,6 +223,7 @@ class SumMatchesClue(Technique):
           break
         digsum += solution[r][c]
         if (digsum == theclue):
+          n_changes = len(self.last_changes)
           for cell in subcoords:
             if puzzle.region_grid[cell]==0:
               puzzle.add_to_region(spire_reg,cell)
@@ -228,6 +253,11 @@ class SumMatchesClue(Technique):
               puzzle.set_max(side,i,j)
               self.post_set_max(side,i,j)
             flag = True
+          # issue #120: the clue and the digits that add up to it
+          if self.visible_since(n_changes):
+            mark_spire_clue(self,puzzle,side,i)
+            for cell in subcoords:
+              self.mark_digit(*cell)
             
     return flag
   
@@ -425,6 +455,7 @@ class KillerCombosAdjustHeight(Technique):
     flag = False
     for side,i in puzzle.spires.keys():
         puzzle.update_spire(side,i)
+        n_changes = len(self.last_changes)
         
         thespire = puzzle.spires[(side,i)]
         cur_lengths = thespire.get_cur_lengths()
@@ -465,6 +496,10 @@ class KillerCombosAdjustHeight(Technique):
           puzzle.set_max(side,i,new_max)
           self.post_set_max(side,i,new_max)
           flag = True
+
+        # issue #120: only a spire whose new height changed the regions
+        if self.visible_since(n_changes):
+          mark_spire_clue(self,puzzle,side,i)
             
     return flag    
 
@@ -492,6 +527,8 @@ class SmotheredFives(Technique):
                   if set(next_coords[0:2])==neighbours:
                     puzzle.solve_digit(*next_coords[0], next_clue)
                     self.post_solved(*next_coords[0], next_clue)
+                    self.mark_clue(side,i)
+                    self.mark_clue(side,i-1)
                     return True
             if i<puzzle.puzzle_size-1:
               next_clue = puzzle.get_clue(side,i+1)
@@ -501,6 +538,8 @@ class SmotheredFives(Technique):
                   if set(next_coords[0:2])==neighbours:
                     puzzle.solve_digit(*next_coords[0], next_clue)
                     self.post_solved(*next_coords[0], next_clue)
+                    self.mark_clue(side,i)
+                    self.mark_clue(side,i+1)
                     return True
     return False
 
@@ -579,11 +618,16 @@ def remove_killer_locked_digits(tech,puzzle,side,i):
   theregion = puzzle.region_grid[thecoords[0]]
   other_cells = list(thecoords[max_hgt:]) + sorted(puzzle.get_region_coords(theregion) - in_spire)
   for d in locked_digs:
+    removed = False
     for cell in other_cells:
       if puzzle.is_candidate(*cell,d):
         puzzle.unset_candidate(*cell,d)
         tech.post_unset_candidate(*cell,d)
-        flag = True
+        removed = True
+    if removed:
+      # issue #120: the locked digit's candidates in the spire (green dots)
+      tech.mark_candidates(puzzle,thecoords[:max_hgt],d)
+      flag = True
   return flag
 
 
@@ -630,6 +674,7 @@ class KillerCombosInSpire(Technique):
       
       puzzle.update_spire(side,i)
       thespire = puzzle.spires[(side,i)]
+      n_changes = len(self.last_changes)
       
       if thespire.get_n_combos() <= self.max_n_combos:
           
@@ -711,6 +756,10 @@ class KillerCombosInSpire(Technique):
         # rest of the row/column and region
         if remove_killer_locked_digits(self,puzzle,side,i):
           flag = True
+
+      # issue #120: circle the clue of every spire this step changed
+      if self.visible_since(n_changes):
+        mark_spire_clue(self,puzzle,side,i)
                       
     return flag
 
@@ -759,6 +808,7 @@ class KillerLockedDigitsByHeight(Technique):
             self.post_unset_candidate(*cell,d)
             flag = True
       if flag:
+        mark_spire_clue(self,puzzle,side,i)
         return True
     return False
 
@@ -829,6 +879,7 @@ class KillerForcing(Technique):
                     if item != combo
                   ])
                   self.post_rm_killer_combos(side,i,[combo])
+                  mark_spire_clue(self,puzzle,side,i)
                   return True
         
     return False  
@@ -902,6 +953,10 @@ class MinimumCellsOutOfSpire(Technique):
               if (cur_max - cur_min)  > n_allowed:
                 self.post_set_max(side,i,cur_min+n_allowed)
                 puzzle.set_max(side,i,cur_min+n_allowed)
+                # issue #120: the clues of the region on this side, whose sum it used
+                for k in range(n):
+                  if puzzle.get_clue(side,k)>0 and puzzle.region_grid[puzzle.get_side_coords(side,k)[0]] == reg_id:
+                    self.mark_clue(side,k)
                 return True
         
     return False 
@@ -950,6 +1005,7 @@ class KillerComboCombos(Technique):
                 killers1 = spire1.get_all_combos()
                 killers2 = spire2.get_all_combos()
                 if len(killers1) * len(killers2) <= self.max_n_combos:
+                  n_changes = len(self.last_changes)
                   combined_combos = set()
                   uncombined_combos_1 = set()
                   uncombined_combos_2 = set()
@@ -989,6 +1045,9 @@ class KillerComboCombos(Technique):
                         self.post_rm_killer_combos(*region_spires[k],rm_combos)
                     flag = True
                         
+                  # issue #120: the clues of both spires (also for the disconnections below)
+                  self.mark_pair_if_changed(puzzle,n_changes,region_spires[j],region_spires[k])
+
                   # no compatible pair of combos means the puzzle state is a contradiction
                   # (e.g. inside trial & error); there is nothing more to deduce here
                   if not combined_combos:
@@ -1010,8 +1069,14 @@ class KillerComboCombos(Technique):
                               puzzle.disconnect_regions(reg_id,other_reg_id)
                               self.post_disconnect_regions(reg_id,other_reg_id)
                               flag = True
+                  self.mark_pair_if_changed(puzzle,n_changes,region_spires[j],region_spires[k])
                   
     return flag  
+
+  def mark_pair_if_changed(self,puzzle,n_changes,key1,key2):
+    if self.visible_since(n_changes):
+      mark_spire_clue(self,puzzle,*key1)
+      mark_spire_clue(self,puzzle,*key2)
 
 
 
@@ -1076,6 +1141,8 @@ class KillerCombosCrossing(Technique):
                 self.post_rm_killer_combos(*key,rm_combos)
                 flag = True
           if flag:
+            mark_spire_clue(self,puzzle,*key1)
+            mark_spire_clue(self,puzzle,*key2)
             return True
     return False
 
@@ -1119,6 +1186,7 @@ class KillerComboCombos2(Technique):
           killers1 = spire1.get_all_combos()
           killers2 = spire2.get_all_combos()
           if len(killers1) * len(killers2) <= self.max_n_combos:
+            n_changes = len(self.last_changes)
             combined_combos = set()
             uncombined_combos_1 = set()
             uncombined_combos_2 = set()
@@ -1156,6 +1224,11 @@ class KillerComboCombos2(Technique):
                   spire2.set_combos(L,keep_combos)
                   self.post_rm_killer_combos(oppside,i,rm_combos)
               flag = True
+
+            # issue #120: the clues of both spires
+            if self.visible_since(n_changes):
+              self.mark_clue(side,i)
+              self.mark_clue(oppside,i)
                   
     return flag
 
@@ -1206,6 +1279,9 @@ class LastCellOutOfSpire(Technique):
                 flag = True
                 
             if flag:
+              # issue #120: the clues of the region on this side, whose sum it used
+              for sid in spire_ids:
+                self.mark_clue(*sid)
               return True
               
     return False 
@@ -1312,6 +1388,8 @@ class KillerCombosInBetweenSpires(Technique):
             sandwiches.append((in_between_cells,all_combos))
             pairs.append((L1,L2,in_between_cells,all_combos))
             
+        n_changes = len(self.last_changes)
+
         # the heights: only those of a pair whose sandwich can hold a combo.
         # That a sandwich is too short or too long for its sum is seen without
         # going through its combos, so this doesn't depend on their number
@@ -1351,6 +1429,14 @@ class KillerCombosInBetweenSpires(Technique):
                 puzzle.unset_candidate(*cell,d)
                 self.post_unset_candidate(*cell,d)
                 flag = True
+
+        # issue #120: the clues of the line, and the sandwich as a cage when
+        # the heights are known (only one sandwich)
+        if self.visible_since(n_changes):
+          mark_spire_clue(self,puzzle,side,i)
+          mark_spire_clue(self,puzzle,opp_side,i)
+          if len(sandwiches) == 1:
+            self.mark_cage(sandwiches[0][0])
                       
     return flag
   
@@ -1483,6 +1569,7 @@ class VirtualSums(Technique):
         if not any(by_heights) or n_combos > self.max_n_combos:
           continue
 
+        n_changes = len(self.last_changes)
         for cell in line:
           for d in sorted(cands[cell]):
             if all(
@@ -1495,6 +1582,15 @@ class VirtualSums(Technique):
               puzzle.unset_candidate(*cell,d)
               self.post_unset_candidate(*cell,d)
               flag = True
+
+        # issue #120: the clues of the line, and the virtual cages when the
+        # heights are known (only one pair of heights)
+        if self.visible_since(n_changes):
+          mark_spire_clue(self,puzzle,side,i)
+          mark_spire_clue(self,puzzle,opp_side,i)
+          if len(by_heights) == 1:
+            for rest_cells,_ in by_heights[0]:
+              self.mark_cage(rest_cells)
 
     return flag
 
@@ -1583,6 +1679,11 @@ class SandwichCrossing(Technique):
                     self.post_unset_candidate(*cell,d)
                     flag = True
               if flag:
+                # issue #120: the clues of the line and of the crossing spire, and the cage
+                mark_spire_clue(self,puzzle,side,i)
+                mark_spire_clue(self,puzzle,opp_side,i)
+                mark_spire_clue(self,puzzle,*key)
+                self.mark_cage(cage_cells)
                 return True
     return False
 
@@ -1715,6 +1816,7 @@ class RegionEntersSandwich(Technique):
               self.post_set_max(spire_side,i,max(lengths))
               flag = True
           if flag:
+            self.mark_line_clues(puzzle,side,opp_side,i)
             return True
 
           # digits of the cells that are in every sandwich left
@@ -1759,9 +1861,15 @@ class RegionEntersSandwich(Technique):
                 self.post_unset_candidate(*cell,d)
                 flag = True
           if flag:
+            self.mark_line_clues(puzzle,side,opp_side,i)
             return True
 
     return False
+
+  def mark_line_clues(self,puzzle,side,opp_side,i):
+    # issue #120: the clues of the line whose sandwich the region enters
+    mark_spire_clue(self,puzzle,side,i)
+    mark_spire_clue(self,puzzle,opp_side,i)
 
 
 class BlindSpotSums(Technique):
@@ -1821,6 +1929,7 @@ class BlindSpotSums(Technique):
         if len(all_combos) > self.max_n_combos:
           continue
         
+        n_changes = len(self.last_changes)
         for cell in blind_spots:
           other_cands = [cands[other] for other in blind_spots if other != cell]
           for d in sorted(cands[cell]):
@@ -1832,6 +1941,12 @@ class BlindSpotSums(Technique):
               puzzle.unset_candidate(*cell,d)
               self.post_unset_candidate(*cell,d)
               flag = True
+
+        # issue #120: the clues of the side's spires and the blind spots as a cage
+        if self.visible_since(n_changes):
+          for i,L in side_spires:
+            mark_spire_clue(self,puzzle,side,i)
+          self.mark_cage(blind_spots)
               
     return flag
 
@@ -1897,6 +2012,9 @@ class SpireOverlapSums(Technique):
             self.post_unset_candidate(*cell,d)
             flag = True
         if flag:
+          # issue #120: the clues of the spires whose sums it used
+          for side,i in subset:
+            mark_spire_clue(self,puzzle,side,i)
           return True
 
     return flag
@@ -1938,6 +2056,9 @@ class SpireOverlapMinSums(Technique):
             self.post_unset_candidate(*cell,d)
             flag = True
         if flag:
+          # issue #120: the clues of the spires whose sums it used
+          for side,i in subset:
+            mark_spire_clue(self,puzzle,side,i)
           return True
     return flag
 
@@ -2027,6 +2148,9 @@ class SpireOverlapMinSumsInLine(Technique):
               flag = True
 
       if flag:
+        # issue #120: the clues of the spires of both cages
+        for side,i in list(subset_a) + list(subset_b):
+          mark_spire_clue(self,puzzle,side,i)
         return True
     return False
 
@@ -2101,6 +2225,7 @@ class BlindSpotMax(Technique):
           continue
         
         cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in blind_spots}
+        n_changes = len(self.last_changes)
         for cell in blind_spots:
           other_cands = [cands[other] for other in blind_spots if other != cell]
           for d in sorted(cands[cell],reverse=True):
@@ -2110,6 +2235,13 @@ class BlindSpotMax(Technique):
             puzzle.unset_candidate(*cell,d)
             self.post_unset_candidate(*cell,d)
             flag = True
+
+        # issue #120: the clues of the side's spires in the region and the blind spots as a cage
+        if self.visible_since(n_changes):
+          for i in range(n):
+            if puzzle.get_clue(side,i) > 0 and puzzle.get_side_coords(side,i)[0] in coords:
+              self.mark_clue(side,i)
+          self.mark_cage(blind_spots)
               
     return flag
 
@@ -2219,6 +2351,9 @@ class KillerInteractions(Technique):
                       flag = True
                     
                 if flag:
+                  # issue #120: the clues of the spires that interact
+                  for key in spire_combo:
+                    mark_spire_clue(self,puzzle,*key)
                   return True
         
     return False  
@@ -2232,6 +2367,13 @@ class CornerSums(Technique):
       difficulty=5
     )  
     
+  def mark_corner_clues(self,puzzle,side1,rows,side2,cols):
+    # issue #120: the clues of both sides of the rectangle, whose sums it compared
+    for m in rows:
+      mark_spire_clue(self,puzzle,side1,int(m))
+    for k in cols:
+      mark_spire_clue(self,puzzle,side2,int(k))
+
   def check_tech(self,puzzle):
     size = puzzle.puzzle_size
     
@@ -2280,6 +2422,7 @@ class CornerSums(Technique):
             if len(possible_growth_regs)==1:
               self.post_combine_regions(reg_id,list(possible_growth_regs)[0])
               puzzle.combine_regions([reg_id,list(possible_growth_regs)[0]])
+              self.mark_corner_clues(puzzle,side1,steps_h,side2,steps_w)
               return True
             
           if sumclues1 > sumclues2 and all(clue > 0 for clue in clues2):
@@ -2294,6 +2437,7 @@ class CornerSums(Technique):
             if len(possible_growth_regs)==1:
               self.post_combine_regions(reg_id,list(possible_growth_regs)[0])
               puzzle.combine_regions([reg_id,list(possible_growth_regs)[0]])
+              self.mark_corner_clues(puzzle,side1,steps_h,side2,steps_w)
               return True
       
         

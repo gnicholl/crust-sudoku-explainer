@@ -68,6 +68,8 @@ class NakedDoubles(Technique):
       row_cells = [(i,j) for j in range(n)]
       doubs = get_naked_doubles(puzzle,row_cells)
       for pair in doubs:
+        # the two cells of the pair (issue #120: their candidates are marked)
+        pair_cells = [cell for cell in row_cells if tuple(puzzle.get_candidate_digits(*cell)) == pair]
         for cell in row_cells:
           cands = tuple(puzzle.get_candidate_digits(*cell))
           if pair != cands:
@@ -76,12 +78,16 @@ class NakedDoubles(Technique):
               puzzle.unset_candidate(*cell,pair[1])
               self.post_unset_candidate(*cell,pair)
               flag=True
+              for d in pair:
+                self.mark_candidates(puzzle,pair_cells,d)
     
     # by column
     for j in range(n):
       col_cells = [(i,j) for i in range(n)]
       doubs = get_naked_doubles(puzzle,col_cells)
       for pair in doubs:
+        # the two cells of the pair (issue #120: their candidates are marked)
+        pair_cells = [cell for cell in col_cells if tuple(puzzle.get_candidate_digits(*cell)) == pair]
         for cell in col_cells:
           cands = tuple(puzzle.get_candidate_digits(*cell))
           if pair != cands:
@@ -90,6 +96,8 @@ class NakedDoubles(Technique):
               puzzle.unset_candidate(*cell,pair[1])
               self.post_unset_candidate(*cell,pair)
               flag=True
+              for d in pair:
+                self.mark_candidates(puzzle,pair_cells,d)
 
     
     # by region
@@ -97,6 +105,8 @@ class NakedDoubles(Technique):
       reg_cells = puzzle.get_region_coords(reg_id)
       doubs = get_naked_doubles(puzzle,reg_cells)
       for pair in doubs:
+        # the two cells of the pair (issue #120: their candidates are marked)
+        pair_cells = [cell for cell in reg_cells if tuple(puzzle.get_candidate_digits(*cell)) == pair]
         for cell in reg_cells:
           cands = tuple(puzzle.get_candidate_digits(*cell))
           if pair != cands:
@@ -105,6 +115,8 @@ class NakedDoubles(Technique):
               puzzle.unset_candidate(*cell,pair[1])
               self.post_unset_candidate(*cell,pair)
               flag=True
+              for d in pair:
+                self.mark_candidates(puzzle,pair_cells,d)
     
     return flag
 
@@ -158,6 +170,11 @@ class NakedTriples(Technique):
       row_cells = [(i,j) for j in range(n)]
       doubs = get_naked_triples(puzzle,row_cells)
       for pair in doubs:
+        # the three cells of the triple (issue #120: their candidates are marked)
+        triple_cells = [
+          cell for cell in row_cells
+          if not puzzle.is_solved(*cell) and set(puzzle.get_candidate_digits(*cell)).issubset(set(pair))
+        ]
         for cell in row_cells:
           cands = tuple(puzzle.get_candidate_digits(*cell))
           if not set(cands).issubset(set(pair)):
@@ -167,12 +184,19 @@ class NakedTriples(Technique):
               puzzle.unset_candidate(*cell,pair[2])
               self.post_unset_candidate(*cell,pair)
               flag=True
+              for d in pair:
+                self.mark_candidates(puzzle,triple_cells,d)
     
     # by column
     for j in range(n):
       col_cells = [(i,j) for i in range(n)]
       doubs = get_naked_triples(puzzle,col_cells)
       for pair in doubs:
+        # the three cells of the triple (issue #120: their candidates are marked)
+        triple_cells = [
+          cell for cell in col_cells
+          if not puzzle.is_solved(*cell) and set(puzzle.get_candidate_digits(*cell)).issubset(set(pair))
+        ]
         for cell in col_cells:
           cands = tuple(puzzle.get_candidate_digits(*cell))
           if not set(cands).issubset(set(pair)):
@@ -182,6 +206,8 @@ class NakedTriples(Technique):
               puzzle.unset_candidate(*cell,pair[2])
               self.post_unset_candidate(*cell,pair)
               flag=True
+              for d in pair:
+                self.mark_candidates(puzzle,triple_cells,d)
 
     
     # by region
@@ -189,6 +215,11 @@ class NakedTriples(Technique):
       reg_cells = puzzle.get_region_coords(reg_id)
       doubs = get_naked_triples(puzzle,reg_cells)
       for pair in doubs:
+        # the three cells of the triple (issue #120: their candidates are marked)
+        triple_cells = [
+          cell for cell in reg_cells
+          if not puzzle.is_solved(*cell) and set(puzzle.get_candidate_digits(*cell)).issubset(set(pair))
+        ]
         for cell in reg_cells:
           cands = tuple(puzzle.get_candidate_digits(*cell))
           if not set(cands).issubset(set(pair)):
@@ -198,6 +229,8 @@ class NakedTriples(Technique):
               puzzle.unset_candidate(*cell,pair[2])
               self.post_unset_candidate(*cell,pair)
               flag=True
+              for d in pair:
+                self.mark_candidates(puzzle,triple_cells,d)
     
     return flag
 
@@ -216,16 +249,19 @@ class SolvedInRegion(Technique):
   def check_tech(self,puzzle):
     flag = False
     for R in puzzle.regions:
-      solved_list = []
+      # solved digit -> its cell
+      solved_cells = {}
       for coord in R:
         if puzzle.is_solved(*coord):
-          solved_list.append(puzzle.solution[coord])
+          solved_cells[puzzle.solution[coord]] = coord
       for coord in R:
         if not puzzle.is_solved(*coord):
-          for d in solved_list:
+          for d,solved_cell in solved_cells.items():
             if puzzle.is_candidate(*coord,d):
               puzzle.unset_candidate(*coord,d)
               self.post_unset_candidate(*coord,d)
+              # issue #120: the solved digit that removes it
+              self.mark_digit(*solved_cell)
               flag = True
     return flag
 
@@ -263,6 +299,8 @@ class LockedSets(Technique):
                     puzzle.unset_candidate(*cell,d)
                     self.post_unset_candidate(*cell,d)
                     flag = True
+                    # issue #120: the locked candidates
+                    self.mark_candidates(puzzle,[(i,j) for j in range(n)],d)
                     
     # by column
     for j in range(n):
@@ -280,7 +318,9 @@ class LockedSets(Technique):
                   if puzzle.is_candidate(*cell,d):
                     puzzle.unset_candidate(*cell,d)
                     self.post_unset_candidate(*cell,d)
-                    flag = True 
+                    flag = True
+                    # issue #120: the locked candidates
+                    self.mark_candidates(puzzle,[(i,j) for i in range(n)],d)
                     
     # by region
     for reg_id in puzzle.get_regions():
@@ -300,7 +340,9 @@ class LockedSets(Technique):
                   if puzzle.is_candidate(r,c,d):
                     puzzle.unset_candidate(r,c,d)
                     self.post_unset_candidate(r,c,d)
-                    flag = True 
+                    flag = True
+                    # issue #120: the locked candidates
+                    self.mark_candidates(puzzle,puzzle.get_region_coords(reg_id),d)
             if len(in_cols)==1:
               c = list(in_cols)[0]
               for r in range(n):
@@ -308,7 +350,9 @@ class LockedSets(Technique):
                   if puzzle.is_candidate(r,c,d):
                     puzzle.unset_candidate(r,c,d)
                     self.post_unset_candidate(r,c,d)
-                    flag = True             
+                    flag = True
+                    # issue #120: the locked candidates
+                    self.mark_candidates(puzzle,puzzle.get_region_coords(reg_id),d)
                     
     return flag
 
@@ -369,6 +413,8 @@ class SeenByAllPlaces(Technique):
         for cell in targets:
           puzzle.unset_candidate(*cell,d)
           self.post_unset_candidate(*cell,d)
+        # issue #120: the places that all see the cells
+        self.mark_candidates(puzzle,places,d)
         self.message = (
           "Classic Technique: in " + name + " the " + str(d) + " can only be in "
           + ", ".join(str(cell) for cell in places) + ", which all see "
@@ -492,6 +538,10 @@ class Fish(Technique):
                     self.post_unset_candidate(row,col,d)
                     flag = True
           if flag:
+            # issue #120: the candidates of the fish (its base rows)
+            for row in range(n):
+              if tuple(positions[(d,row)])==item:
+                self.mark_candidates(puzzle,[(row,col) for col in item],d)
             return True
           
     # by col
@@ -528,6 +578,10 @@ class Fish(Technique):
                     self.post_unset_candidate(row,col,d)
                     flag = True
           if flag:
+            # issue #120: the candidates of the fish (its base columns)
+            for col in range(n):
+              if tuple(positions[(d,col)])==item:
+                self.mark_candidates(puzzle,[(row,col) for row in item],d)
             return True
     return False
 
@@ -643,6 +697,8 @@ class JigsawFish(Technique):
           targets = [c for c in st.d_cells if st.line(c) in cover and not (st.reg_of[c] & set(base))]
           if targets:
             self.eliminate(puzzle, d, targets)
+            # issue #120: the candidates of the fish (the places of d in its regions)
+            self.mark_candidates(puzzle, [c for c in st.d_cells if st.reg_of[c] & set(base)], d)
             self.message = (
               self.base_message + " (digit " + str(d) + ": regions " + str(base)
               + " only have it in " + st.line_name + " " + str(sorted(cover)) + ")"
@@ -653,6 +709,8 @@ class JigsawFish(Technique):
           targets = [c for c in st.d_cells if st.line(c) not in base and st.reg_of[c] <= cover]
           if targets:
             self.eliminate(puzzle, d, targets)
+            # issue #120: the candidates of the fish (the places of d in its lines)
+            self.mark_candidates(puzzle, [c for c in st.d_cells if st.line(c) in base], d)
             self.message = (
               self.base_message + " (digit " + str(d) + ": " + st.line_name + " " + str(base)
               + " only have it in regions " + str(sorted(cover)) + ")"
@@ -839,6 +897,10 @@ class YWing(Technique):
                 self.post_unset_candidate(i,j,z)
                 flag = True
           if flag:
+            # issue #120: the candidates of the wing
+            for cell in (pivot, a, b):
+              for d in bivalue[cell] if cell != pivot else pivot_digs:
+                self.mark_candidate(*cell,d)
             self.message = (
               "Classic Technique: Y-Wing (pivot " + str(pivot) + " " + str(sorted(pivot_digs))
               + ", pincers " + str(a) + " " + str(sorted(bivalue[a]))
@@ -892,6 +954,10 @@ class XYZWing(Technique):
               self.post_unset_candidate(*cell,z)
               flag = True
           if flag:
+            # issue #120: the candidates of the wing
+            for cell in (pivot, a, b):
+              for d in digits[cell]:
+                self.mark_candidate(*cell,d)
             self.message = (
               "Classic Technique: XYZ-Wing (pivot " + str(pivot) + " " + str(sorted(pivot_digs))
               + ", pincers " + str(a) + " " + str(sorted(digits[a]))
@@ -990,6 +1056,12 @@ class WWing(Technique):
                 self.post_unset_candidate(i,j,y)
                 flag = True
           if flag:
+            # issue #120: the candidates of the wing: both digits of P and Q,
+            # and the places of x in the house
+            for cell in (p, q):
+              for d in bivalue[p]:
+                self.mark_candidate(*cell,d)
+            self.mark_candidates(puzzle,cells,x)
             self.message = (
               "Classic Technique: W-Wing (" + str(p) + " and " + str(q) + " are both "
               + str(sorted(bivalue[p])) + "; in " + name + " the " + str(x)
@@ -1132,6 +1204,8 @@ class XChain(Technique):
               self.post_unset_candidate(i,j,d)
               flag = True
         if flag:
+          # issue #120: the candidates of the chain
+          self.mark_candidates(puzzle,chain,d)
           self.message = (
             self.base_message + " (digit " + str(d) + ", " + str(len(chain)-1)
             + " links: " + format_chain(chain) + ")"
@@ -1213,6 +1287,8 @@ class FinnedXWing(Technique):
                   self.post_unset_candidate(*target,d)
                   flag = True
             if flag:
+              # issue #120: the candidates of the X-Wing and its fins
+              self.mark_candidates(puzzle,[cell(a,pos) for pos in positions[a]] + [cell(b,pos) for pos in positions[b]],d)
               self.message = (
                 "Classic Technique: Finned X-Wing (digit " + str(d) + ", base "
                 + line_name + " " + str(a) + " and " + str(b)
@@ -1276,5 +1352,8 @@ class NakedQuads(Technique):
             self.post_unset_candidate(*cell,d)
             flag = True
         if flag:
+          # issue #120: the candidates of the quad
+          for d in digits:
+            self.mark_candidates(puzzle,quad,d)
           return True
     return False

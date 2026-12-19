@@ -9,12 +9,22 @@ def format_digits(d):
   return str(int(d))
 
 
+# the words of the changes listed (post_...) that the grid doesn't show, see visible_since
+INVISIBLE_CHANGES = ("combo =/=", "min height", "max height", "paths removed")
+
+
+def new_marks():
+  # see Technique.mark_clue and the others
+  return {"clues": set(), "candidates": set(), "digits": set(), "cages": []}
+
+
 class Technique:
   def __init__(self,message,difficulty):
     self.difficulty = difficulty
     self.message = message
     self.n_uses = 0
     self.last_changes = []
+    self.marks = new_marks()
     # see watches
     self._checked_puzzle = None
     self._checked_counts = None
@@ -27,6 +37,50 @@ class Technique:
     
   def clear_changes(self):
     self.last_changes = []
+    self.marks = new_marks()
+
+  # Issue #120: what a step is based on, marked in the grid of "One step"
+  # (see CrustPuzzle.draw): mark only what led to a change that the step made.
+  def mark_clue(self,side,i):
+    # the clue of a spire whose sum the step uses: an orange circle
+    self.marks["clues"].add((side,int(i)))
+
+  def mark_candidate(self,i,j,d):
+    # a candidate of the pattern (locked candidates, fish, wings ...): a green dot
+    self.marks["candidates"].add((int(i),int(j),int(d)))
+
+  def mark_candidates(self,puzzle,cells,d):
+    # digit d in each of these cells where it is a candidate
+    for cell in cells:
+      if puzzle.is_candidate(*cell,d):
+        self.mark_candidate(*cell,d)
+
+  def mark_digit(self,i,j):
+    # a solved digit that the step uses: drawn in orange
+    self.marks["digits"].add((int(i),int(j)))
+
+  def mark_cage(self,cells):
+    # cells whose sum the step uses (e.g. blind spots): an orange dashed cage
+    self.marks["cages"].append(frozenset((int(i),int(j)) for i,j in cells))
+
+  def visible_since(self,n_changes):
+    # whether the changes listed since len(self.last_changes) was n_changes
+    # show in the grid: candidates, digits, regions and borders do, killer
+    # combos, spire heights and growth paths don't. A technique that changes
+    # several spires (lines, ...) in one step marks only those with a change
+    # in the grid, a mark for a change the grid doesn't show confuses.
+    return any(
+      not any(word in change for word in INVISIBLE_CHANGES)
+      for change in self.last_changes[n_changes:]
+    )
+
+  def unset(self,puzzle,cell,d):
+    # removes candidate d from the cell (and lists it), returns whether it was one
+    if not puzzle.is_candidate(*cell,d):
+      return False
+    puzzle.unset_candidate(*cell,d)
+    self.post_unset_candidate(*cell,d)
+    return True
     
   def post_solved(self, i,j,d):
     self.last_changes.append("-----solved: ("+str(i)+","+str(j)+") = "+str(d))

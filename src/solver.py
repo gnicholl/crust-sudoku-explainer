@@ -295,9 +295,30 @@ def step_highlight(before, after):
   }
 
 
+CHANGE_KEYS = ("solved", "eliminated", "borders", "regions")
+
+
 def is_visible(highlight):
-  # whether the grid shows a change
-  return any(highlight.values())
+  # whether the grid shows a change (the marks of add_marks() aren't one)
+  return any(highlight.get(key) for key in CHANGE_KEYS)
+
+
+def add_marks(highlight, applied):
+  # what the techniques applied were based on (issue #120, see Technique.mark_clue),
+  # all of them together, for CrustPuzzle.draw(highlight=...)
+  #   clues:      (side, i) of the spires whose clues were used
+  #   candidates: (row, column, digit) of the candidates of the pattern
+  #   digits:     (row, column) of the solved digits that were used
+  #   cages:      sets of cells whose sum was used
+  marks = {"clues": set(), "candidates": set(), "digits": set(), "cages": []}
+  for tech in applied:
+    tech_marks = getattr(tech, "marks", None) or {}
+    for key in ("clues", "candidates", "digits"):
+      marks[key] |= tech_marks.get(key, set())
+    for cage in tech_marks.get("cages", []):
+      if cage not in marks["cages"]:
+        marks["cages"].append(cage)
+  return {**highlight, **marks}
 
 
 def solve_visible_step(puzzle, techniques, verbose=True, brute_force=False):
@@ -316,8 +337,11 @@ def solve_visible_step(puzzle, techniques, verbose=True, brute_force=False):
     applied.append(tech)
     highlight = step_highlight(before, drawn_state(puzzle))
     if is_visible(highlight):
-      return applied, highlight
-  return applied, step_highlight(before, drawn_state(puzzle))
+      # only the marks of the step that changed the grid: the steps before it
+      # changed nothing the grid shows (killer combos, heights ...), so marks
+      # of theirs would point at something without a visible change (issue #120)
+      return applied, add_marks(highlight, applied[-1:])
+  return applied, add_marks(step_highlight(before, drawn_state(puzzle)), [])
 
 
 def is_solved(puzzle):

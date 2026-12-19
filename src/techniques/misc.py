@@ -52,6 +52,8 @@ class LockedInReachable(Technique):
                   puzzle.unset_candidate(i,j,d+1)
                   flag = True
             if flag:
+              # issue #120: the locked candidates (the region's places for the digit)
+              self.mark_candidates(puzzle,[(i,j) for j in range(n) if (i,j) in all_coords],d+1)
               return True
           
           # by column
@@ -65,6 +67,8 @@ class LockedInReachable(Technique):
                   puzzle.unset_candidate(i,j,d+1)
                   flag = True
             if flag:
+              # issue #120: the locked candidates (the region's places for the digit)
+              self.mark_candidates(puzzle,[(i,j) for i in range(n) if (i,j) in all_coords],d+1)
               return True
     
     return False  

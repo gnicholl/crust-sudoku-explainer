@@ -55,6 +55,7 @@
     .format-help { margin-top: 6px; font-size: 0.85rem; }
     .format-help summary { cursor: pointer; color: var(--accent); }
     .format-help table { font-size: 0.8rem; margin-top: 6px; }
+    .marks-help ul { margin: 2px 0 0; padding-left: 20px; }
     .format-help th { font-weight: normal; vertical-align: top; padding-left: 0; }
     .format-help td code:not(.inline) { display: block; margin-top: 2px; color: var(--muted); overflow-wrap: anywhere; }
     .status .link-button { margin: 0 0 0 6px; font-weight: normal; }
@@ -275,11 +276,24 @@
       </p>
       <p class="hint">
         "One step" goes on until the grid changes, so the log can show several steps.
-        The grid marks the change: new digits and region borders in
-        <span class="mark-new">green</span>, removed candidates as
-        <span class="mark-removed">red dots</span>, cells that joined a region with an
-        <span class="mark-involved">orange</span> frame.
       </p>
+      <details class="format-help marks-help">
+        <summary>Marks in the grid</summary>
+        <p class="hint">The change of the step:</p>
+        <ul class="hint">
+          <li>new digits and region borders in <span class="mark-new">green</span></li>
+          <li>removed candidates as <span class="mark-removed">red dots</span></li>
+          <li>cells that joined a region with an <span class="mark-involved">orange</span> frame</li>
+        </ul>
+        <p class="hint">What the step is based on:</p>
+        <ul class="hint">
+          <li>the candidates of the pattern (locked candidates, fish, wings, chains) as
+            <span class="mark-new">green dots</span></li>
+          <li>the clues it uses with an <span class="mark-involved">orange circle</span></li>
+          <li>the solved digits it uses in <span class="mark-involved">orange</span></li>
+          <li>cells whose sum it uses with an <span class="mark-involved">orange dashed</span> line</li>
+        </ul>
+      </details>
       <div id="status" class="status" role="status">Starting…</div>
       <div id="solution-block" class="solution" hidden>
         <label for="solution">Solution (row by row)</label>

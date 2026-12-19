@@ -248,10 +248,15 @@ class SharedDigits(Technique):
         for R2 in regions:
           if R2 > R1:
             if R2 not in disconnected:
-              if solved[R1] & solved[R2]:
+              shared = solved[R1] & solved[R2]
+              if shared:
                 puzzle.disconnect_regions(R1,R2)
                 self.post_disconnect_regions(R1,R2)
                 flag = True
+                # issue #120: the digits both regions have
+                for cell in puzzle.get_region_coords(R1) | puzzle.get_region_coords(R2):
+                  if puzzle.solution[cell] in shared:
+                    self.mark_digit(*cell)
     return flag
 
   
