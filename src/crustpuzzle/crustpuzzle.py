@@ -19,8 +19,13 @@ HIGHLIGHT_NEW = "#15a046"       # new digits and region borders
 HIGHLIGHT_REMOVED = "#e02424"   # removed candidates
 HIGHLIGHT_INVOLVED = "#f08c00"  # cells that joined a region
 # region colours: tab20 without its oranges, greens and reds (indices 2-7),
-# so that the marks above stand out from every region
-REGION_PALETTE = tuple(c for k,c in enumerate(plt.colormaps['tab20'].colors) if not 2 <= k <= 7)
+# so that the marks above stand out from every region, and the lighter blues
+# and purples of tab20b (the darkest ones hide the black candidate dots), so
+# that up to 20 regions of 2+ cells have different colours
+REGION_PALETTE = (
+  tuple(c for k,c in enumerate(plt.colormaps['tab20'].colors) if not 2 <= k <= 7)
+  + tuple(c for k,c in enumerate(plt.colormaps['tab20b'].colors) if 1 <= k <= 3 or k >= 17)
+)
 SIDE_COORDS = {}
 ALL_CELLS = []
 CELL_BIT = {}
@@ -1106,24 +1111,47 @@ class CrustPuzzle:
 
   def region_colors(self):
     # region id -> index of its colour, for the regions of 2+ cells (single cells stay white)
-    # A region keeps its colour from one drawing to the next (kept in
-    # _region_colors), so that a new or grown region doesn't change the
-    # colours of the others. A new region gets the first colour no other
-    # region has.
+    # A region keeps its colour from one drawing to the next, so that a new,
+    # grown or merged region doesn't change the colours of the others. The
+    # colour goes with the cells, not with the region id: when regions are
+    # combined, the region keeps the id of one of its parts, often of a single
+    # cell that joined it. So a region takes the colour of the region drawn
+    # last time that it shares the most cells with (the larger regions choose
+    # first), and a region without one gets the first colour no other region has.
     n_colors = len(REGION_PALETTE)
-    drawn = self.get_big_regions()
-    colors = {
-      reg_id: color
-      for reg_id,color in getattr(self,"_region_colors",{}).items()
-      if reg_id in drawn
-    }
-    for reg_id in drawn:
+    # (cells, colour) of the regions drawn last time
+    previous = getattr(self,"_region_colors",())
+    regions = sorted(
+      self.get_big_regions(),
+      key=lambda reg_id: (-len(self.get_region_coords(reg_id)), reg_id)
+    )
+    colors = {}
+    for reg_id in regions:
+      cells = self.get_region_coords(reg_id)
+      used = set(colors.values())
+      overlaps = [
+        (len(cells & old_cells), color)
+        for old_cells,color in previous
+        if color not in used and cells & old_cells
+      ]
+      if overlaps:
+        colors[reg_id] = max(overlaps, key=lambda item: (item[0], -item[1]))[1]
+    # only then the new regions, so that they don't take a colour another region keeps
+    # (preferably one that no region had last time)
+    old_colors = {color for _,color in previous}
+    for reg_id in regions:
       if reg_id not in colors:
         used = set(colors.values())
-        free = [k for k in range(n_colors) if k not in used]
+        free = sorted(
+          (k for k in range(n_colors) if k not in used),
+          key=lambda k: (k in old_colors, k)
+        )
         colors[reg_id] = free[0] if free else reg_id % n_colors
-    # a new dict, so that copies of the puzzle don't share it
-    self._region_colors = colors
+    # a new tuple, so that copies of the puzzle don't share it
+    self._region_colors = tuple(
+      (frozenset(self.get_region_coords(reg_id)), color)
+      for reg_id,color in colors.items()
+    )
     return colors
 
   def draw(self,show=True,highlight=None):
