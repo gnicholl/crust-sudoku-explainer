@@ -41,8 +41,6 @@ I list those implemented here with difficulty level in brackets:
 * Impossible Height II (3)
 	* Height h is impossible if the cell at height h+1 is in the same region.
 	* The spire only ends where its line leaves the region, so if the next cell is in the region too, the spire carries on.
-* Spires Must Meet (3)
-	* If the clues for spires on opposite ends of a column or row add to the house total (45), then they must meet in the middle. You can use this to argue that one or both of the spires must extend higher.
 * Small Clues In Corners (5)
 	* when two small-valued clues (3,4,5) are on different sides in the same corner, you can spot short forcing chains
 	* e.g. 3 at the bottom of C1 and 3 on the left of R8. If the C1 spire were 2 long, R9C1 + R8C1 = 3 would be 1 and 2, and R8C1 couldn't be 3 alone, so the R8 spire would be 2 long too: R8C1 + R8C2 = 3. Then R9C1, R8C1 and R8C2 are all in the same region, but R9C1 and R8C2 would both be 3 minus R8C1. So the C1 spire is 1 long and R9C1 = 3. The same works with 4 (1+3) and 5 (1+4 or 2+3), with the clues the other way round (C2 and R9) and in every corner.
@@ -92,17 +90,17 @@ There are a few different ways we use killer combos:
 	* this is the most basic one: consider combos within a single spire and eliminates digits from the spire if don't match any combos.
 	* a combo also has to leave digits for the other cells of the spire's region: the spire is one region with them, so they can't use the combo's digits.
 	* e.g. in Spicy Dessert (5×5), the 8 on the left of R5 is 3+5, 1+2+5 or 1+3+4, and R5C1-2 are in one region with R4C1. R4C1 and R5C1 are both 1 or 5, so 1+2+5 would leave no digit for R4C1, and R5C2 can't be 2.
-* Killer Combos In Between Spires (3/5/7/9)
+	* if all combos left contain the same digit, it is in the spire, so it is removed from the rest of the row/column and the spire's region. A human finds these locked digits as a result of the reduced list of combos, so they are part of this technique (they used to be the technique Killer Locked Digits).
+* Sandwich Sum: Killer Combos In Between Spires (3/5/7/9)
 	* the cells in between two spires across from each other in the same row/column (the "sandwich") hold the digits that are in neither spire, so they must sum to the house total (45) minus both clues. So we can apply killer combinations on this middle area.
 	* the heights of the spires don't need to be known: every possible pair of heights gives a sandwich of its own size, and a cell beyond the maximum height of both spires is in the sandwich either way. Such a cell can only hold a digit that fits a killer combo of one of these sandwiches.
 	* e.g. column 8 with 15 at the top (at most 3 cells) and 24 at the bottom (at most 4 cells): the sandwich sums to 45 - 15 - 24 = 6 and has 2 to 4 cells, so its combos are (1,5), (2,4) and (1,2,3). R4C8 is in the sandwich whatever the heights, so it can't be 6 or more.
 	* the number of combos counted for the difficulty is summed over all possible sandwiches.
 	* this also works with a clue on only one end of the row/column: the cells beyond that spire sum to the house total minus its clue (the end without a clue counts as a spire of height 0).
 	* e.g. row 8 with 20 on the left and no clue on the right, where the left spire is R8C1-3 and R8C8-9 are 6 and 1: R8C4-7 sum to 45 - 20 - 6 - 1 = 18. With R8C6 = 2 and R8C5, R8C7 both from 3, 4, 5, those two add up to at most 9, so R8C4 is at least 18 - 2 - 9 = 7 and can't be 5.
-* Sandwich Length (3)
-	* the sum of the sandwich (the house total minus both clues) also limits how many cells it can have: n different digits are at least 1+2+...+n. Every pair of spire heights whose sandwich has no killer combo its cells can hold is impossible, and a height that is in no possible pair is removed.
-	* e.g. in Crust of Void III, R8 has 20 on the left and 20 on the right, and the left spire is at most R8C1-3. The sandwich sums to 45 - 20 - 20 = 5, so it has at most 2 cells (3 cells are at least 1+2+3 = 6). So the right spire is at least 9 - 3 - 2 = 4 long, and R8C6 is in its region.
-	* this also works with a clue on only one end of the row/column (the end without a clue counts as a spire of height 0).
+	* the sum of the sandwich also limits how many cells it can have: n different digits are at least 1+2+...+n. Every pair of spire heights whose sandwich has no killer combo its cells can hold is impossible, and a height that is in no possible pair is removed. If that leaves one height, the border after the spire is drawn in the same step. This part is seen without going through the combos, so it is difficulty 3 for any number of combos. (It used to be the technique Sandwich Length.)
+	* e.g. in Crust of Void III, R8 has 20 on the left and 20 on the right, and the left spire is at most R8C1-3. The sandwich sums to 45 - 20 - 20 = 5: it is 1+4 or 2+3 (or a single 5), so R8C4 and R8C5, in the sandwich whatever the heights, can't be 5 to 9. And it has at most 2 cells (3 cells are at least 1+2+3 = 6), so the right spire is at least 9 - 3 - 2 = 4 long, and R8C6 is in its region.
+	* if the two clues add up to the house total (45), the sandwich sums to 0: it has no cells, so the spires must meet in the middle. This used to be a technique of its own (Spires Must Meet).
 * Virtual Sums (5/7/9)
 	* the sandwich of a row/column can contain cells whose sum is already known from a complete region, e.g. its blind spots (see Blind Spot Sums) or the crossing cells of its Spire Overlap Sums. Taking those out as well, the rest of the sandwich sums to the house total (45) minus the clues minus the known sums: a "virtual" cage, used like the sandwich.
 	* e.g. column 7 with 10 at the top (R1C7-R2C7) and 15 at the bottom (R7C7-R9C7), and a complete region with 20 and 20 on the right of R3 and R4 whose blind spots are R5C7-R6C7 = 45 - 20 - 20 = 5: R3C7-R4C7 sum to 45 - 10 - 15 - 5 = 15, so they are (6,9) or (7,8).
@@ -132,8 +130,6 @@ There are a few different ways we use killer combos:
 * Spire Overlap Minimum in a line (7)
 	* two Spire Overlap Minimum cages of different regions in the same row or column need different digits in all their cells. If that keeps a cage at exactly its minimum, the region's cells in none of the spires sum to 0: the region has no cells outside its spires, and can't take a cell the spires can't reach. A spire that has all of the crossing cells keeps only the killer combos where they make exactly the minimum.
 	* e.g. in Crust of Void III, the same holds for the region with 20 on the right of R8 and R9 and 20 at the bottom of C8: R8C8 + R9C8 ≥ 15. All four cells are in C8, and 6+7+8+9 = 30, so both pairs are exactly 15. Both regions are just their three 20-spires, and R7C8 (+ R6C8) = 20 - 15 = 5.
-* Killer Locked Digits (3/5/7/9)
-	* If all combos in a spire contain the same digit, we can eliminate that digit from elsewhere in the row/column and the spire's region.
 * Killer Locked Digits by height (5)
 	* for a cell that is in the spire for some heights and beyond it for others: a digit can't be in the cell if, for every height, it is in none of the combos (cell in the spire) or in all of them (cell beyond the spire, the digit is already used in the line).
 	* e.g. in Crust of Void III, the 20 at the top of C8 is R1C8-R3C8 = 569 or 578, or R1C8-R4C8 = 1469, 1478, 2369 or 2378. R4C8 can't be 5: if the spire is 4 long, it has no 5; if it is 3 long, the 5 is in R1C8-R3C8.

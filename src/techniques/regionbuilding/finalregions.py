@@ -44,6 +44,8 @@ def mutually_disconnected_combos(regs,k,disconnected):
 
 ### SEEDING ####################################################################
 class NineDisconnectedRegions(Technique):
+  # (not skipped once all regions are found, issue #120: it then sets them
+  # as the final regions, which the jigsaw techniques read)
   def __init__(self):
     super().__init__(
       message="Nine disconnected regions determined.",
@@ -76,6 +78,9 @@ class NineDisconnectedRegions(Technique):
 
 
 class Seeding1(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Seeding: 8 regions + 1 cell make up 9 disconnected regions",
@@ -113,6 +118,9 @@ class Seeding1(Technique):
     return False
 
 class Seeding2(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Seeding: 7 regions + 2 cells make up 9 disconnected regions",
@@ -161,6 +169,9 @@ class Seeding2(Technique):
               
 
 class OnlyPossibleRegionConnection(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Disconnected with 8 out of 9 final regions",
@@ -181,6 +192,9 @@ class OnlyPossibleRegionConnection(Technique):
     return False
   
 class OnlyPossibleRegionForCell(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Only one region is reachable by the cell",

@@ -234,6 +234,31 @@ class SumMatchesClue(Technique):
   
   
   
+def draw_spire_end(tech,puzzle,side,i):
+  # if the height of the spire is known, the border after its last cell
+  # (also used by techniques that find the height, issue #120, so that the
+  # border shows in the same step). Returns whether it drew one.
+  if not puzzle.is_known_length(side,i):
+    return False
+  L = puzzle.get_max(side,i)
+  thecoords = puzzle.get_side_coords(side,i)
+  if L >= puzzle.puzzle_size or not puzzle.possible_connection(*thecoords[L-1], *thecoords[L]):
+    return False
+  if puzzle.region_grid[thecoords[L]] == 0:
+    puzzle.disconnect_from_reg(thecoords[L],puzzle.region_grid[thecoords[L-1]])
+    tech.post_disconnect_from_reg(thecoords[L],puzzle.region_grid[thecoords[L-1]])
+  else:
+    puzzle.disconnect_regions(
+      puzzle.region_grid[thecoords[L-1]],
+      puzzle.region_grid[thecoords[L]]
+    )
+    tech.post_disconnect_regions(
+      puzzle.region_grid[thecoords[L-1]],
+      puzzle.region_grid[thecoords[L]]
+    )
+  return True
+
+
 class HeightKnown(Technique):
   def __init__(self):
     super().__init__(
@@ -247,24 +272,8 @@ class HeightKnown(Technique):
   def check_tech(self,puzzle):
     flag = False
     for side,i in puzzle.spires.keys():
-      if puzzle.is_known_length(side,i):
-        L = puzzle.get_max(side,i)
-        thecoords = puzzle.get_side_coords(side,i)
-        if L<puzzle.puzzle_size:
-          if puzzle.possible_connection(*thecoords[L-1], *thecoords[L]):
-            if puzzle.region_grid[thecoords[L]] == 0:
-              puzzle.disconnect_from_reg(thecoords[L],puzzle.region_grid[thecoords[L-1]])
-              self.post_disconnect_from_reg(thecoords[L],puzzle.region_grid[thecoords[L-1]])
-            else:
-              puzzle.disconnect_regions(
-                puzzle.region_grid[thecoords[L-1]],
-                puzzle.region_grid[thecoords[L]]
-              )
-              self.post_disconnect_regions(
-                puzzle.region_grid[thecoords[L-1]],
-                puzzle.region_grid[thecoords[L]]                    
-              )
-            flag = True
+      if draw_spire_end(self,puzzle,side,i):
+        flag = True
     return flag
   
 class HeightKnown2(Technique):
@@ -556,10 +565,36 @@ def is_valid_combo(combo, cell_cands):
         return False
 
 
+def remove_killer_locked_digits(tech,puzzle,side,i):
+  # A digit that is in every killer combo of the spire is in the spire (within
+  # its maximum height), so it isn't in the rest of the row/column or of the
+  # spire's region. Returns whether a candidate was removed.
+  locked_digs = puzzle.spires[(side,i)].get_locked_digits()
+  if not locked_digs:
+    return False
+  flag = False
+  thecoords = puzzle.get_side_coords(side,i)
+  max_hgt = puzzle.get_max(side,i)
+  in_spire = set(thecoords[:max_hgt])
+  theregion = puzzle.region_grid[thecoords[0]]
+  other_cells = list(thecoords[max_hgt:]) + sorted(puzzle.get_region_coords(theregion) - in_spire)
+  for d in locked_digs:
+    for cell in other_cells:
+      if puzzle.is_candidate(*cell,d):
+        puzzle.unset_candidate(*cell,d)
+        tech.post_unset_candidate(*cell,d)
+        flag = True
+  return flag
+
+
 class KillerCombosInSpire(Technique):
+  # Issue #120: the digits locked in the killer combos (in all of them) are
+  # removed from the rest of the row/column and region here as well. A human
+  # finds them as a result of the reduced list of combos, so this isn't a
+  # technique of its own (it was Killer Locked Digits).
   def __init__(self,difficulty):
     super().__init__(
-      message="Killer Combos in Spire",
+      message="Killer Combos in Spire: remove the combos that don't fit, then the digits that fit no combo, and the digits in all combos from the rest of the row/column/region",
       difficulty=difficulty
     )
     if self.difficulty==3:
@@ -671,84 +706,17 @@ class KillerCombosInSpire(Technique):
               puzzle.unset_candidate(*thecoords[k],d)
               self.post_unset_candidate(*thecoords[k],d)
               flag = True
+
+        # step 4: digits in all combos are in the spire, remove them from the
+        # rest of the row/column and region
+        if remove_killer_locked_digits(self,puzzle,side,i):
+          flag = True
                       
     return flag
 
 
 
 
-
-
-class KillerLockedDigits(Technique):
-  def __init__(self,difficulty):
-    super().__init__(
-      message="Locked in Killer Combos: All killer combinations contain the same digit(s); remove from rest of row/col/region",
-      difficulty=difficulty
-    )  
-    
-    if self.difficulty==3:
-      # this represents the naive number of combos for a 9 (or 36) clue
-      self.max_n_combos = 4
-      
-    elif self.difficulty==5:
-      # this represents the naive number of combos for a 14 (or 31) clue
-      self.max_n_combos = 8
-      
-    elif self.difficulty==7:
-      # 23 is the maximum number of combos (seen for clues 21 to 24)
-      self.max_n_combos = 16
-      
-    elif self.difficulty==9:
-      # 23 is the maximum number of combos (seen for clues 21 to 24)
-      self.max_n_combos = math.inf
-      
-    else:
-      raise ValueError("KillerLockedDigits(): difficulty is 3, 5 or 7")
-    
-  # (issue #94) reads the killer combos, the max height and the spire's
-  # region. It also reads the candidates, but only to skip digits that are
-  # gone already: as candidates are never added back, removing more of them
-  # can't give it something to find.
-  watches = ("n_region_changes","n_spire_changes")
-
-  def check_tech(self,puzzle):
-    flag = False
-    
-    for side,i in puzzle.spires.keys():
-      # the digits of a solved spire are already gone from its row/column
-      # and region (solve_digit, Solved in Region)
-      if puzzle.is_spire_solved(side,i):
-        continue
-      
-      thespire = puzzle.spires[(side,i)]
-      
-      if thespire.get_n_combos() <= self.max_n_combos:
-        
-        locked_digs = thespire.get_locked_digits()
-        
-        if locked_digs:
-          # remove locked digits from rest of row/column
-          thecoords = puzzle.get_side_coords(side,i)
-          out_of_spire_cells = [thecoords[k] for k in range(puzzle.get_max(side,i),puzzle.puzzle_size)]
-          for d in locked_digs:
-            for cell in out_of_spire_cells:
-              if puzzle.is_candidate(*cell,d):
-                puzzle.unset_candidate(*cell,d)
-                self.post_unset_candidate(*cell,d)
-                flag = True
-                
-          # remove locked digits from rest of region
-          exclude_cells = set([thecoords[k] for k in range(puzzle.get_max(side,i))])
-          theregion = puzzle.region_grid[thecoords[0]]
-          other_region_cells = puzzle.get_region_coords(theregion) - exclude_cells
-          for d in locked_digs:
-            for cell in other_region_cells:
-              if puzzle.is_candidate(*cell,d):
-                puzzle.unset_candidate(*cell,d)
-                self.post_unset_candidate(*cell,d)
-                flag = True          
-        
-    return flag  
 
 
 class KillerLockedDigitsByHeight(Technique):
@@ -935,54 +903,6 @@ class MinimumCellsOutOfSpire(Technique):
                 self.post_set_max(side,i,cur_min+n_allowed)
                 puzzle.set_max(side,i,cur_min+n_allowed)
                 return True
-        
-    return False 
-
-
-class SpiresMustMeet(Technique):
-  def __init__(self):
-    super().__init__(
-      message="Spires Must Meet: Opposite clues sum to house total => spires must meet in the middle",
-      difficulty=3
-    )
-    
-  def check_tech(self,puzzle):
-    n = puzzle.puzzle_size
-    
-    for sides in [["left","right"],["top","bottom"]]:
-      for i in range(n):
-        side1 = sides[0]
-        side2 = sides[1]
-        clue1 = puzzle.get_clue(side1,i)
-        clue2 = puzzle.get_clue(side2,i)
-        if min(clue1,clue2)>0 and clue1+clue2==puzzle.house_sum:
-          thecoords1 = puzzle.get_side_coords(side1,i)
-          thecoords2 = puzzle.get_side_coords(side2,i)
-          reg1 = puzzle.region_grid[thecoords1[0]]
-          reg2 = puzzle.region_grid[thecoords2[0]]
-          max_hgt1 = puzzle.get_max(side1,i)
-          max_hgt2 = puzzle.get_max(side2,i)
-          flag = False
-          for j in range(max_hgt1,n):
-            if puzzle.region_grid[thecoords1[j]] != reg2:
-              flag = True
-              if puzzle.region_grid[thecoords1[j]] == 0:
-                puzzle.add_to_region(reg2,thecoords1[j])
-                self.post_add_to_region(reg2,thecoords1[j]) 
-              else:
-                self.post_combine_regions(reg2,puzzle.region_grid[thecoords1[j]])
-                puzzle.combine_regions([reg2,puzzle.region_grid[thecoords1[j]]])
-          for j in range(max_hgt2,n):
-            if puzzle.region_grid[thecoords2[j]] != reg1:
-              flag = True
-              if puzzle.region_grid[thecoords2[j]] == 0:
-                puzzle.add_to_region(reg1,thecoords2[j])
-                self.post_add_to_region(reg1,thecoords2[j]) 
-              else:
-                self.post_combine_regions(reg1,puzzle.region_grid[thecoords2[j]])
-                puzzle.combine_regions([reg1,puzzle.region_grid[thecoords2[j]]]) 
-          if flag:
-            return True
         
     return False 
 
@@ -1349,6 +1269,15 @@ class KillerCombosInBetweenSpires(Technique):
     # Such a cell can only be a digit that fits a killer combo of some sandwich.
     # With a clue on only one end, the rest of the line beyond that spire sums
     # to 45 minus that clue (issue #54): the missing spire has height 0.
+    # The same sandwiches also limit the heights (issue #120, this used to be
+    # the technique Sandwich Length): a pair of heights whose sandwich has no
+    # killer combo its cells can hold is impossible, and a height that is in
+    # no possible pair is removed (as a new min/max height). E.g. CoV III, R8
+    # with 20 on the left (at most R8C1-3) and 20 on the right: the sandwich
+    # sums to 45 - 20 - 20 = 5, so it has at most 2 cells (3 cells are at
+    # least 1+2+3 = 6), and the right spire is at least 9 - 3 - 2 = 4 long.
+    # Pairs of heights whose spires would overlap (the whole line is one
+    # region) have no sandwich, they are never removed.
     flag = False
     
     n = puzzle.puzzle_size
@@ -1364,8 +1293,6 @@ class KillerCombosInBetweenSpires(Technique):
         
         # cells in between the spires whatever their heights
         sure_cells = line[spire_max(this_spire):n-spire_max(that_spire)]
-        if not sure_cells:
-          continue
         
         remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
         cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
@@ -1373,6 +1300,8 @@ class KillerCombosInBetweenSpires(Technique):
         # the sandwich and its killer combos for each possible pair of heights
         # (as the spires can't reach each other, every sandwich contains sure_cells)
         sandwiches = []
+        # (L1, L2, the sandwich's cells, its killer combos) of every pair of heights
+        pairs = []
         n_combos = 0
         for L1 in spire_lengths(this_spire):
           for L2 in spire_lengths(that_spire):
@@ -1381,19 +1310,47 @@ class KillerCombosInBetweenSpires(Technique):
             all_combos = killer_combos2(len(in_between_cells),remain_sum,allowed_digits)
             n_combos += len(all_combos)
             sandwiches.append((in_between_cells,all_combos))
+            pairs.append((L1,L2,in_between_cells,all_combos))
             
-        if n_combos > self.max_n_combos:
-          continue
-        
-        for cell in sure_cells:
-          for d in sorted(cands[cell]):
-            if not any(
-              self.digit_fits(d,cell,in_between_cells,all_combos,cands)
-              for in_between_cells,all_combos in sandwiches
-            ):
-              puzzle.unset_candidate(*cell,d)
-              self.post_unset_candidate(*cell,d)
+        # the heights: only those of a pair whose sandwich can hold a combo.
+        # That a sandwich is too short or too long for its sum is seen without
+        # going through its combos, so this doesn't depend on their number
+        # (it was difficulty 3 for any number of combos as Sandwich Length)
+        possible1 = set()
+        possible2 = set()
+        for L1,L2,in_between_cells,all_combos in pairs:
+          cell_cands = [cands[cell] for cell in in_between_cells]
+          if L1 + L2 > n or any(is_valid_combo(combo,cell_cands) for combo in all_combos):
+            possible1.add(L1)
+            possible2.add(L2)
+        # (no possible pair at all: a contradiction, left to the other techniques)
+        if possible1:
+          for spire_side,spire,possible in ((side,this_spire,possible1),(opp_side,that_spire,possible2)):
+            if spire is None:
+              continue
+            if min(possible) > spire.get_min():
+              puzzle.set_min(spire_side,i,min(possible))
+              self.post_set_min(spire_side,i,min(possible))
               flag = True
+            if max(possible) < spire.get_max():
+              puzzle.set_max(spire_side,i,max(possible))
+              self.post_set_max(spire_side,i,max(possible))
+              flag = True
+            # a height that is known now: its border, in the same step
+            if draw_spire_end(self,puzzle,spire_side,i):
+              flag = True
+
+        # the digits of the cells in every sandwich: only up to max_n_combos
+        if n_combos <= self.max_n_combos:
+          for cell in sure_cells:
+            for d in sorted(cands[cell]):
+              if not any(
+                self.digit_fits(d,cell,in_between_cells,all_combos,cands)
+                for in_between_cells,all_combos in sandwiches
+              ):
+                puzzle.unset_candidate(*cell,d)
+                self.post_unset_candidate(*cell,d)
+                flag = True
                       
     return flag
   
@@ -1407,80 +1364,6 @@ class KillerCombosInBetweenSpires(Technique):
       if d in combo
     )
 
-
-
-class SandwichLength(Technique):
-  # The sandwich of a row/column (see KillerCombosInBetweenSpires) sums to 45
-  # minus its clues, which limits how many cells it can have, and with that
-  # the heights of its spires: a pair of heights whose sandwich has no killer
-  # combo (that its cells can hold) is impossible. A height that is in no
-  # possible pair is removed (as a new min/max height).
-  # e.g. CoV III, R8 with 20 on the left (at most R8C1-3) and 20 on the right:
-  # the sandwich sums to 45 - 20 - 20 = 5, so it has at most 2 cells (3 cells
-  # are at least 1+2+3 = 6). So the right spire is at least 9 - 3 - 2 = 4 long.
-  # Pairs of heights whose spires would overlap (the whole line is one region)
-  # have no sandwich, they are never removed.
-  watches = ("n_candidate_changes","n_spire_changes")
-
-  def __init__(self):
-    super().__init__(
-      message="Sandwich Length: the sandwich between two spires sums to 45 minus their clues, which limits its length and so the spire heights",
-      difficulty=3
-    )
-
-  def check_tech(self,puzzle):
-    flag = False
-    n = puzzle.puzzle_size
-
-    for side in ["top","left"]:
-      opp_side = opposite_side(side)
-      for i in range(n):
-        this_spire = puzzle.spires.get((side,i))
-        that_spire = puzzle.spires.get((opp_side,i))
-        if this_spire is None and that_spire is None:
-          continue
-        line = puzzle.get_side_coords(side,i)
-        remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
-        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
-
-        lengths1 = spire_lengths(this_spire)
-        lengths2 = spire_lengths(that_spire)
-        possible1 = set()
-        possible2 = set()
-        for L1 in lengths1:
-          for L2 in lengths2:
-            if L1 + L2 > n or self.sandwich_fits(line[L1:n-L2],remain_sum,cands):
-              possible1.add(L1)
-              possible2.add(L2)
-
-        # (no possible pair at all: a contradiction, left to the other techniques)
-        if not possible1:
-          continue
-        for spire_side,spire,possible in ((side,this_spire,possible1),(opp_side,that_spire,possible2)):
-          if spire is None:
-            continue
-          if min(possible) > spire.get_min():
-            puzzle.set_min(spire_side,i,min(possible))
-            self.post_set_min(spire_side,i,min(possible))
-            flag = True
-          if max(possible) < spire.get_max():
-            puzzle.set_max(spire_side,i,max(possible))
-            self.post_set_max(spire_side,i,max(possible))
-            flag = True
-
-    return flag
-
-  @staticmethod
-  def sandwich_fits(cells,remain_sum,cands):
-    # can these cells (the sandwich of one pair of heights) sum to remain_sum?
-    if not cells:
-      return remain_sum == 0
-    allowed_digits = set().union(*(cands[cell] for cell in cells))
-    cell_cands = [cands[cell] for cell in cells]
-    return any(
-      is_valid_combo(combo,cell_cands)
-      for combo in killer_combos2(len(cells),remain_sum,allowed_digits)
-    )
 
 
 def line_cages(puzzle,line_cells):

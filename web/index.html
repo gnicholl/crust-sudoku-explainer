@@ -271,7 +271,7 @@
         Finish with brute force when the techniques get stuck
       </label>
       <p class="hint">
-        Turn it off to see how far "Solve" gets with the techniques alone.
+        Turn it off to see how far "Solve" and "One step" get with the techniques alone.
       </p>
       <p class="hint">
         "One step" goes on until the grid changes, so the log can show several steps.
@@ -840,7 +840,8 @@
   stepButton.addEventListener("click", () => {
     setBusy(true);
     setStatus("Working…");
-    withPuzzle(() => worker.postMessage({ action: "step" }), false);
+    const bruteForce = bruteForceInput.checked;
+    withPuzzle(() => worker.postMessage({ action: "step", bruteForce }), false);
   });
 
   stepBackButton.addEventListener("click", () => {

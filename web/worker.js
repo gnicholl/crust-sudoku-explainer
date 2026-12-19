@@ -65,13 +65,14 @@ def web_load(text):
         "tags": list(puzzle.tags),
     }
 
-def web_step():
+def web_step(brute_force):
     # steps until the grid shows a change (see solver.solve_visible_step),
     # the image marks what changed
+    # brute_force=True finishes the puzzle with brute force where the techniques get stuck
     global previous
     # techniques count their uses, so they are copied together with the puzzle
     snapshot = copy.deepcopy((puzzle, techniques))
-    applied, highlight = solver.solve_visible_step(puzzle, techniques)
+    applied, highlight = solver.solve_visible_step(puzzle, techniques, brute_force=brute_force)
     if applied:
         previous = snapshot
     return {
@@ -206,7 +207,7 @@ self.onmessage = async (event) => {
     if (action === "load") {
       post("loaded", call("web_load", text));
     } else if (action === "step") {
-      post("stepped", call("web_step"));
+      post("stepped", call("web_step", Boolean(bruteForce)));
     } else if (action === "step-back") {
       post("stepped-back", call("web_step_back"));
     } else if (action === "solve") {

@@ -56,7 +56,6 @@ def build_techniques(puzzle_size=9):
     classic.SeenByAllPlaces(), # 3
     classic.NakedTriples(), # 3
     spires.ImpossibleHeight2(), # 3
-    spires.SpiresMustMeet(), # 3
     classic.XWing(), # 3
     classic.JigsawLockedSets(), # 3
     classic.JigsawXWing(), # 3
@@ -64,10 +63,8 @@ def build_techniques(puzzle_size=9):
     spires.SmallCluesInCorners(), # 3
     spires.KillerCombosInSpire(3), # 3
     spires.KillerCombosInBetweenSpires(3), # 3
-    spires.SandwichLength(), # 3
     spires.BlindSpotSums(3), # 3
     spires.SpireOverlapSums(3), # 3
-    spires.KillerLockedDigits(3), # 3
     spires.KillerComboCombos(3), # 3
     spires.KillerComboCombos2(3), # 3
     spires.KillerForcing(3), # 3
@@ -103,7 +100,6 @@ def build_techniques(puzzle_size=9):
     spires.SpireOverlapSums(5), # 5
     spires.SpireOverlapMinSums(), # 5
     spires.BlindSpotMax(), # 5
-    spires.KillerLockedDigits(5), # 5
     spires.KillerLockedDigitsByHeight(), # 5
     spires.KillerComboCombos(5), # 5
     spires.KillerCombosCrossing(), # 5
@@ -127,7 +123,6 @@ def build_techniques(puzzle_size=9):
     spires.BlindSpotSums(7), # 7
     spires.SpireOverlapSums(7), # 7
     spires.SpireOverlapMinSumsInLine(), # 7
-    spires.KillerLockedDigits(7), # 7
     spires.KillerComboCombos(7), # 7
     spires.KillerComboCombos2(7), # 7
     spires.KillerForcing(7), # 7
@@ -139,7 +134,6 @@ def build_techniques(puzzle_size=9):
     spires.VirtualSums(9), # 9
     spires.BlindSpotSums(9), # 9
     spires.SpireOverlapSums(9), # 9
-    spires.KillerLockedDigits(9), # 9
     spires.KillerComboCombos(9), # 9
     spires.KillerComboCombos2(9), # 9
     spires.KillerForcing(9), # 9
@@ -214,14 +208,27 @@ def solve(puzzle, techniques, verbose=True, on_step=None, brute_force=True):
     if on_step is not None:
       on_step(n_steps)
       
-  if brute_force and not is_solved(puzzle):
-    bftech = misc.BruteForce()
-    if bftech.apply(puzzle):
-      if verbose:
-        bftech.msg()
-    techniques.append(bftech)
+  if brute_force:
+    brute_force_step(puzzle, techniques, verbose)
     
   return is_solved(puzzle)
+
+
+def brute_force_step(puzzle, techniques, verbose=True):
+  # finishes the puzzle with misc.BruteForce where the techniques got stuck
+  # it is added to the techniques (once), so that it counts in the summary and the rating
+  # returns it if it made progress, else None
+  if is_solved(puzzle):
+    return None
+  bftech = next((tech for tech in techniques if isinstance(tech, misc.BruteForce)), None)
+  if bftech is None:
+    bftech = misc.BruteForce()
+    techniques.append(bftech)
+  if bftech.apply(puzzle):
+    if verbose:
+      bftech.msg()
+    return bftech
+  return None
 
 
 # "One step" of the web app ###################################################
@@ -293,13 +300,17 @@ def is_visible(highlight):
   return any(highlight.values())
 
 
-def solve_visible_step(puzzle, techniques, verbose=True):
+def solve_visible_step(puzzle, techniques, verbose=True, brute_force=False):
   # takes steps (solve_step) until the grid shows a change or no technique applies
+  # brute_force=True finishes the puzzle with brute force where the techniques
+  # get stuck, like solve() does (issue #120)
   # returns (the techniques applied, step_highlight() of all of them together)
   before = drawn_state(puzzle)
   applied = []
   while True:
     tech = solve_step(puzzle, techniques, verbose)
+    if tech is None and brute_force:
+      tech = brute_force_step(puzzle, techniques, verbose)
     if tech is None:
       break
     applied.append(tech)

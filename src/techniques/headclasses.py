@@ -68,6 +68,12 @@ class Technique:
   # final regions, its own state ...): it then runs every time.
   watches = ()
 
+  # Issue #120: a technique that only builds regions (grows, combines or
+  # disconnects them, or reads the regions that are still growing) has
+  # nothing left to find once every region is complete, so it is skipped
+  # from then on without looking at the regions one by one.
+  builds_regions = False
+
   def check_tech(self,puzzle):
     return False
 
@@ -76,6 +82,8 @@ class Technique:
 
   def apply(self,puzzle):
     self.clear_changes()
+    if self.builds_regions and puzzle.all_regions_complete():
+      return False
     if self.watches:
       # (the puzzle itself is compared too: a technique can be run on another
       # puzzle, e.g. a trial & error copy, whose counters say nothing here)
