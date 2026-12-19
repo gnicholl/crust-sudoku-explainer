@@ -17,7 +17,7 @@ ALL_DIGITS = tuple()
 CANDIDATE_OFFSETS = (-0.25,0,0.25)
 HIGHLIGHT_NEW = "#15a046"       # new digits and region borders
 HIGHLIGHT_REMOVED = "#e02424"   # removed candidates
-HIGHLIGHT_INVOLVED = "#f08c00"  # cells that joined a region, spires that changed
+HIGHLIGHT_INVOLVED = "#f08c00"  # cells that joined a region
 # region colours: tab20 without its oranges, greens and reds (indices 2-7),
 # so that the marks above stand out from every region
 REGION_PALETTE = tuple(c for k,c in enumerate(plt.colormaps['tab20'].colors) if not 2 <= k <= 7)
@@ -1129,8 +1129,7 @@ class CrustPuzzle:
   def draw(self,show=True,highlight=None):
     # highlight (optional): what the last step changed, marked in the grid,
     # see solver.step_highlight(): new digits and region borders in green,
-    # removed candidates as red dots, the cells that joined a region and the
-    # spires whose heights or killer combos changed in orange
+    # removed candidates as red dots, the cells that joined a region in orange
     plt.close('all')
     n = self.puzzle_size
     hl = highlight or {}
@@ -1138,7 +1137,6 @@ class CrustPuzzle:
     hl_eliminated = hl.get("eliminated",set())
     hl_borders = hl.get("borders",set())
     hl_regions = hl.get("regions",set())
-    hl_spires = hl.get("spires",set())
     
     # the regions of 2+ cells as colours, single cells white
     image = np.ones((n,n,3))
@@ -1206,26 +1204,6 @@ class CrustPuzzle:
       fig.axes.add_patch(Rectangle(
         (j-0.42,i-0.42),0.84,0.84,
         fill=False,edgecolor=HIGHLIGHT_INVOLVED,linewidth=2.5,zorder=3
-      ))
-    
-    # spires whose heights or killer combos changed: an orange clue and a
-    # dashed frame around the cells the spire can reach (up to its max height)
-    clue_labels = {
-      "top": fig.axes.get_xticklabels(),
-      "left": fig.axes.get_yticklabels(),
-      "bottom": axis_x_2.get_xticklabels(),
-      "right": axis_y_2.get_yticklabels(),
-    }
-    for side,k in hl_spires:
-      label = clue_labels[side][k]
-      label.set_color(HIGHLIGHT_INVOLVED)
-      label.set_fontweight("bold")
-      cells = self.get_side_coords(side,k)[:max(self.get_max(side,k),1)]
-      rows = [c[0] for c in cells]
-      cols = [c[1] for c in cells]
-      fig.axes.add_patch(Rectangle(
-        (min(cols)-0.47,min(rows)-0.47),max(cols)-min(cols)+0.94,max(rows)-min(rows)+0.94,
-        fill=False,edgecolor=HIGHLIGHT_INVOLVED,linewidth=2,linestyle="--",zorder=3
       ))
     
     # draw greater-than (>) sign between two cells

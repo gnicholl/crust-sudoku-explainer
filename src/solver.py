@@ -254,13 +254,12 @@ def drawn_state(puzzle):
   }
 
 
-def step_highlight(before, after, spires=()):
+def step_highlight(before, after):
   # what changed in the grid between two drawn_state()s, for CrustPuzzle.draw(highlight=...):
   #   solved:     cells solved in between
   #   eliminated: (row, column, digit) of the candidates removed (not those of the solved cells)
   #   borders:    the new region borders
   #   regions:    cells that joined a region (all cells of regions that were merged or are new)
-  #   spires:     the spires (side, i) whose heights or killer combos changed
   solved = {(int(i),int(j)) for i,j in zip(*np.nonzero(after["solution"] != before["solution"]))}
   eliminated = {
     (int(i),int(j),int(d)+1)
@@ -285,13 +284,12 @@ def step_highlight(before, after, spires=()):
     "eliminated": eliminated,
     "borders": after["borders"] - before["borders"],
     "regions": region_cells,
-    "spires": set(spires),
   }
 
 
 def is_visible(highlight):
-  # whether the grid shows a change (the spires alone aren't one)
-  return any(highlight[key] for key in ("solved", "eliminated", "borders", "regions"))
+  # whether the grid shows a change
+  return any(highlight.values())
 
 
 def solve_visible_step(puzzle, techniques, verbose=True):
@@ -299,17 +297,15 @@ def solve_visible_step(puzzle, techniques, verbose=True):
   # returns (the techniques applied, step_highlight() of all of them together)
   before = drawn_state(puzzle)
   applied = []
-  spires = set()
   while True:
     tech = solve_step(puzzle, techniques, verbose)
     if tech is None:
       break
     applied.append(tech)
-    spires |= getattr(tech, "last_spires", set())
-    highlight = step_highlight(before, drawn_state(puzzle), spires)
+    highlight = step_highlight(before, drawn_state(puzzle))
     if is_visible(highlight):
       return applied, highlight
-  return applied, step_highlight(before, drawn_state(puzzle), spires)
+  return applied, step_highlight(before, drawn_state(puzzle))
 
 
 def is_solved(puzzle):

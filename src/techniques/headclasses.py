@@ -15,9 +15,6 @@ class Technique:
     self.message = message
     self.n_uses = 0
     self.last_changes = []
-    # the spires (side, i) whose heights or killer combos the last step changed,
-    # marked in the grid of the web app's "One step" (see solver.step_highlight)
-    self.last_spires = set()
     # see watches
     self._checked_puzzle = None
     self._checked_counts = None
@@ -30,7 +27,6 @@ class Technique:
     
   def clear_changes(self):
     self.last_changes = []
-    self.last_spires = set()
     
   def post_solved(self, i,j,d):
     self.last_changes.append("-----solved: ("+str(i)+","+str(j)+") = "+str(d))
@@ -48,11 +44,9 @@ class Technique:
     self.last_changes.append("-----region "+str(reg_id_1)+" disconnected from region "+str(reg_id_2))
     
   def post_set_min(self,side,i,new):
-    self.last_spires.add((side,i))
     self.last_changes.append("-----min height for spire "+str((side,i))+" = " + str(new))
     
   def post_set_max(self,side,i,new):
-    self.last_spires.add((side,i))
     self.last_changes.append("-----max height for spire "+str((side,i))+" = " + str(new))
     
   def post_combine_regions(self,reg_id_1,reg_id_2):
@@ -62,7 +56,6 @@ class Technique:
     self.last_changes.append("-----region "+str(reg_id)+": "+str(n_rm)+" paths removed out of "+str(n_orig))
     
   def post_rm_killer_combos(self,side,i,list_of_combos):
-    self.last_spires.add((side,i))
     for combo in list_of_combos:
       self.last_changes.append("-----spire "+str((side,i))+": combo =/= " + format_digits(combo))
     
