@@ -136,11 +136,9 @@ class LastCellInSum(Technique):
             puzzle.solution[thecoords[k]]
             for k in range(n_cells)
           ])
-          # (issue #120: the clue and the other digits of the spire)
+          # (issue #120: the clue; the other digits of the spire are clear
+          # without marks of their own)
           mark_spire_clue(self,puzzle,side,i)
-          for k in range(n_cells):
-            if puzzle.is_solved(*thecoords[k]):
-              self.mark_digit(*thecoords[k])
           for k in range(n_cells):
             if not puzzle.is_solved(*thecoords[k]):
               puzzle.solve_digit(*thecoords[k],theclue-sum_so_far)
