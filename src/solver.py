@@ -63,6 +63,7 @@ def build_techniques(puzzle_size=9):
     spires.SmallCluesInCorners(), # 3
     spires.KillerCombosInSpire(3), # 3
     spires.KillerCombosInBetweenSpires(3), # 3
+    spires.SandwichLength(), # 3
     spires.BlindSpotSums(3), # 3
     spires.SpireOverlapSums(3), # 3
     spires.KillerLockedDigits(3), # 3

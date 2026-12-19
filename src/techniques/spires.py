@@ -1409,6 +1409,80 @@ class KillerCombosInBetweenSpires(Technique):
 
 
 
+class SandwichLength(Technique):
+  # The sandwich of a row/column (see KillerCombosInBetweenSpires) sums to 45
+  # minus its clues, which limits how many cells it can have, and with that
+  # the heights of its spires: a pair of heights whose sandwich has no killer
+  # combo (that its cells can hold) is impossible. A height that is in no
+  # possible pair is removed (as a new min/max height).
+  # e.g. CoV III, R8 with 20 on the left (at most R8C1-3) and 20 on the right:
+  # the sandwich sums to 45 - 20 - 20 = 5, so it has at most 2 cells (3 cells
+  # are at least 1+2+3 = 6). So the right spire is at least 9 - 3 - 2 = 4 long.
+  # Pairs of heights whose spires would overlap (the whole line is one region)
+  # have no sandwich, they are never removed.
+  watches = ("n_candidate_changes","n_spire_changes")
+
+  def __init__(self):
+    super().__init__(
+      message="Sandwich Length: the sandwich between two spires sums to 45 minus their clues, which limits its length and so the spire heights",
+      difficulty=3
+    )
+
+  def check_tech(self,puzzle):
+    flag = False
+    n = puzzle.puzzle_size
+
+    for side in ["top","left"]:
+      opp_side = opposite_side(side)
+      for i in range(n):
+        this_spire = puzzle.spires.get((side,i))
+        that_spire = puzzle.spires.get((opp_side,i))
+        if this_spire is None and that_spire is None:
+          continue
+        line = puzzle.get_side_coords(side,i)
+        remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
+        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
+
+        lengths1 = spire_lengths(this_spire)
+        lengths2 = spire_lengths(that_spire)
+        possible1 = set()
+        possible2 = set()
+        for L1 in lengths1:
+          for L2 in lengths2:
+            if L1 + L2 > n or self.sandwich_fits(line[L1:n-L2],remain_sum,cands):
+              possible1.add(L1)
+              possible2.add(L2)
+
+        # (no possible pair at all: a contradiction, left to the other techniques)
+        if not possible1:
+          continue
+        for spire_side,spire,possible in ((side,this_spire,possible1),(opp_side,that_spire,possible2)):
+          if spire is None:
+            continue
+          if min(possible) > spire.get_min():
+            puzzle.set_min(spire_side,i,min(possible))
+            self.post_set_min(spire_side,i,min(possible))
+            flag = True
+          if max(possible) < spire.get_max():
+            puzzle.set_max(spire_side,i,max(possible))
+            self.post_set_max(spire_side,i,max(possible))
+            flag = True
+
+    return flag
+
+  @staticmethod
+  def sandwich_fits(cells,remain_sum,cands):
+    # can these cells (the sandwich of one pair of heights) sum to remain_sum?
+    if not cells:
+      return remain_sum == 0
+    allowed_digits = set().union(*(cands[cell] for cell in cells))
+    cell_cands = [cands[cell] for cell in cells]
+    return any(
+      is_valid_combo(combo,cell_cands)
+      for combo in killer_combos2(len(cells),remain_sum,allowed_digits)
+    )
+
+
 def line_cages(puzzle,line_cells):
   # The sums known inside a row/column from complete regions (issue #101):
   # region sum cages (see region_sum_cages) whose cells all lie in the line
