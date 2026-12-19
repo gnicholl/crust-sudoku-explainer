@@ -114,7 +114,7 @@ class PuzzleContradiction(Exception):
 # CrustPuzzle class ############################################################
 
 class CrustPuzzle:
-  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9,given_borders=[],two_cell=[]):
+  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9,given_borders=[],two_cell=[],max_last_resorts=100):
     
     # size of the puzzle
     self.puzzle_size = puzzle_size
@@ -173,6 +173,12 @@ class CrustPuzzle:
     self._path_queries = None
     self.need_to_update_paths = True
     self.need_to_run_geoforcing = True
+    self.last_resorts_used = 0
+    self.max_last_resorts = max_last_resorts
+    
+    # once puzzle solver is finished, will store if unique solution is found
+    self.digits_unique = None
+    self.regions_unique = None
     
     # crust clues
     self.top = top

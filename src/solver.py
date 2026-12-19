@@ -22,6 +22,12 @@ import src.techniques.regionbuilding.paths as paths
 import src.techniques.misc as misc
 
 
+LAST_RESORT_METHODS = set([
+  "TrySpireHeight",
+  "TryDigit"
+])
+
+
 def build_techniques(puzzle_size=9):
   # list of techniques
   # order of list => order in which techniques are checked
@@ -145,8 +151,8 @@ def build_techniques(puzzle_size=9):
     paths.PathChecking(9), # 9
     misc.GeometricForcing(difficulty=9,puzzle_size=puzzle_size), #9
     # last resort, after everything else: they try a lot of assumptions
-    #misc.TrySpireHeight(), #9
-    #misc.TryDigit(), #9
+    misc.TrySpireHeight(), #9
+    misc.TryDigit(), #9
   ]
 
 
@@ -184,7 +190,10 @@ def solve_step(puzzle, techniques, verbose=True):
   for tech in techniques:
     #print("trying " + type(tech).__name__ + "....",flush=True)
     try:
-      applied = tech.apply(puzzle)
+      if type(tech).__name__ in LAST_RESORT_METHODS and puzzle.last_resorts_used >= puzzle.max_last_resorts:
+        applied = False
+      else:
+        applied = tech.apply(puzzle)
     except PuzzleContradiction as e:
       raise PuzzleContradiction(
         "the puzzle has no solution, " + type(tech).__name__ + " found a contradiction: " + str(e)
@@ -192,6 +201,10 @@ def solve_step(puzzle, techniques, verbose=True):
     if applied:
       if verbose:
         tech.msg() # prints the step that was taken
+      if type(tech).__name__ in LAST_RESORT_METHODS:
+        puzzle.last_resorts_used += 1
+      else:
+        puzzle.last_resorts_used = 0
       return tech
   return None
 
