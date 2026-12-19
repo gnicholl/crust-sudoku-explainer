@@ -1196,7 +1196,7 @@ class CrustPuzzle:
       plt.scatter(
         [j + CANDIDATE_OFFSETS[(d-1)%3] for i,j,d in hl_eliminated],
         [i + CANDIDATE_OFFSETS[(d-1)//3] for i,j,d in hl_eliminated],
-        color=HIGHLIGHT_REMOVED,s=16,edgecolors="white",linewidths=0.6,zorder=4
+        color=HIGHLIGHT_REMOVED,s=16,linewidths=0,zorder=4
       )
     
     # cells that joined a region: an orange frame inside the cell
