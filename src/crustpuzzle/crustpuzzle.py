@@ -4,7 +4,7 @@ import numpy as np
 import itertools
 import builtins
 import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Circle, Rectangle
 from collections import deque
 
 
@@ -17,7 +17,9 @@ ALL_DIGITS = tuple()
 CANDIDATE_OFFSETS = (-0.25,0,0.25)
 HIGHLIGHT_NEW = "#15a046"       # new digits and region borders
 HIGHLIGHT_REMOVED = "#e02424"   # removed candidates
-HIGHLIGHT_INVOLVED = "#f08c00"  # cells that joined a region
+HIGHLIGHT_INVOLVED = "#f08c00"  # cells that joined a region, and what a step is based on:
+                                # clues and solved digits (circled), cages (dashed)
+HIGHLIGHT_PATTERN = HIGHLIGHT_NEW  # candidates of a pattern (locked candidates, fish, wings ...)
 # region colours: tab20 without its oranges, greens and reds (indices 2-7),
 # so that the marks above stand out from every region, and the lighter blues
 # and purples of tab20b (the darkest ones hide the black candidate dots), so
@@ -26,6 +28,39 @@ REGION_PALETTE = (
   tuple(c for k,c in enumerate(plt.colormaps['tab20'].colors) if not 2 <= k <= 7)
   + tuple(c for k,c in enumerate(plt.colormaps['tab20b'].colors) if 1 <= k <= 3 or k >= 17)
 )
+def cage_outline(cells,inset=0.12):
+  # the outline of a cage, drawn inside its cells: (x0,y0,x1,y1) of each line,
+  # x is the column and y the row (as in the grid drawing)
+  cells = set(cells)
+  lines = []
+
+  def end(cell,along,outside,sign):
+    # where a side of the cell ends in direction along (sign -1 or +1): at the
+    # inset corner if the cage turns there, beyond the cell edge where an
+    # inner corner meets the next line, else at the cell edge
+    nxt = (cell[0]+along[0],cell[1]+along[1])
+    diag = (nxt[0]+outside[0],nxt[1]+outside[1])
+    if nxt not in cells:
+      return sign*(0.5-inset)
+    if diag in cells:
+      return sign*(0.5+inset)
+    return sign*0.5
+
+  for i,j in cells:
+    if (i-1,j) not in cells:
+      y = i-0.5+inset
+      lines.append((j+end((i,j),(0,-1),(-1,0),-1),y,j+end((i,j),(0,1),(-1,0),1),y))
+    if (i+1,j) not in cells:
+      y = i+0.5-inset
+      lines.append((j+end((i,j),(0,-1),(1,0),-1),y,j+end((i,j),(0,1),(1,0),1),y))
+    if (i,j-1) not in cells:
+      x = j-0.5+inset
+      lines.append((x,i+end((i,j),(-1,0),(0,-1),-1),x,i+end((i,j),(1,0),(0,-1),1)))
+    if (i,j+1) not in cells:
+      x = j+0.5-inset
+      lines.append((x,i+end((i,j),(-1,0),(0,1),-1),x,i+end((i,j),(1,0),(0,1),1)))
+  return lines
+
 SIDE_COORDS = {}
 ALL_CELLS = []
 CELL_BIT = {}
@@ -1162,6 +1197,9 @@ class CrustPuzzle:
     # highlight (optional): what the last step changed, marked in the grid,
     # see solver.step_highlight(): new digits and region borders in green,
     # removed candidates as red dots, the cells that joined a region in orange
+    # and what the step was based on (issue #120, see solver.add_marks()):
+    # clues and solved digits circled in orange, the candidates of a pattern
+    # as green dots, cages as orange dashed lines
     plt.close('all')
     n = self.puzzle_size
     hl = highlight or {}
@@ -1169,6 +1207,10 @@ class CrustPuzzle:
     hl_eliminated = hl.get("eliminated",set())
     hl_borders = hl.get("borders",set())
     hl_regions = hl.get("regions",set())
+    hl_clues = hl.get("clues",set())
+    hl_candidates = hl.get("candidates",set())
+    hl_digits = hl.get("digits",set())
+    hl_cages = hl.get("cages",[])
     
     # the regions of 2+ cells as colours, single cells white
     image = np.ones((n,n,3))
@@ -1231,6 +1273,40 @@ class CrustPuzzle:
         color=HIGHLIGHT_REMOVED,s=16,linewidths=0,zorder=4
       )
     
+    # candidates of the pattern the step is based on: a green dot
+    # (only those that are still candidates)
+    shown = [(i,j,d) for i,j,d in hl_candidates if not self.is_solved(i,j) and self.candidates[i,j,d-1]]
+    if shown:
+      plt.scatter(
+        [j + CANDIDATE_OFFSETS[(d-1)%3] for i,j,d in shown],
+        [i + CANDIDATE_OFFSETS[(d-1)//3] for i,j,d in shown],
+        color=HIGHLIGHT_PATTERN,s=16,linewidths=0,zorder=4
+      )
+
+    # solved digits the step is based on: an orange circle around the digit
+    for i,j in hl_digits:
+      fig.axes.add_patch(Circle(
+        (j,i),0.38,fill=False,edgecolor=HIGHLIGHT_INVOLVED,linewidth=2,zorder=3
+      ))
+
+    # cages whose sum the step uses: an orange dashed line inside their cells
+    for cage in hl_cages:
+      for x0,y0,x1,y1 in cage_outline(cage):
+        plt.plot([x0,x1],[y0,y1],color=HIGHLIGHT_INVOLVED,linestyle="--",linewidth=1.8,zorder=3)
+
+    # clues the step is based on: an orange circle around the clue
+    labels = {
+      "top": fig.axes.get_xticklabels(),
+      "left": fig.axes.get_yticklabels(),
+      "bottom": axis_x_2.get_xticklabels(),
+      "right": axis_y_2.get_yticklabels(),
+    }
+    for side,i in hl_clues:
+      if side in labels and 0 <= i < len(labels[side]):
+        labels[side][i].set_bbox(dict(
+          boxstyle="circle,pad=0.25",facecolor="none",edgecolor=HIGHLIGHT_INVOLVED,linewidth=2
+        ))
+
     # cells that joined a region: an orange frame inside the cell
     for i,j in hl_regions:
       fig.axes.add_patch(Rectangle(
