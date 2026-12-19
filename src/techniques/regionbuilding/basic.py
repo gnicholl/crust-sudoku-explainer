@@ -81,6 +81,9 @@ def grow_through(tech,puzzle,reg_id,neigh):
 # They read nothing but the regions and the cell connections (issue #91).
 
 class OneWayOut(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   watches = ("n_region_changes",)
 
   def __init__(self):
@@ -103,6 +106,9 @@ class OneWayOut(Technique):
     return flag
 
 class OneWayOutSubregion(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   watches = ("n_region_changes",)
 
   def __init__(self):
@@ -136,6 +142,9 @@ class OneWayOutSubregion(Technique):
     return flag
 
 class OneWayOut2(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   # (issue #91) reads the regions and connections only
   watches = ("n_region_changes",)
 
@@ -172,6 +181,9 @@ class OneWayOut2(Technique):
     return False
   
 class OneWayOut3(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="One Way Out: all escape routes pass through these cells",
@@ -210,6 +222,9 @@ class OneWayOut3(Technique):
 
 ### SHARED DIGITS ##############################################################
 class SharedDigits(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Regions with the same digit must be disconnected",
@@ -241,6 +256,9 @@ class SharedDigits(Technique):
 
   
 class SharedDigits2(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Cell can't connect to region if all candidates are solved in that region",
@@ -276,6 +294,9 @@ class SharedDigits2(Technique):
 
 ### REACHABLE DIGITS ###########################################################
 class OnlyDigitInReach(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Only one reachable cell containing a digit missing from region => cell contained in region",
@@ -286,6 +307,9 @@ class OnlyDigitInReach(Technique):
     n = puzzle.puzzle_size
     
     for reg_id in puzzle.get_regions():
+      # a complete region has all digits and can't grow (issue #120)
+      if puzzle.is_complete_region(reg_id):
+        continue
       
       # determine if any digits missing from region
       cur_digs = set()
@@ -318,6 +342,9 @@ class OnlyDigitInReach(Technique):
 
 
 class NeedCellToReachDigit(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="All paths connecting region to missing digit travel through the same cell(s)",
@@ -377,6 +404,9 @@ class NeedCellToReachDigit(Technique):
 
 
 class Surrounded(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   # every surrounded region in one step, found first and checked again before
   # it is combined, like the one way out techniques (issues #90, #91)
   watches = ("n_region_changes",)
@@ -389,6 +419,9 @@ class Surrounded(Technique):
 
   def surrounding_region(self,puzzle,reg_id):
     # the region that all cells next to region reg_id belong to, or None
+    # (a complete region can't be combined with another one, issue #120)
+    if puzzle.is_complete_region(reg_id):
+      return None
     grow1_cells = get_cells_n_steps_away(puzzle,reg_id,1,{})
     all_regs = set([puzzle.region_grid[cell] for cell in grow1_cells])
     if len(all_regs)==1 and 0 not in all_regs:
@@ -407,6 +440,9 @@ class Surrounded(Technique):
     return flag
   
 class Surrounded2(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Surrounded: Regardless of spire height(s), region must be connected to neighbouring spire.",
@@ -417,6 +453,9 @@ class Surrounded2(Technique):
     
     for side in ['top','bottom','left','right']:
       for reg_id in puzzle.get_side_head_regions(side):
+        # a complete region can't be combined with another one (issue #120)
+        if puzzle.is_complete_region(reg_id):
+          continue
         region_spires = puzzle.get_region_spire_ids(reg_id,side)
         hyp_reg = set(puzzle.get_region_coords(reg_id))
         exclude_cells = set()
@@ -448,6 +487,9 @@ class Surrounded2(Technique):
 
 
 class OnePossibleGrowthPath(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Path Checking: Only one possible way for region to grow to n cells.",

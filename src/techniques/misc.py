@@ -15,6 +15,9 @@ from src.satsolver import solve_chaos_border_sum
 ################################################################################
 
 class LockedInReachable(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Cells that could possibly contain region's missing digit locked to row or column.",
@@ -361,6 +364,9 @@ def trial_techs():
 
 
 class ExtendRegionForcing(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   # Extend a region by one neighbouring cell (or combine it with the region
   # that cell belongs to) in a copy of the puzzle. If that leads to a
   # contradiction, the cell can't belong to the region.
@@ -381,6 +387,9 @@ class ExtendRegionForcing(Technique):
   def check_tech(self,puzzle):
     for reg_id in puzzle.get_big_regions():
       if not (self.min_reg_size <= len(puzzle.get_region_coords(reg_id)) <= self.max_reg_size):
+        continue
+      # a complete region can't grow (issue #120)
+      if puzzle.is_complete_region(reg_id):
         continue
       print(self.label+" --- trying region "+str(reg_id),flush=True)
       for coord in get_cells_n_steps_away(puzzle,reg_id,1):
@@ -513,6 +522,9 @@ class GeometricForcing(ExtendRegionForcing):
 
 
 class RegionPairForcing(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   # Assume something about two large regions (e.g. that they are the same
   # region) in a copy of the puzzle. If that leads to a contradiction, the
   # opposite must be true.
@@ -588,6 +600,9 @@ class TryDisconnectingRegions(RegionPairForcing):
 
 
 class TryExtendingRegion(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   # Assume a big region takes a neighbouring cell that is still a region of
   # its own, in a copy of the puzzle. If that leads to a contradiction, the
   # cell doesn't belong to the region. Unlike Geometric Forcing, the copy is

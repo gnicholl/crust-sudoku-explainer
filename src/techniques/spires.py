@@ -940,6 +940,9 @@ class MinimumCellsOutOfSpire(Technique):
 
 
 class SpiresMustMeet(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="Spires Must Meet: Opposite clues sum to house total => spires must meet in the middle",

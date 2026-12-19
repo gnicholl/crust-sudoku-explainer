@@ -346,6 +346,9 @@ def valid_paths(puzzle,reg_id,naive_paths,check_funcs):
 
 
 class PathChecking(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self,difficulty):
     super().__init__(
       message="Path Checking: Check if two regions must (not) be combined",
@@ -430,6 +433,9 @@ class PathChecking(Technique):
  
  
 class HeightChecking(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self,difficulty):
     super().__init__(
       message="Height Checking: Check if max spire height is invalid",
@@ -521,6 +527,9 @@ class HeightChecking(Technique):
  
  
 class AllPathsLead(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self):
     super().__init__(
       message="All Paths Lead Through: All paths out from region pass through the same other region => combine them",
@@ -929,6 +938,9 @@ def grow_mask(start,allowed,neighbour_masks):
 
 
 class EnclosedAreas(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
   def __init__(self,difficulty=3):
     super().__init__(
       message="Enclosed Areas: if the region took this cell, the cells it cuts off would have to join it as well => impossible",
