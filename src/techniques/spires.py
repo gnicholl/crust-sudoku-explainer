@@ -263,11 +263,11 @@ class SumMatchesClue(Technique):
               puzzle.set_max(side,i,j)
               self.post_set_max(side,i,j)
             flag = True
-          # issue #120: the clue and the digits that add up to it
+          # issue #120: the clue that the digits add up to (the digits
+          # themselves stay unmarked, issue #131: orange digits are only
+          # the reference of SolvedInRegion)
           if self.visible_since(n_changes):
             mark_spire_clue(self,puzzle,side,i)
-            for cell in subcoords:
-              self.mark_digit(*cell)
             
     return flag
   

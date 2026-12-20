@@ -275,7 +275,8 @@
         Turn it off to see how far "Solve" and "One step" get with the techniques alone.
       </p>
       <p class="hint">
-        "One step" goes on until the grid changes, so the log can show several steps.
+        "One step" goes on until the grid changes, so the log can show several steps
+        under one "=== One step ===" line.
       </p>
       <details class="format-help marks-help">
         <summary>Marks in the grid</summary>
@@ -290,7 +291,7 @@
           <li>the candidates of the pattern (locked candidates, fish, wings, chains) as
             <span class="mark-new">green dots</span></li>
           <li>the clues it uses with an <span class="mark-involved">orange circle</span></li>
-          <li>the solved digits it uses in <span class="mark-involved">orange</span></li>
+          <li>the solved digits that remove candidates in their region in <span class="mark-involved">orange</span></li>
           <li>cells whose sum it uses with an <span class="mark-involved">orange dashed</span> line</li>
         </ul>
       </details>
@@ -621,6 +622,9 @@
   let afterLoad = null;
   let pendingLog = [];
   let logFlushQueued = false;
+  // number of the "One step" the grid shows, for the header line of each step in the log
+  // (issue #131: without it the log of several clicks looked like the log of one)
+  let oneStepNumber = 0;
 
   function setStatus(text, kind = "") {
     el("status").textContent = text;
@@ -690,6 +694,7 @@
   function clearOutput() {
     el("log").textContent = "";
     pendingLog = [];
+    oneStepNumber = 0;
     el("summary-block").hidden = true;
     showSolution(null);
   }
@@ -795,6 +800,11 @@
         canStepBack = msg.can_step_back;
         setBusy(false);
         showSolution(msg.solved ? msg.solution : null);
+        // the end of the steps: solved, or a step without a change in the grid,
+        // which means no technique makes progress any more. Then the summary,
+        // as after "Solve"
+        if (msg.solved || !msg.visible) showSummary(msg);
+        else el("summary-block").hidden = true;
         if (msg.solved) setStatus("Solved!", "ok");
         else if (msg.visible) setStatus(msg.steps === 1 ? "Step done." : msg.steps + " steps done until the grid changed.");
         else if (msg.progress) setStatus(msg.steps + (msg.steps === 1 ? " step" : " steps")
@@ -805,8 +815,11 @@
         showImage(msg.image);
         canStepBack = msg.can_step_back;
         setBusy(false);
+        // back before the end, so the summary of the end doesn't apply any more
+        el("summary-block").hidden = true;
         showSolution(msg.solved ? msg.solution : null);
         appendLog("--- took back the last step ---");
+        oneStepNumber -= 1;
         setStatus("Went back one step.");
         break;
       case "finished":
@@ -855,7 +868,12 @@
     setBusy(true);
     setStatus("Working…");
     const bruteForce = bruteForceInput.checked;
-    withPuzzle(() => worker.postMessage({ action: "step", bruteForce }), false);
+    withPuzzle(() => {
+      // after loading, so the header isn't cleared with the old output
+      oneStepNumber += 1;
+      appendLog("=== One step " + oneStepNumber + " ===");
+      worker.postMessage({ action: "step", bruteForce });
+    }, false);
   });
 
   stepBackButton.addEventListener("click", () => {
