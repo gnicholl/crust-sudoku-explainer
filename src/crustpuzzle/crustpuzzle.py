@@ -319,13 +319,19 @@ class CrustPuzzle:
     return res
     
   def cleanup_disregions(self):
-    for R in range(1,len(self.regions)+1):
-      if not self.regions[R-1]:
-        for i in range(len(self.disregions)-1,-1,-1):
-          if R in self.disregions[i]:
-            del self.disregions[i]
-            self._disregion_index = None
-            self.n_region_changes += 1
+    # removes the pairs of disconnected regions that have an empty region
+    # (each one counts as a change). Performance: one pass over the pairs,
+    # instead of one per empty region; the pairs that are kept stay in
+    # their order, in the same list.
+    empty = {R for R in range(1,len(self.regions)+1) if not self.regions[R-1]}
+    if not empty:
+      return
+    kept = [pair for pair in self.disregions if pair.isdisjoint(empty)]
+    n_removed = len(self.disregions) - len(kept)
+    if n_removed:
+      self.disregions[:] = kept
+      self._disregion_index = None
+      self.n_region_changes += n_removed
             
   # change counter of the spires (issue #94): every change of a spire's
   # height or killer combos, see Spire.n_changes and Technique.watches
