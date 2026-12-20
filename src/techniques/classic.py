@@ -662,32 +662,51 @@ class Jellyfish(Fish):
 
 ### JIGSAW FISH ################################################################
 
-def possible_final_regions(puzzle, cell):
-  # final regions the cell belongs to, or can still end up in
-  reg_id = puzzle.region_grid[cell]
-  if reg_id in puzzle.final_regions:
-    return {int(reg_id)}
-  return {int(puzzle.final_regions[k]) for k in range(puzzle.puzzle_size) if puzzle.region_candidates[cell][k]}
+class JigsawGrid:
+  # What JigsawFishState reads of the puzzle, for all digits at once.
+  # Performance: a jigsaw fish technique looks at every digit in rows and in
+  # columns (18 states) while the puzzle doesn't change, so the numpy arrays
+  # are read once as lists (reading single entries of numpy arrays is slow),
+  # and the final regions of each cell are found once.
+  def __init__(self, puzzle):
+    n = puzzle.puzzle_size
+    self.solution = puzzle.solution.tolist()
+    self.cand = puzzle.candidates.tolist()
+    self.region_grid = puzzle.region_grid.tolist()
+    self.final_regions = [int(r) for r in puzzle.final_regions]
+    final_set = set(self.final_regions)
+    region_candidates = puzzle.region_candidates.tolist()
+    # cell -> final regions the cell belongs to, or can still end up in
+    self.reg_options = {}
+    for i in range(n):
+      for j in range(n):
+        reg_id = self.region_grid[i][j]
+        if reg_id in final_set:
+          self.reg_options[(i,j)] = {reg_id}
+        else:
+          self.reg_options[(i,j)] = {
+            self.final_regions[k] for k in range(n) if region_candidates[i][j][k]
+          }
 
 
 class JigsawFishState:
   # where digit d can go, and which final regions/lines still need it
-  def __init__(self, puzzle, d, by_row):
+  def __init__(self, puzzle, d, by_row, grid=None):
     n = puzzle.puzzle_size
+    if grid is None:
+      grid = JigsawGrid(puzzle)
     self.by_row = by_row
     self.line_name = "rows" if by_row else "columns"
     all_cells = [(i,j) for i in range(n) for j in range(n)]
-    # Performance: the arrays are read once as lists (reading single entries
-    # of numpy arrays is slow)
-    solution = puzzle.solution.tolist()
-    cand = puzzle.candidates.tolist()
+    solution = grid.solution
+    cand = grid.cand
     self.d_cells = [(i,j) for i,j in all_cells if not solution[i][j] > 0 and cand[i][j][d-1] == 1]
     # cells where d is already placed: a region may already have its d there,
     # even if the cell isn't known to belong to the region yet
     self.solved_cells = [(i,j) for i,j in all_cells if solution[i][j] == d]
-    self.reg_of = {c: possible_final_regions(puzzle, c) for c in self.d_cells + self.solved_cells}
-    solved_regions = {int(puzzle.region_grid[c]) for c in self.solved_cells}
-    self.open_regions = [int(r) for r in puzzle.final_regions if int(r) not in solved_regions]
+    self.reg_of = {c: grid.reg_options[c] for c in self.d_cells + self.solved_cells}
+    solved_regions = {grid.region_grid[i][j] for i,j in self.solved_cells}
+    self.open_regions = [r for r in grid.final_regions if r not in solved_regions]
     solved_lines = {self.line(c) for c in self.solved_cells}
     self.open_lines = [k for k in range(n) if k not in solved_lines]
     # Performance: the fish searches below try many combinations of regions
@@ -745,9 +764,11 @@ class JigsawFish(Technique):
   def check_tech(self,puzzle):
     if not puzzle.final_regions:
       return False
+    # (the puzzle only changes right before returning)
+    grid = JigsawGrid(puzzle)
     for d in range(1,puzzle.puzzle_size+1):
       for by_row in (False, True):
-        st = JigsawFishState(puzzle, d, by_row)
+        st = JigsawFishState(puzzle, d, by_row, grid)
 
         for base, cover in st.region_base_fishes(self.fishsize):
           targets = [c for c in st.d_cells if st.line(c) in cover and not (st.reg_of[c] & set(base))]
@@ -814,9 +835,11 @@ class JigsawFishRegionGrowth(Technique):
     
     if not puzzle.final_regions:
       return False
+    # (the puzzle only changes right before returning)
+    grid = JigsawGrid(puzzle)
     for d in range(1,puzzle.puzzle_size+1):
       for by_row in (False, True):
-        st = JigsawFishState(puzzle, d, by_row)
+        st = JigsawFishState(puzzle, d, by_row, grid)
         for base, cover in st.region_base_fishes(self.fishsize):
           for reg_id in st.open_regions:
             if reg_id in base:
