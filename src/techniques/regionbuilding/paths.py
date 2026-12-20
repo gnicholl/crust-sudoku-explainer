@@ -245,14 +245,25 @@ def cages_clash_in_line(puzzle,hyp_reg):
   if not other_cages:
     return False
   
-  for hyp_cells,hyp_assignments in hyp_cages:
-    for other_cells,other_assignments in other_cages:
+  # Performance: the digits a cage puts into a line only depend on the cage
+  # and the line (the two regions have no cell in common), so they are worked
+  # out once per cage and line instead of once per pair of cages
+  line_digits = {}
+  def digits_of(cage_no,cells,assignments,idx,k):
+    key = (cage_no,idx,k)
+    digits = line_digits.get(key)
+    if digits is None:
+      digits = line_digits[key] = digits_in_line(cells,assignments,{cell for cell in cells if cell[idx] == k})
+    return digits
+  other_lines = [({cell[0] for cell in cells},{cell[1] for cell in cells}) for cells,_ in other_cages]
+  for h,(hyp_cells,hyp_assignments) in enumerate(hyp_cages):
+    hyp_lines = ({cell[0] for cell in hyp_cells},{cell[1] for cell in hyp_cells})
+    for o,(other_cells,other_assignments) in enumerate(other_cages):
       for idx in (0,1):
         # rows (idx 0) or columns (idx 1) both cages are in
-        for k in {cell[idx] for cell in hyp_cells} & {cell[idx] for cell in other_cells}:
-          line_cells = {cell for cell in hyp_cells + other_cells if cell[idx] == k}
-          hyp_digits = digits_in_line(hyp_cells,hyp_assignments,line_cells)
-          other_digits = digits_in_line(other_cells,other_assignments,line_cells)
+        for k in hyp_lines[idx] & other_lines[o][idx]:
+          hyp_digits = digits_of(("hyp",h),hyp_cells,hyp_assignments,idx,k)
+          other_digits = digits_of(("other",o),other_cells,other_assignments,idx,k)
           if not any(a.isdisjoint(b) for a in hyp_digits for b in other_digits):
             return True
   return False
