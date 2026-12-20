@@ -4,6 +4,7 @@ from collections import deque
 from operator import itemgetter
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import cells_to_mask, mask_to_cells, ALL_CELLS, SIDE_COORDS
+from src.techniques.regionbuilding.basic import grow_through
 from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments
 
 # helpers ######################################################################
@@ -1044,3 +1045,126 @@ class EnclosedAreas(Technique):
             self.post_disconnect_regions(reg_id,other_reg)
           return True
     return False
+
+
+
+### CLOSED PATCHES #############################################################
+# Issue #129 (h4nv): a closed patch is a group of free cells (cells that are
+# still a region of their own) that the regions around it fence in: no free
+# cell outside the group can join a cell of it. Every final region with cells
+# in the patch is either one of the regions around it, grown into the patch,
+# or a new region of 9 free cells, which lies entirely inside the patch.
+# A region around the patch can take at most as many cells as it has room
+# left (9 minus its size), so if all of them together have room for fewer
+# cells than the patch has, the rest are new regions of exactly 9 cells:
+# patch = cells taken by the regions around it + 9 * new regions.
+# That fixes how many cells the regions around it take, between
+#   at most:  patch - 9 * (fewest new regions)
+#   at least: patch - 9 * (most new regions)
+
+def closed_patches(puzzle):
+  # the groups of free cells, connected through cells that can still join
+  # each other (a group of several regions' worth of cells is one patch too)
+  free = {cell for R in puzzle.get_onecell_regions() for cell in puzzle.get_region_coords(R)}
+  seen = set()
+  for start in sorted(free):
+    if start in seen:
+      continue
+    group = {start}
+    stack = [start]
+    while stack:
+      cell = stack.pop()
+      for neigh in puzzle.get_reach_neighs(*cell):
+        if neigh in free and neigh not in group:
+          group.add(neigh)
+          stack.append(neigh)
+    seen |= group
+    yield group
+
+
+class ClosedPatch(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
+  # reads the regions and the cell connections only (issue #91)
+  watches = ("n_region_changes",)
+
+  def __init__(self):
+    super().__init__(
+      message="Closed Patch: the regions around a fenced-in patch of free cells can take only so many of its cells, the rest are new regions of 9 cells",
+      difficulty=3
+    )
+
+  def check_tech(self,puzzle):
+    n = puzzle.puzzle_size
+    for patch in closed_patches(puzzle):
+      size = len(patch)
+      # the regions of 2+ cells that can take a cell of the patch:
+      # region -> (room left, cells of the patch it can take, cells outside it can take)
+      around = {}
+      for R in puzzle.get_big_regions():
+        room = n - len(puzzle.get_region_coords(R))
+        if room == 0:
+          continue
+        reach = get_cells_n_steps_away(puzzle,R,1)
+        if reach & patch:
+          around[R] = (room, reach & patch, reach - patch)
+      total_room = sum(room for room,_,_ in around.values())
+      # how many new regions (9 cells each) the patch holds
+      fewest_new = max(0, -(-(size - total_room) // n))
+      most_new = size // n
+      if fewest_new > most_new:
+        # the patch can't be filled: a contradiction, left to the checks of a valid state
+        continue
+      most_taken = size - n*fewest_new
+      least_taken = size - n*most_new
+      # Two regions around the patch in one final region have room for 9
+      # cells fewer than the two on their own. If even that is too little
+      # for the fewest cells they have to take, none of them join up.
+      can_join_up = total_room - n >= least_taken
+      def joins_another(R):
+        # region R can end up in one final region with another region around the patch
+        return can_join_up and any(
+          R2 != R and R2 not in puzzle.get_disconnected_regions(R)
+          for R2 in around
+        )
+      # the changes are found first and made afterwards, all of them follow
+      # from the state the step started with
+      disconnect = []   # (region, cell or region) that can't be in one region
+      grow = []         # (region, cell) that has to join the region
+      for R,(room,inside,outside) in around.items():
+        if most_taken == 0:
+          # the patch is all new regions: no region around it takes a cell of it
+          disconnect += [(R,cell) for cell in sorted(inside)]
+          continue
+        if not can_join_up or not joins_another(R):
+          others_room = total_room - room
+          if least_taken - others_room >= room:
+            # it has to take all of its room inside the patch: it is complete
+            # without any cell outside the patch
+            disconnect += [(R,cell) for cell in sorted(outside)]
+          elif most_taken < room and len(outside) == 1:
+            # it can take only most_taken cells of the patch, so it has to grow
+            # outside the patch as well, and has only one cell there to grow to
+            # (unless that is a region around the patch, which it can't join:
+            # a contradiction, left to the checks of a valid state)
+            target = next(iter(outside))
+            if puzzle.region_grid[target] not in around:
+              grow.append((R,target))
+      if not disconnect and not grow:
+        continue
+      for R,target in disconnect:
+        self.disconnect(puzzle,R,target)
+      for R,cell in grow:
+        # (a region that joined another one in this step is no region any more)
+        if puzzle.get_region_coords(R):
+          grow_through(self,puzzle,R,cell)
+      return True
+    return False
+
+  def disconnect(self,puzzle,R,cell):
+    # (a free cell is a region of its own, see EnclosedAreas)
+    other = puzzle.region_grid[cell]
+    if other != R and other not in puzzle.get_disconnected_regions(R):
+      puzzle.disconnect_regions(R,other)
+      self.post_disconnect_regions(R,other)

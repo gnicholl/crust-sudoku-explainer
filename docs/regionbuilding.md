@@ -158,3 +158,31 @@ are at most 9 + 8 + 7 = 24. So R3C7 is disconnected from the region, and the 10 
 
 
 
+
+## Closed Patches
+
+Found by h4nv (issue #129). A closed patch is a group of free cells (cells not in a region of 2+ cells yet)
+that is fenced in: borders and the regions around it, no free cell outside it can join a cell of it.
+
+* every region with cells in the patch is either one of the regions around it, grown into the patch, or a
+new region of 9 free cells, which then lies entirely inside the patch. A region around the patch can take
+at most as many cells as it has room left (9 minus its size). So: cells of the patch = cells the regions
+around it take + 9 × the new regions.
+* if the regions around the patch have room for fewer cells than the patch has, there is at least one new
+region in it, and the regions around it can take only the cells that are left over. In the other direction,
+the most new regions there can be leaves a number of cells the regions around it have to take.
+* Closed Patch (3): with these numbers
+	* a region around the patch that can take only some of its room inside the patch has to grow outside it as
+	well. If it has only one cell outside the patch to grow to, it takes that cell.
+	* a region around the patch that has to take all of its room inside the patch is complete without any cell
+	outside it: it is disconnected from everything outside the patch.
+	* if the patch is only new regions, no region around it takes a cell of it.
+	* two regions around the patch in one region have room for 9 cells fewer. The first two rules only apply
+	when that can't happen: the two regions are disconnected, or together they would have too little room.
+* e.g. bottom clue 36 in C7 (R4C7-R9C7, 6 cells) and 20 on the right of R3 (R3C7-R3C9, 3 cells, closed below).
+R4C8-R9C9 is a closed patch of 12 cells, but the two regions have room for only 3 + 6 = 9 of them. So 9 of the
+cells are a new region, and only 3 are left for the two regions. The region of R3C7-R3C9 needs 6 more cells, so
+at least 3 of them come from outside the patch, and its only cell outside the patch is R3C6: R3C6 joins it.
+* e.g. a closed patch of R6C1-R8C2 (6 cells) between two regions that each have room for 3 more cells: there is
+no new region in it, so both regions take 3 cells of the patch and are complete with them. They are disconnected
+from all cells outside the patch, which draws the borders between C3 and C4 in R5-R9.

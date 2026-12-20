@@ -23,12 +23,17 @@ I also give the python class associated with each one.
 	* e.g. in Crust of Void IV, the 2 in column 8 can only be in R5C8 or R6C8. R6C9 is in the same region as R5C8 and in the same row as R6C8, so it can't be 2. In Crust of Void II this avoids a bifurcation step.
 * naked triples (3): NakedTriples()
 	* the same as naked doubles with three cells that have only three candidates between them (each cell can have two or three of them).
+* hidden pairs and triples (3), hidden quads (5): HiddenSubsets(2,3), HiddenSubsets(3,3), HiddenSubsets(4,5)
+	* two (three, four) digits of a row, column or complete region that can only go in the same two (three, four) cells: these cells are those digits, so all their other candidates are removed. Regions only count once they have all 9 cells, as for hidden singles.
+	* e.g. in the X-Chain BOSS sudoku (issue #22), the 6 and the 9 of row 7 can only be in R7C8 and R7C9, so these two cells lose their 3, 4 and 7. The naked techniques don't see this: the other side of it is a naked subset of the row's five other free cells. Without it the solver needed a bifurcation step.
 * x-wing (3): XWing()
 	* a digit has exactly two places left in each of two rows, and these are in the same two columns. The two rows take that digit in these two columns, so it is removed from the rest of both columns. The same works with columns and rows swapped.
 * swordfish (5): Swordfish()
 	* the same as an x-wing with three rows (or columns) that each have the digit in exactly the same three columns (or rows). (The solver doesn't yet find swordfish where some rows have only two of the three places.)
 * naked quads (5): NakedQuads()
 	* four cells of a row, column or region with only four candidates between them: these four digits go there, so they are removed from the rest of the row, column or region. E.g. in Crust of Void III, R1C8, R2C8, R8C8 and R9C8 are all 6789, so R3C8-R7C8 are 1-5.
+* naked quints (5), naked subsets of 6 or 7 cells (7): NakedSubsets(5,5), NakedSubsets(6,7), NakedSubsets(7,7)
+	* the same as naked quads with more cells. In rows, columns and complete regions this is the other side of a hidden subset of the remaining cells (found first), but in a region that isn't complete yet it isn't: e.g. (issue #129, h4nv) a region of 8 cells in which R1C7, R3C7 and R4C7 (28 at the top of C7 with R2C7 = 9: 478 or 568) and R2C8, R2C9 (20 on the right of R2: 47 or 56) only have 4-8 between them. So R1C8 and R1C9, also in the region, can't be 4-8.
 * finned x-wing (5): FinnedXWing()
 	* an x-wing where one of the two base rows (or columns) has extra candidates outside the two cover columns (the fins). The digit is removed from cells in the cover columns that see every fin. Cells "see" each other if they share a row, a column or a region (as far as regions are known). Also covers "sashimi" x-wings.
 * y-wing (5): YWing()

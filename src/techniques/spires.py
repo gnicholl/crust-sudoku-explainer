@@ -1125,7 +1125,7 @@ class KillerCombosCrossing(Technique):
 
   def __init__(self):
     super().__init__(
-      message="Killer Combos Crossing: a row spire and a column spire of the same region share exactly the digit of their crossing cell",
+      message=KILLER_COMBOS_CROSSING_MESSAGE,
       difficulty=5
     )
 
@@ -1161,6 +1161,8 @@ class KillerCombosCrossing(Technique):
           cross_cands = set(puzzle.get_candidate_digits(*cross))
           fits1 = set()
           fits2 = set()
+          # (L1, combo1, L2, combo2) of every pair that fits
+          fitting_pairs = []
           for L1 in spire1.get_cur_lengths():
             for combo1 in spire1.killer_combos[L1]:
               for L2 in spire2.get_cur_lengths():
@@ -1173,6 +1175,7 @@ class KillerCombosCrossing(Technique):
                   if ok:
                     fits1.add((L1,frozenset(combo1)))
                     fits2.add((L2,frozenset(combo2)))
+                    fitting_pairs.append((L1,frozenset(combo1),L2,frozenset(combo2)))
           flag = False
           for key,spire,fits in [(key1,spire1,fits1),(key2,spire2,fits2)]:
             for L in list(spire.get_cur_lengths()):
@@ -1183,10 +1186,50 @@ class KillerCombosCrossing(Technique):
                 self.post_rm_killer_combos(*key,rm_combos)
                 flag = True
           if flag:
+            self.message = KILLER_COMBOS_CROSSING_MESSAGE
+            mark_spire_clue(self,puzzle,*key1)
+            mark_spire_clue(self,puzzle,*key2)
+            return True
+          if self.remove_by_fitting_pairs(puzzle,reg_id,coords1,coords2,fitting_pairs):
+            self.message = KILLER_COMBOS_CROSSING_DIGITS_MESSAGE
             mark_spire_clue(self,puzzle,*key1)
             mark_spire_clue(self,puzzle,*key2)
             return True
     return False
+
+  def remove_by_fitting_pairs(self,puzzle,reg_id,coords1,coords2,fitting_pairs):
+    # Issue #129 (h4nv): each pair of combos that fits says which digits the
+    # two spires have and in which cells. A cell of the region can only be d
+    # if some pair allows it: the cell is in a spire whose combo has d, or in
+    # neither spire while neither combo has d (all cells of both spires are in
+    # the region, so a digit of a combo is nowhere else in it).
+    # E.g. 22 on the right of R7 (R7C7-9) and 14 at the bottom of C7
+    # (R7C7-R9C7) in the bottom right box: R7C7 = 5 (R7: 589, C7: 356),
+    # 6 (679, 356) or 7 (679, 347). The 6 is always in one of the spires, so
+    # R8C8, R8C9, R9C8 and R9C9 can't be 6.
+    if not fitting_pairs:
+      return False
+    flag = False
+    for cell in sorted(puzzle.get_region_coords(reg_id)):
+      if puzzle.is_solved(*cell):
+        continue
+      for d in puzzle.get_candidate_digits(*cell):
+        allowed = False
+        for L1,combo1,L2,combo2 in fitting_pairs:
+          in1 = cell in coords1[:L1]
+          in2 = cell in coords2[:L2]
+          if (in1 and d in combo1) or (in2 and d in combo2) or (not in1 and not in2 and d not in combo1 and d not in combo2):
+            allowed = True
+            break
+        if not allowed:
+          puzzle.unset_candidate(*cell,d)
+          self.post_unset_candidate(*cell,d)
+          flag = True
+    return flag
+
+
+KILLER_COMBOS_CROSSING_MESSAGE = "Killer Combos Crossing: a row spire and a column spire of the same region share exactly the digit of their crossing cell"
+KILLER_COMBOS_CROSSING_DIGITS_MESSAGE = "Killer Combos Crossing: the pairs of combos of a row spire and a column spire of the same region that fit leave a digit only in the spires (or only outside them)"
 
 
 class KillerComboCombos2(Technique):
