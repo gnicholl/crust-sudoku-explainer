@@ -342,18 +342,22 @@ def valid_paths(puzzle,reg_id,naive_paths,check_funcs):
   reg_mask = cells_to_mask(reg_coords)
   valid = []
   for path in naive_paths:
-    cells = mask_to_cells(path)
-    hyp_reg = cells.union(reg_coords)
+    # (the cells are only made when a check has to run, or the path is valid:
+    # most of the answers are kept from before)
+    cells = hyp_reg = None
     hyp_mask = path | reg_mask
     for func in check_funcs:
       key = (hyp_mask,func)
       invalid = results.get(key)
       if invalid is None:
+        if hyp_reg is None:
+          cells = mask_to_cells(path)
+          hyp_reg = cells.union(reg_coords)
         invalid = results[key] = bool(func(puzzle,hyp_reg))
       if invalid:
         break
     else:
-      valid.append(cells)
+      valid.append(cells if cells is not None else mask_to_cells(path))
   return valid
 
 
