@@ -1,5 +1,6 @@
 # Helpers shared by several technique modules.
 import itertools
+import functools
 from collections import deque
 from src.crustpuzzle.crustpuzzle import CELL_BIT
 
@@ -317,10 +318,38 @@ def weighted_digit_combos(groups,target_sum,allowed_digits):
   return combos
 
 
+@functools.lru_cache(maxsize=1 << 14)
+def _n_weighted_digit_combos(groups,target_sum,allowed_digits):
+  return len(weighted_digit_combos(groups,target_sum,allowed_digits))
+
+def n_weighted_digit_combos(groups,target_sum,allowed_digits):
+  # len(weighted_digit_combos()), kept for the same groups, sum and digits
+  # (SpireOverlapSums asks for the same few again and again)
+  return _n_weighted_digit_combos(tuple(groups),target_sum,frozenset(allowed_digits))
+
+
+# (cells, weights, candidates, sum, limit) -> cage_assignments(), shared by all
+# puzzles: the key holds everything the answer depends on
+_cage_assignments_cache = {}
+
 def cage_assignments(cells,weights,cands,target_sum,limit=None):
   # every way to give the cells (all in one region) distinct digits from their
   # candidates with sum(weight*digit) == target_sum, as tuples in the order
   # of cells. None if there are more than limit.
+  # Performance: path checking asks for the same cages again and again (e.g.
+  # the blind spots of the hypothetical regions of one region, most of them
+  # with the same cells and candidates), so the answers are kept. Callers
+  # must not change the list they get.
+  key = (tuple(cells),tuple(weights[cell] for cell in cells),tuple(tuple(sorted(cands[cell])) for cell in cells),target_sum,limit)
+  res = _cage_assignments_cache.get(key)
+  if res is None and key not in _cage_assignments_cache:
+    if len(_cage_assignments_cache) > 20000:
+      _cage_assignments_cache.clear()
+    res = _cage_assignments_cache[key] = _cage_assignments(cells,weights,cands,target_sum,limit)
+  return res
+
+
+def _cage_assignments(cells,weights,cands,target_sum,limit):
   # The rest of the sum the remaining cells can still reach bounds the search.
   n = len(cells)
   if n == 0:

@@ -6,7 +6,7 @@ import itertools
 import builtins
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import PuzzleContradiction, CELL_BIT, cells_to_mask
-from src.techniques.helpers import spire_lengths_in_region, region_sum_cages, weighted_digit_combos, cage_assignments
+from src.techniques.helpers import spire_lengths_in_region, region_sum_cages, n_weighted_digit_combos, cage_assignments
 from src.techniques.helpers import region_min_sum_cages, min_sum_assignments, get_cells_within_n_steps, combo_fits_cage
 
 # helpers ######################################################################
@@ -131,7 +131,7 @@ class LastCellInSum(Technique):
     for side,i in puzzle.spires.keys():
       thespire = puzzle.spires[(side,i)]
       theclue = thespire.get_clue()
-      thecoords = puzzle.get_side_coords(side,i)
+      thecoords = puzzle.side_coords(side,i)
       if thespire.is_known_height():
         n_cells = thespire.get_min()
         n_solved = sum([
@@ -616,6 +616,29 @@ def is_valid_combo(combo, cell_cands):
   return _combo_fits(available,tuple(masks))
 
 
+def digit_mask(digits):
+  # the digits as a bitmask (bit d for digit d), as is_valid_combo uses them
+  mask = 0
+  for d in digits:
+    mask |= 1 << d
+  return mask
+
+
+def masks_fit_combo(available,cell_masks):
+  # is_valid_combo() with the combo (available) and the cells' candidates
+  # (cell_masks) as bitmasks already
+  if not cell_masks:
+    return True
+  masks = []
+  for mask in cell_masks:
+    mask &= available
+    if not mask:
+      return False
+    masks.append(mask)
+  masks.sort(key=int.bit_count)
+  return _combo_fits(available,tuple(masks))
+
+
 @functools.lru_cache(maxsize=1 << 16)
 def _combo_fits(available,masks):
   # is_valid_combo with bitmasks: can each cell (masks[k]: its digits) take a
@@ -884,7 +907,7 @@ class KillerForcing(Technique):
     for side,i in puzzle.spires.keys():
       
       thespire = puzzle.spires[(side,i)]
-      thecoords = puzzle.get_side_coords(side,i)
+      thecoords = puzzle.side_coords(side,i)
       
       if 1 < thespire.get_n_combos() <= self.max_n_combos:
         
@@ -899,27 +922,24 @@ class KillerForcing(Technique):
           ]
           
           if free_cells:
-            free_cell_cands = {}
-            for cell in free_cells:
-              free_cell_cands[cell] = set(puzzle.get_candidate_digits(*cell)) - combo
-              
             # if num candidates in k cells < k => contradiction
-            for k in range(1,len(free_cells)+1):
-              for kcells in itertools.combinations(free_cells,k):
-                thecandidates = set()
-                thecandidates.update(*[
-                  free_cell_cands[cell]
-                  for cell in kcells
-                ])
-                if len(thecandidates) < k:
-                  thespire.set_combos(height,[
-                    item
-                    for item in thespire.killer_combos[height]
-                    if item != combo
-                  ])
-                  self.post_rm_killer_combos(side,i,[combo])
-                  mark_spire_clue(self,puzzle,side,i)
-                  return True
+            # Performance: that is the case exactly when the cells can't all
+            # take different digits (Hall's theorem), which masks_fit_combo
+            # finds with bitmasks instead of trying every set of k cells
+            combo_mask = digit_mask(combo)
+            masks = [digit_mask(puzzle.get_candidate_digits(*cell)) & ~combo_mask for cell in free_cells]
+            available = 0
+            for mask in masks:
+              available |= mask
+            if not masks_fit_combo(available,masks):
+              thespire.set_combos(height,[
+                item
+                for item in thespire.killer_combos[height]
+                if item != combo
+              ])
+              self.post_rm_killer_combos(side,i,[combo])
+              mark_spire_clue(self,puzzle,side,i)
+              return True
         
     return False  
 
@@ -971,7 +991,7 @@ class MinimumCellsOutOfSpire(Technique):
         for i in range(n):
           theclue = puzzle.get_clue(side,i)
           if theclue>0:
-            thecoords = puzzle.get_side_coords(side,i)
+            thecoords = puzzle.side_coords(side,i)
             if puzzle.region_grid[thecoords[0]] == reg_id:
               spire_sum += theclue
               for cell in thecoords:
@@ -985,7 +1005,7 @@ class MinimumCellsOutOfSpire(Technique):
         for i in range(n):
           theclue = puzzle.get_clue(side,i)
           if theclue>0:
-            thecoords = puzzle.get_side_coords(side,i)
+            thecoords = puzzle.side_coords(side,i)
             if puzzle.region_grid[thecoords[0]] == reg_id:
               cur_max = puzzle.get_max(side,i)
               cur_min = puzzle.get_min(side,i)
@@ -994,7 +1014,7 @@ class MinimumCellsOutOfSpire(Technique):
                 puzzle.set_max(side,i,cur_min+n_allowed)
                 # issue #120: the clues of the region on this side, whose sum it used
                 for k in range(n):
-                  if puzzle.get_clue(side,k)>0 and puzzle.region_grid[puzzle.get_side_coords(side,k)[0]] == reg_id:
+                  if puzzle.get_clue(side,k)>0 and puzzle.region_grid[puzzle.side_coords(side,k)[0]] == reg_id:
                     self.mark_clue(side,k)
                 return True
         
@@ -1453,7 +1473,7 @@ class KillerCombosInBetweenSpires(Technique):
         that_spire = puzzle.spires.get((opp_side,i))
         if this_spire is None and that_spire is None:
           continue
-        line = puzzle.get_side_coords(side,i)
+        line = puzzle.side_coords(side,i)
         
         # cells in between the spires whatever their heights
         sure_cells = line[spire_max(this_spire):n-spire_max(that_spire)]
@@ -1508,15 +1528,25 @@ class KillerCombosInBetweenSpires(Technique):
 
         # the digits of the cells in every sandwich: only up to max_n_combos
         if n_combos <= self.max_n_combos:
+          # Performance: the candidates of each sandwich's cells as bitmasks,
+          # made once instead of once per cell, digit and combo (see digit_fits)
+          sandwich_masks = [
+            ({cell: digit_mask(cands[cell]) for cell in in_between_cells},all_combos)
+            for in_between_cells,all_combos in sandwiches
+          ]
           for cell in sure_cells:
-            for d in sorted(cands[cell]):
-              if not any(
-                self.digit_fits(d,cell,in_between_cells,all_combos,cands)
-                for in_between_cells,all_combos in sandwiches
-              ):
-                puzzle.unset_candidate(*cell,d)
-                self.post_unset_candidate(*cell,d)
-                flag = True
+            # the digits of the cell that fit some combo of some sandwich
+            fitting = set()
+            for masks,all_combos in sandwich_masks:
+              other_masks = [mask for other,mask in masks.items() if other != cell]
+              for combo in all_combos:
+                for d in combo & cands[cell]:
+                  if d not in fitting and masks_fit_combo(digit_mask(combo) & ~(1 << d),other_masks):
+                    fitting.add(d)
+            for d in sorted(cands[cell] - fitting):
+              puzzle.unset_candidate(*cell,d)
+              self.post_unset_candidate(*cell,d)
+              flag = True
 
         # issue #120: the clues of the line, and the sandwich as a cage when
         # the heights are known (only one sandwich)
@@ -2096,7 +2126,7 @@ class SpireOverlapSums(Technique):
         groups = {}
         for cell in cells:
           groups[weights[cell]] = groups.get(weights[cell],0) + 1
-        n_combos = len(weighted_digit_combos(sorted(groups.items()),target_sum,allowed_digits))
+        n_combos = n_weighted_digit_combos(sorted(groups.items()),target_sum,allowed_digits)
         if n_combos > self.max_n_combos:
           continue
         
@@ -2308,7 +2338,7 @@ class BlindSpotMax(Technique):
         # spires of this side starting in the region
         spire_sum = 0
         for i in range(n):
-          if puzzle.get_clue(side,i) > 0 and puzzle.get_side_coords(side,i)[0] in coords:
+          if puzzle.get_clue(side,i) > 0 and puzzle.side_coords(side,i)[0] in coords:
             spire_sum += puzzle.get_clue(side,i)
         if spire_sum == 0:
           continue
@@ -2318,7 +2348,7 @@ class BlindSpotMax(Technique):
         # (cells in other lines are never in them)
         blind_spots = []
         for i in range(n):
-          side_coords = puzzle.get_side_coords(side,i)
+          side_coords = puzzle.side_coords(side,i)
           if puzzle.get_clue(side,i) > 0 and side_coords[0] in coords:
             line_cells = side_coords[puzzle.get_max(side,i):]
           else:
@@ -2342,7 +2372,7 @@ class BlindSpotMax(Technique):
         # issue #120: the clues of the side's spires in the region and the blind spots as a cage
         if self.visible_since(n_changes):
           for i in range(n):
-            if puzzle.get_clue(side,i) > 0 and puzzle.get_side_coords(side,i)[0] in coords:
+            if puzzle.get_clue(side,i) > 0 and puzzle.side_coords(side,i)[0] in coords:
               self.mark_clue(side,i)
           self.mark_cage(blind_spots)
               

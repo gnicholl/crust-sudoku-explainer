@@ -76,10 +76,10 @@ def set_globals(n):
   # the cells of each row/column, listed from the given side's edge inwards
   SIDE_COORDS.clear()
   for _i in range(n):
-    SIDE_COORDS[("bottom",_i)] = [(n-1-j,_i) for j in range(n)]
-    SIDE_COORDS[("top",_i)] = [(j,_i) for j in range(n)]
-    SIDE_COORDS[("left",_i)] = [(_i,j) for j in range(n)]
-    SIDE_COORDS[("right",_i)] = [(_i,n-1-j) for j in range(n)]
+    SIDE_COORDS[("bottom",_i)] = tuple((n-1-j,_i) for j in range(n))
+    SIDE_COORDS[("top",_i)] = tuple((j,_i) for j in range(n))
+    SIDE_COORDS[("left",_i)] = tuple((_i,j) for j in range(n))
+    SIDE_COORDS[("right",_i)] = tuple((_i,n-1-j) for j in range(n))
   
   # cells as bits of an int (cell (i,j) -> bit n*i+j), used to store sets of
   # cells compactly where performance matters
@@ -384,10 +384,18 @@ class CrustPuzzle:
     if side=="right":
       return [(i,n-1-j) for j in range(n)]
     
+  def side_coords(self,side,i):
+    # get_side_coords() as a tuple that isn't copied, for callers that only
+    # read it (millions of calls, e.g. in BlindSpotMax)
+    coords = SIDE_COORDS.get((side,i))
+    if coords is not None:
+      return coords
+    return tuple(self.get_side_coords(side,i))
+
   def get_side_head_regions(self,side):
     head_regions = set()
     for i in range(self.puzzle_size):
-      thecoords = self.get_side_coords(side,i)
+      thecoords = self.side_coords(side,i)
       if self.region_grid[thecoords[0]] > 0:
         head_regions.add(self.region_grid[thecoords[0]])
     return head_regions
@@ -396,7 +404,7 @@ class CrustPuzzle:
     return [
       (side,i)
       for i in range(self.puzzle_size)
-      if self.region_grid[self.get_side_coords(side,i)[0]]==reg_id
+      if self.region_grid[self.side_coords(side,i)[0]]==reg_id
       and self.get_clue(side,i)>0
     ]
     
@@ -467,7 +475,7 @@ class CrustPuzzle:
   
   def is_spire_solved(self,side,i):
     if self.is_known_length(side,i):
-      thecoords = self.get_side_coords(side,i)
+      thecoords = self.side_coords(side,i)
       for k in range(self.get_min(side,i)):
         if not self.is_solved(*thecoords[k]):
           return False
@@ -479,7 +487,7 @@ class CrustPuzzle:
     flag = False
     if self.get_clue(side,i)>0:
       thespire = self.spires[(side,i)]
-      thecoords = self.get_side_coords(side,i)
+      thecoords = self.side_coords(side,i)
       if thespire.min_len != self.get_min(side,i):
         thespire.set_min(self.get_min(side,i))
         flag = True
@@ -488,10 +496,12 @@ class CrustPuzzle:
         thespire.set_max(self.get_max(side,i))
         flag = True
         
+      # Performance: compared with the kept list of each cell's candidates
+      # (_candidate_list), without copying it first
       for k in range(self.get_max(side,i)):
-        if set(self.get_candidate_digits(*thecoords[k])) != thespire.cell_candidates[k]:
+        if set(self._candidate_list(*thecoords[k])) != thespire.cell_candidates[k]:
           thespire.cell_candidates = [
-            set(self.get_candidate_digits(*thecoords[j]))
+            set(self._candidate_list(*thecoords[j]))
             for j in range(self.get_max(side,i))
           ]
           flag = True
@@ -521,6 +531,10 @@ class CrustPuzzle:
     # slow, so each cell's list is kept until one of its candidates is unset
     # (unset_candidate is the only place candidates change) or the array is
     # replaced (e.g. in quick_copy()). Returns a copy, so callers may change it.
+    return list(self._candidate_list(i,j))
+
+  def _candidate_list(self,i,j):
+    # get_candidate_digits() without the copy: the kept list, not to be changed
     if self._cand_cache_owner is not self.candidates:
       self._cand_cache = {}
       self._cand_cache_owner = self.candidates
@@ -529,7 +543,7 @@ class CrustPuzzle:
       # tolist() and a plain loop are faster than np.where
       digits = [d for d,is_cand in zip(ALL_DIGITS,self.candidates[i,j].tolist()) if is_cand]
       self._cand_cache[(i,j)] = digits
-    return list(digits)
+    return digits
   
   def solve_digit(self,i,j,d):
     n = self.puzzle_size
@@ -579,7 +593,7 @@ class CrustPuzzle:
   def get_solved_in_spire(self,side,i):
     return [
       self.solution[cell]
-      for cell in self.get_side_coords(side,i)[0:self.get_min(side,i)]
+      for cell in self.side_coords(side,i)[0:self.get_min(side,i)]
       if self.is_solved(*cell)
     ]
   
@@ -710,12 +724,9 @@ class CrustPuzzle:
         for c1 in self.regions[head_reg]:
           for c2 in self.regions[head_reg]:
             self.set_connected(*c1,*c2)
-        for other_reg in self.get_regions():
-          if other_reg != head_reg:
-            for c in self.regions[head_reg]:
-              if self.is_disconnected_from_reg(c,other_reg):
-                self.disconnect_regions(head_reg+1,other_reg)
-                break
+        # (head_reg is an index here, not the id head_reg+1: this skips the
+        # region with id head_reg and checks the region itself; kept as it was)
+        self._disconnect_like_its_cells(head_reg+1,skip=head_reg)
           
         # new_coords = self.regions[head_reg] - orig_coords
         # if new_coords:
@@ -733,15 +744,29 @@ class CrustPuzzle:
     for c1 in coords:
       for c2 in coords:
         self.set_connected(*c1,*c2)
-    for other_reg in self.get_regions():
-      if other_reg != len(self.regions):
-        for c in coords:
-          if self.is_disconnected_from_reg(c,other_reg):
-            self.disconnect_regions(len(self.regions),other_reg)
-            break
+    self._disconnect_like_its_cells(len(self.regions),skip=len(self.regions))
     #self.growth_paths.append(self.get_growth_paths(len(self.regions)))
     
         
+  def _disconnect_like_its_cells(self,reg_id,skip):
+    # disconnect region reg_id from every region (but skip) that one of its
+    # cells is disconnected from, in the order of get_regions()
+    # Performance: this was one is_disconnected_from_reg() per cell of reg_id
+    # and other region (add_region runs for every starting spire of every
+    # trial copy). Now each other region's cells are checked against a mask of
+    # reg_id's cells. disconnect_regions() only adds pairs between reg_id and
+    # the region it disconnects, so it doesn't change the answer for the
+    # regions after it.
+    n = self.puzzle_size
+    masks = self.disconnected_masks()
+    reg_mask = cells_to_mask(self.regions[reg_id-1])
+    for other_reg in self.get_regions():
+      if other_reg != skip:
+        for i,j in self.regions[other_reg-1]:
+          if masks[n*i + j] & reg_mask:
+            self.disconnect_regions(reg_id,other_reg)
+            break
+    
   def del_last_reg(self):
     self.n_region_changes += 1
     coords = self.regions[len(self.regions)-1]
@@ -1095,7 +1120,7 @@ class CrustPuzzle:
     # check if any spires go beyond maximum height
     grid = self.region_grid.tolist()
     for side,i in self.spires.keys():
-      thecoords = self.get_side_coords(side,i)
+      thecoords = self.side_coords(side,i)
       n_in_reg = 0
       head_reg = grid[thecoords[0][0]][thecoords[0][1]]
       # region 0 means "no region yet", not a region the spire runs through
