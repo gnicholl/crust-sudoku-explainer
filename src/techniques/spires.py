@@ -1526,6 +1526,21 @@ class KillerCombosInBetweenSpires(Technique):
             if draw_spire_end(self,puzzle,spire_side,i):
               flag = True
 
+        # Issue #139: the digits below are read from the pairs of heights
+        # that are still possible, so that heights limited above count in
+        # the same step. E.g. CoV I, R6 with 18 on the left (R6C1-3 or
+        # R6C1-4) and 23 on the right (R6C5-9): the sandwich sums to
+        # 45 - 18 - 23 = 4, height 4 leaves no room for it, and with
+        # height 3 the sandwich is R6C4 alone, so R6C4 is 4.
+        if possible1:
+          kept = [
+            k for k,(L1,L2,_,_) in enumerate(pairs)
+            if L1 in possible1 and L2 in possible2
+          ]
+          sandwiches = [sandwiches[k] for k in kept]
+          n_combos = sum(len(all_combos) for _,all_combos in sandwiches)
+          sure_cells = line[max(possible1):n-max(possible2)]
+
         # the digits of the cells in every sandwich: only up to max_n_combos
         if n_combos <= self.max_n_combos:
           # Performance: the candidates of each sandwich's cells as bitmasks,
