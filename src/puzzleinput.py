@@ -27,6 +27,22 @@ NO_AUTHOR = "unknown author"
 #   - note: saving '.' and '*' for future black dot
 SUPPORTED_TWOCELL = ('<','>','o','O','0')
 
+# issue #137: given_borders=1 stands for the boxes of a classic sudoku:
+# (rows, columns) of one box for each size that has them
+BOX_SHAPES = {4: (2,2), 6: (2,3), 8: (2,4), 9: (3,3)}
+STANDARD_BOXES = 1
+
+
+def standard_boxes(size):
+  # the cells of each box of a classic sudoku of this size, box by box
+  # from the top left, row by row
+  rows, cols = BOX_SHAPES[size]
+  return [
+    [(i,j) for i in range(top, top+rows) for j in range(left, left+cols)]
+    for top in range(0, size, rows)
+    for left in range(0, size, cols)
+  ]
+
 
 def parse_puzzle_text(text):
   # Reads the puzzle format used in the examples folder, e.g.
@@ -37,6 +53,7 @@ def parse_puzzle_text(text):
   # optionally also givens="000...0" (n*n digits, row by row, 0 = empty),
   # given_borders=[[(0,2),(0,3)], ...] (pairs of neighbouring cells with a
   # region edge between them, (row, column) counted from 0 at the top left)
+  # or given_borders=1 for the boxes of a classic sudoku (3x3 in a 9x9 puzzle),
   # and the informative title="...", author="..." and id="...".
   # Everything after a # is a comment, so a line like
   #   # givens="000...0"
@@ -103,7 +120,14 @@ def parse_puzzle_text(text):
   values["puzzle_size"] = size
   
   given_borders = values.get("given_borders",[])
-  given_borders_error = "'given_borders' must be a list of lists of pairs of cells; e.g. [[(0,2),(0,3)],[(4,6),(5,6)]]"
+  given_borders_error = ("'given_borders' must be 1 (the boxes of a classic sudoku) or a list of lists"
+                         " of pairs of cells; e.g. [[(0,2),(0,3)],[(4,6),(5,6)]]")
+  if given_borders == STANDARD_BOXES and not isinstance(given_borders,bool):
+    if size not in BOX_SHAPES:
+      raise ValueError("given_borders=1: a " + str(size) + "x" + str(size) + " puzzle has no classic sudoku boxes"
+                       + " (sizes with boxes: " + ", ".join(map(str, BOX_SHAPES)) + ")")
+    given_borders = []
+    values["standard_boxes"] = True
   if not isinstance(given_borders,list):
     raise ValueError(given_borders_error)
   for item in given_borders:
@@ -150,6 +174,8 @@ def puzzle_tags(values):
     tags.append("givens")
   if values["given_borders"]:
     tags.append("borders")
+  if values.get("standard_boxes"):
+    tags.append("boxes")
   ops = {item[0] for item in values["two_cell"]}
   if ops & {"<", ">"}:
     tags.append("gt")

@@ -1,0 +1,8 @@
+title="Hedgehog 3"
+author="MoxxiManagarm"
+id="9Fm2"
+top=[12,15,18,13,15,17,12,15,18]
+bottom=[22,16,7,21,8,16,22,16,7]
+left=[6,15,24,10,15,20,9,18,18]
+right=[24,6,15,23,8,14,17,13,15]
+given_borders=1
