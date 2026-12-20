@@ -94,6 +94,9 @@ def web_state(progress, highlight=None):
         "solved": solver.is_solved(puzzle),
         "solution": solver.solution_string(puzzle),
         "image": solver.puzzle_png_base64(puzzle, highlight),
+        # for the summary once "One step" reaches the end, as after "Solve"
+        "rating": solver.difficulty_rating(techniques),
+        "summary": [list(row) for row in solver.technique_summary(techniques)],
     }
 
 import time

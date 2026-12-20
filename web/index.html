@@ -800,6 +800,11 @@
         canStepBack = msg.can_step_back;
         setBusy(false);
         showSolution(msg.solved ? msg.solution : null);
+        // the end of the steps: solved, or a step without a change in the grid,
+        // which means no technique makes progress any more. Then the summary,
+        // as after "Solve"
+        if (msg.solved || !msg.visible) showSummary(msg);
+        else el("summary-block").hidden = true;
         if (msg.solved) setStatus("Solved!", "ok");
         else if (msg.visible) setStatus(msg.steps === 1 ? "Step done." : msg.steps + " steps done until the grid changed.");
         else if (msg.progress) setStatus(msg.steps + (msg.steps === 1 ? " step" : " steps")
@@ -810,6 +815,8 @@
         showImage(msg.image);
         canStepBack = msg.can_step_back;
         setBusy(false);
+        // back before the end, so the summary of the end doesn't apply any more
+        el("summary-block").hidden = true;
         showSolution(msg.solved ? msg.solution : null);
         appendLog("--- took back the last step ---");
         oneStepNumber -= 1;
