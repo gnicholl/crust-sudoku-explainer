@@ -457,6 +457,8 @@ def quick_copy(puzzle):
   puzzle_copy._neigh_cache_owner = None
   puzzle_copy._cand_cache = {}
   puzzle_copy._cand_cache_owner = None
+  puzzle_copy._solution_list = None
+  puzzle_copy._solution_owner = None
   puzzle_copy._disc_masks = None
   puzzle_copy._disc_masks_owner = None
   puzzle_copy._disregion_index = None
