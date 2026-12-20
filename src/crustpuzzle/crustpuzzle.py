@@ -1251,7 +1251,8 @@ class CrustPuzzle:
     # see solver.step_highlight(): new digits and region borders in green,
     # removed candidates as red dots, the cells that joined a region in orange
     # and what the step was based on (issue #120, see solver.add_marks()):
-    # clues circled in orange, solved digits in orange, the candidates of a
+    # clues circled in orange, the solved digits that remove candidates in
+    # their region in orange (issue #131), the candidates of a
     # pattern as green dots, cages as orange dashed lines
     plt.close('all')
     n = self.puzzle_size
@@ -1286,7 +1287,7 @@ class CrustPuzzle:
     for i in range(n):
       for j in range(n):
         if self.is_solved(i,j):
-          # new digits in green, the digits the step is based on in orange
+          # new digits in green, the digits that remove candidates in their region in orange
           if (i,j) in hl_solved:
             color = HIGHLIGHT_NEW
           elif (i,j) in hl_digits:

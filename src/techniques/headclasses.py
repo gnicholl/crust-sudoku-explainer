@@ -56,7 +56,9 @@ class Technique:
         self.mark_candidate(*cell,d)
 
   def mark_digit(self,i,j):
-    # a solved digit that the step uses: drawn in orange
+    # a solved digit that removes candidates in its region (SolvedInRegion
+    # only, issue #131): drawn in orange. In other steps orange digits
+    # looked like digits the step had just solved.
     self.marks["digits"].add((int(i),int(j)))
 
   def mark_cage(self,cells):
