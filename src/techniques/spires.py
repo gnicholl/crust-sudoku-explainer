@@ -922,27 +922,24 @@ class KillerForcing(Technique):
           ]
           
           if free_cells:
-            free_cell_cands = {}
-            for cell in free_cells:
-              free_cell_cands[cell] = set(puzzle.get_candidate_digits(*cell)) - combo
-              
             # if num candidates in k cells < k => contradiction
-            for k in range(1,len(free_cells)+1):
-              for kcells in itertools.combinations(free_cells,k):
-                thecandidates = set()
-                thecandidates.update(*[
-                  free_cell_cands[cell]
-                  for cell in kcells
-                ])
-                if len(thecandidates) < k:
-                  thespire.set_combos(height,[
-                    item
-                    for item in thespire.killer_combos[height]
-                    if item != combo
-                  ])
-                  self.post_rm_killer_combos(side,i,[combo])
-                  mark_spire_clue(self,puzzle,side,i)
-                  return True
+            # Performance: that is the case exactly when the cells can't all
+            # take different digits (Hall's theorem), which masks_fit_combo
+            # finds with bitmasks instead of trying every set of k cells
+            combo_mask = digit_mask(combo)
+            masks = [digit_mask(puzzle.get_candidate_digits(*cell)) & ~combo_mask for cell in free_cells]
+            available = 0
+            for mask in masks:
+              available |= mask
+            if not masks_fit_combo(available,masks):
+              thespire.set_combos(height,[
+                item
+                for item in thespire.killer_combos[height]
+                if item != combo
+              ])
+              self.post_rm_killer_combos(side,i,[combo])
+              mark_spire_clue(self,puzzle,side,i)
+              return True
         
     return False  
 
