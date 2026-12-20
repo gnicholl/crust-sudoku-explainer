@@ -4,6 +4,7 @@ import numpy as np
 import builtins
 from src.techniques.headclasses import *
 from src.techniques.helpers import get_cells_within_n_steps
+from src.crustpuzzle.crustpuzzle import CELL_BIT, cells_to_mask, mask_to_cells
 from itertools import combinations
 
 
@@ -24,11 +25,17 @@ class NakedSingles(Technique):
   def check_tech(self,puzzle):
     flag=False
     n = puzzle.puzzle_size
+    # Performance: the solution is read once as a list and the candidates
+    # from the puzzle's kept lists (reading single entries of the numpy
+    # arrays is slow). Solving a cell changes only that cell's solution, and
+    # the kept lists of the other cells follow their unset candidates.
+    solution = puzzle.solution.tolist()
     for i in range(n):
       for j in range(n):
-        if not puzzle.is_solved(i,j):
-          if builtins.sum(puzzle.candidates[i,j])==1:
-            d = np.where(puzzle.candidates[i,j])[0][0] + 1
+        if not solution[i][j] > 0:
+          digits = puzzle._candidate_list(i,j)
+          if len(digits)==1:
+            d = digits[0]
             puzzle.solve_digit(i,j,d)
             self.post_solved(i,j,d)
             flag = True
@@ -407,7 +414,6 @@ class SeenByAllPlaces(Technique):
 
   def check_tech(self,puzzle):
     n = puzzle.puzzle_size
-    peers = peers_among(puzzle, [(i,j) for i in range(n) for j in range(n)])
     houses = [("row " + str(i), [(i,j) for j in range(n)], None) for i in range(n)]
     houses += [("column " + str(j), [(i,j) for i in range(n)], None) for j in range(n)]
     houses += [
@@ -416,28 +422,59 @@ class SeenByAllPlaces(Technique):
     ]
     # Performance: the grid only changes right before returning, so the
     # numpy arrays are read once as lists (reading single entries of a numpy
-    # array is slow, and this loop reads every cell for every digit and house)
+    # array is slow, and this loop reads every cell for every digit and
+    # house). The cells are bitmasks (bit n*i+j, so their order is the order
+    # of sorted cells): the cells all places see are one AND per place
+    # instead of an intersection of sets.
     solution = puzzle.solution.tolist()
     candidates = puzzle.candidates.tolist()
+    grid = puzzle.region_grid.tolist()
+    all_cells = [(i,j) for i in range(n) for j in range(n)]
+    house_masks = [cells_to_mask(house) for _,house,_ in houses]
+    # the cells each cell sees (as in peers_among)
+    row_masks = [cells_to_mask((i,j) for j in range(n)) for i in range(n)]
+    col_masks = [cells_to_mask((i,j) for i in range(n)) for j in range(n)]
+    reg_masks = {}
+    for i,j in all_cells:
+      if grid[i][j] != 0:
+        reg_masks[grid[i][j]] = reg_masks.get(grid[i][j],0) | CELL_BIT[(i,j)]
+    peer_mask = {}
+    for i,j in all_cells:
+      seen = row_masks[i] | col_masks[j]
+      if grid[i][j] != 0:
+        seen |= reg_masks[grid[i][j]]
+      peer_mask[CELL_BIT[(i,j)]] = seen & ~CELL_BIT[(i,j)]
     for d in range(1,n+1):
-      for name, house, reg_id in houses:
-        if any(solution[i][j] == d for i,j in house):
+      # the cells that are d, and the unsolved cells that can still be d
+      # (as is_solved and is_candidate)
+      solved_d = 0
+      d_mask = 0
+      for i,j in all_cells:
+        if solution[i][j] == d:
+          solved_d |= CELL_BIT[(i,j)]
+        elif not solution[i][j] > 0 and candidates[i][j][d-1] == 1:
+          d_mask |= CELL_BIT[(i,j)]
+      for (name, house, reg_id), house_mask in zip(houses, house_masks):
+        if house_mask & solved_d:
           continue
-        # unsolved cells that can still be d (as is_solved and is_candidate)
-        places = [(i,j) for i,j in house if not solution[i][j] > 0 and candidates[i][j][d-1] == 1]
+        places_mask = house_mask & d_mask
         # (a single place is a hidden single, handled there)
-        if len(places) < 2:
+        if places_mask.bit_count() < 2:
           continue
-        common = set.intersection(*(peers[cell] for cell in places))
-        targets = sorted(
-          (i,j) for i,j in common
-          if not solution[i][j] > 0 and candidates[i][j][d-1] == 1
-        )
-        if not targets:
+        common = -1
+        rest = places_mask
+        while rest:
+          low = rest & -rest
+          rest ^= low
+          common &= peer_mask[low]
+        targets_mask = common & d_mask
+        if not targets_mask:
           continue
         # cheap checks first: the reach search is only needed for a possible elimination
         if reg_id is not None and not region_is_complete_for_digit(puzzle, reg_id, d):
           continue
+        places = [cell for cell in house if CELL_BIT[cell] & places_mask]
+        targets = sorted(mask_to_cells(targets_mask))
         for cell in targets:
           puzzle.unset_candidate(*cell,d)
           self.post_unset_candidate(*cell,d)
@@ -470,34 +507,37 @@ class HiddenSingles(Technique):
     # (cell, digit) of every hidden single in a row, column or complete region
     n = puzzle.puzzle_size
     found = []
+    # Performance: the arrays are read once as lists (reading single entries
+    # of numpy arrays is slow); nothing changes while the singles are found
+    cand = puzzle.candidates.tolist()
+    solution = puzzle.solution.tolist()
 
     # by row
     for r in range(n):
-      d_count = sum(puzzle.candidates[r,])
-      d_solved = puzzle.get_solved_in_row(r)
+      d_solved = {d for d in solution[r] if d > 0}
       for d in range(1,n+1):
         if d not in d_solved:
-          if d_count[d-1]==1:
-            c = np.where(puzzle.candidates[r,:,d-1])[0][0]
-            found.append(((r,c),d))
+          cols = [c for c in range(n) if cand[r][c][d-1]]
+          if len(cols)==1:
+            found.append(((r,cols[0]),d))
 
     # by col
     for c in range(n):
-      d_count = sum(puzzle.candidates[:,c])
-      d_solved = puzzle.get_solved_in_col(c)
+      d_solved = {solution[r][c] for r in range(n) if solution[r][c] > 0}
       for d in range(1,n+1):
         if d not in d_solved:
-          if d_count[d-1]==1:
-            r = np.where(puzzle.candidates[:,c,d-1])[0][0]
-            found.append(((r,c),d))
+          rows = [r for r in range(n) if cand[r][c][d-1]]
+          if len(rows)==1:
+            found.append(((rows[0],c),d))
 
     # by region
     for reg_id in puzzle.get_regions():
       if puzzle.is_complete_region(reg_id):
-        d_solved = puzzle.get_solved_in_region(reg_id)
+        coords = puzzle.get_region_coords(reg_id)
+        d_solved = {solution[i][j] for i,j in coords if solution[i][j] > 0}
         for d in range(1,n+1):
           if d not in d_solved:
-            cells = [cell for cell in puzzle.get_region_coords(reg_id) if puzzle.is_candidate(*cell,d)]
+            cells = [(i,j) for i,j in coords if cand[i][j][d-1]==1]
             if len(cells)==1:
               found.append((cells[0],d))
 
@@ -653,32 +693,51 @@ class Jellyfish(Fish):
 
 ### JIGSAW FISH ################################################################
 
-def possible_final_regions(puzzle, cell):
-  # final regions the cell belongs to, or can still end up in
-  reg_id = puzzle.region_grid[cell]
-  if reg_id in puzzle.final_regions:
-    return {int(reg_id)}
-  return {int(puzzle.final_regions[k]) for k in range(puzzle.puzzle_size) if puzzle.region_candidates[cell][k]}
+class JigsawGrid:
+  # What JigsawFishState reads of the puzzle, for all digits at once.
+  # Performance: a jigsaw fish technique looks at every digit in rows and in
+  # columns (18 states) while the puzzle doesn't change, so the numpy arrays
+  # are read once as lists (reading single entries of numpy arrays is slow),
+  # and the final regions of each cell are found once.
+  def __init__(self, puzzle):
+    n = puzzle.puzzle_size
+    self.solution = puzzle.solution.tolist()
+    self.cand = puzzle.candidates.tolist()
+    self.region_grid = puzzle.region_grid.tolist()
+    self.final_regions = [int(r) for r in puzzle.final_regions]
+    final_set = set(self.final_regions)
+    region_candidates = puzzle.region_candidates.tolist()
+    # cell -> final regions the cell belongs to, or can still end up in
+    self.reg_options = {}
+    for i in range(n):
+      for j in range(n):
+        reg_id = self.region_grid[i][j]
+        if reg_id in final_set:
+          self.reg_options[(i,j)] = {reg_id}
+        else:
+          self.reg_options[(i,j)] = {
+            self.final_regions[k] for k in range(n) if region_candidates[i][j][k]
+          }
 
 
 class JigsawFishState:
   # where digit d can go, and which final regions/lines still need it
-  def __init__(self, puzzle, d, by_row):
+  def __init__(self, puzzle, d, by_row, grid=None):
     n = puzzle.puzzle_size
+    if grid is None:
+      grid = JigsawGrid(puzzle)
     self.by_row = by_row
     self.line_name = "rows" if by_row else "columns"
     all_cells = [(i,j) for i in range(n) for j in range(n)]
-    # Performance: the arrays are read once as lists (reading single entries
-    # of numpy arrays is slow)
-    solution = puzzle.solution.tolist()
-    cand = puzzle.candidates.tolist()
+    solution = grid.solution
+    cand = grid.cand
     self.d_cells = [(i,j) for i,j in all_cells if not solution[i][j] > 0 and cand[i][j][d-1] == 1]
     # cells where d is already placed: a region may already have its d there,
     # even if the cell isn't known to belong to the region yet
     self.solved_cells = [(i,j) for i,j in all_cells if solution[i][j] == d]
-    self.reg_of = {c: possible_final_regions(puzzle, c) for c in self.d_cells + self.solved_cells}
-    solved_regions = {int(puzzle.region_grid[c]) for c in self.solved_cells}
-    self.open_regions = [int(r) for r in puzzle.final_regions if int(r) not in solved_regions]
+    self.reg_of = {c: grid.reg_options[c] for c in self.d_cells + self.solved_cells}
+    solved_regions = {grid.region_grid[i][j] for i,j in self.solved_cells}
+    self.open_regions = [r for r in grid.final_regions if r not in solved_regions]
     solved_lines = {self.line(c) for c in self.solved_cells}
     self.open_lines = [k for k in range(n) if k not in solved_lines]
     # Performance: the fish searches below try many combinations of regions
@@ -736,9 +795,11 @@ class JigsawFish(Technique):
   def check_tech(self,puzzle):
     if not puzzle.final_regions:
       return False
+    # (the puzzle only changes right before returning)
+    grid = JigsawGrid(puzzle)
     for d in range(1,puzzle.puzzle_size+1):
       for by_row in (False, True):
-        st = JigsawFishState(puzzle, d, by_row)
+        st = JigsawFishState(puzzle, d, by_row, grid)
 
         for base, cover in st.region_base_fishes(self.fishsize):
           targets = [c for c in st.d_cells if st.line(c) in cover and not (st.reg_of[c] & set(base))]
@@ -805,9 +866,11 @@ class JigsawFishRegionGrowth(Technique):
     
     if not puzzle.final_regions:
       return False
+    # (the puzzle only changes right before returning)
+    grid = JigsawGrid(puzzle)
     for d in range(1,puzzle.puzzle_size+1):
       for by_row in (False, True):
-        st = JigsawFishState(puzzle, d, by_row)
+        st = JigsawFishState(puzzle, d, by_row, grid)
         for base, cover in st.region_base_fishes(self.fishsize):
           for reg_id in st.open_regions:
             if reg_id in base:

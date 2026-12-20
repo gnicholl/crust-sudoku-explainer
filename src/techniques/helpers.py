@@ -1,8 +1,9 @@
 # Helpers shared by several technique modules.
 import itertools
+import numpy as np
 import functools
 from collections import deque
-from src.crustpuzzle.crustpuzzle import CELL_BIT
+from src.crustpuzzle.crustpuzzle import CELL_BIT, cells_to_mask
 
 
 def disconnected_from_reg(puzzle,reg_id):
@@ -18,6 +19,94 @@ def disconnected_from_reg(puzzle,reg_id):
   for i,j in puzzle.get_region_coords(reg_id):
     mask |= masks[n*i + j]
   return mask
+
+
+def reach_neighbour_masks(puzzle):
+  # bitmask of the neighbours each cell (by bit index) could still be
+  # connected to, as in get_avail_neighs() + get_connected_neighs().
+  # Kept with the puzzle's neighbour cache, which is cleared whenever a
+  # connection changes.
+  return _reach_tables(puzzle)[0]
+
+
+def reach_shift_masks(puzzle):
+  # (right, left, down, up, n): the cells whose neighbour to the right
+  # (left, below, above) is in their reach_neighbour_masks, as bitmasks.
+  # Performance: the neighbours of all cells of a mask together are then
+  #   ((mask & right) << 1) | ((mask & left) >> 1)
+  #   | ((mask & down) << n) | ((mask & up) >> n)
+  # (see spread_mask), the same cells as the union of reach_neighbour_masks
+  # of each cell, with a few operations on the whole mask instead of one
+  # lookup per cell. Kept with the neighbour cache like those.
+  return _reach_tables(puzzle)[1]
+
+
+def _reach_tables(puzzle):
+  # (reach_neighbour_masks, reach_shift_masks), built together.
+  # Performance: the neighbour cache is cleared thousands of times while
+  # solving, so they are read off cell_connections with numpy in one go
+  # instead of from the neighbour sets of each cell. A neighbour is
+  # available (connection 0) or connected (1) unless it is disconnected
+  # (-1, the only other value).
+  cache = puzzle._neigh_cache_for()
+  tables = cache.get("reach_tables")
+  if tables is None:
+    n = puzzle.puzzle_size
+    conn = puzzle.cell_connections
+    I,J = np.indices((n,n))
+    # open_to[direction][i][j]: the neighbour of (i,j) in that direction can be reached
+    right = np.zeros((n,n),dtype=bool)
+    left = np.zeros((n,n),dtype=bool)
+    down = np.zeros((n,n),dtype=bool)
+    up = np.zeros((n,n),dtype=bool)
+    right[:,:-1] = conn[I[:,:-1],J[:,:-1],I[:,:-1],J[:,:-1]+1] != -1
+    left[:,1:] = conn[I[:,1:],J[:,1:],I[:,1:],J[:,1:]-1] != -1
+    down[:-1,:] = conn[I[:-1,:],J[:-1,:],I[:-1,:]+1,J[:-1,:]] != -1
+    up[1:,:] = conn[I[1:,:],J[1:,:],I[1:,:]-1,J[1:,:]] != -1
+    masks = []
+    shift_masks = [0,0,0,0]
+    for k,(r,l,d,u) in enumerate(zip(right.ravel().tolist(),left.ravel().tolist(),down.ravel().tolist(),up.ravel().tolist())):
+      mask = 0
+      bit = 1 << k
+      if r:
+        mask |= bit << 1
+        shift_masks[0] |= bit
+      if l:
+        mask |= bit >> 1
+        shift_masks[1] |= bit
+      if d:
+        mask |= bit << n
+        shift_masks[2] |= bit
+      if u:
+        mask |= bit >> n
+        shift_masks[3] |= bit
+      masks.append(mask)
+    tables = cache["reach_tables"] = (masks,tuple(shift_masks) + (n,))
+  return tables
+
+
+def spread_mask(mask,shifts):
+  # the cells next to the cells of mask that they could still be connected
+  # to (see reach_shift_masks)
+  right,left,down,up,n = shifts
+  return ((mask & right) << 1) | ((mask & left) >> 1) | ((mask & down) << n) | ((mask & up) >> n)
+
+def reach_layer_masks(puzzle,reg_id,n):
+  # The cells 1, 2, ..., n steps away from region reg_id, as bitmasks (one
+  # per distance): the same cells as get_cells_n_steps_away(puzzle,reg_id,k)
+  # for k = 1..n, with one search over bitmasks instead of n searches over
+  # cells. (Bitmasks have no order: for callers that only look at which
+  # cells there are, not at the order a set of them lists them in.)
+  shifts = reach_shift_masks(puzzle)
+  disconnected = disconnected_from_reg(puzzle,reg_id)
+  layer = cells_to_mask(puzzle.get_region_coords(reg_id))
+  excluded = layer | disconnected
+  layers = []
+  for _ in range(n):
+    layer = spread_mask(layer,shifts) & ~excluded
+    excluded |= layer
+    layers.append(layer)
+  return layers
 
 
 def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):

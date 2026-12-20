@@ -163,6 +163,9 @@ class CrustPuzzle:
     # changed nor replaced
     self._cand_cache = {}
     self._cand_cache_owner = None
+    # see is_solved
+    self._solution_list = None
+    self._solution_owner = None
     # disconnected_masks table, kept up to date as connections change
     self._disc_masks = None
     self._disc_masks_owner = None
@@ -316,13 +319,19 @@ class CrustPuzzle:
     return res
     
   def cleanup_disregions(self):
-    for R in range(1,len(self.regions)+1):
-      if not self.regions[R-1]:
-        for i in range(len(self.disregions)-1,-1,-1):
-          if R in self.disregions[i]:
-            del self.disregions[i]
-            self._disregion_index = None
-            self.n_region_changes += 1
+    # removes the pairs of disconnected regions that have an empty region
+    # (each one counts as a change). Performance: one pass over the pairs,
+    # instead of one per empty region; the pairs that are kept stay in
+    # their order, in the same list.
+    empty = {R for R in range(1,len(self.regions)+1) if not self.regions[R-1]}
+    if not empty:
+      return
+    kept = [pair for pair in self.disregions if pair.isdisjoint(empty)]
+    n_removed = len(self.disregions) - len(kept)
+    if n_removed:
+      self.disregions[:] = kept
+      self._disregion_index = None
+      self.n_region_changes += n_removed
             
   # change counter of the spires (issue #94): every change of a spire's
   # height or killer combos, see Spire.n_changes and Technique.watches
@@ -527,7 +536,18 @@ class CrustPuzzle:
     return flag
 
   def is_solved(self,i,j):
-    return self.solution[i,j]>0
+    # Performance: called millions of times, and reading single entries of
+    # the numpy array is slow, so it is read as a list once and kept until
+    # the array is replaced (e.g. in quick_copy()); solve_digit() is the only
+    # place that changes it, and it changes the list too
+    return self._solution_rows()[i][j] > 0
+
+  def _solution_rows(self):
+    # the solution as a list of rows (see is_solved), not to be changed
+    if self._solution_owner is not self.solution:
+      self._solution_list = self.solution.tolist()
+      self._solution_owner = self.solution
+    return self._solution_list
   
   def is_region_assigned(self,i,j):
     return self.region_grid[i,j]>0
@@ -569,6 +589,8 @@ class CrustPuzzle:
       )
     # set solution to d
     self.solution[i,j] = d
+    if self._solution_owner is self.solution:
+      self._solution_list[i][j] = int(d)
     self.n_candidate_changes += 1
     self.n_solution_changes += 1
     for k in range(1,n+1):
@@ -592,11 +614,8 @@ class CrustPuzzle:
           self.unset_candidate(*coord,d)
           
   def get_solved_in_region(self,reg_id):
-    res = []
-    for coord in self.get_region_coords(reg_id):
-      if self.is_solved(*coord):
-        res.append(self.solution[coord])
-    return res
+    solution = self._solution_rows()
+    return [solution[i][j] for i,j in self.get_region_coords(reg_id) if solution[i][j] > 0]
   
   def get_solved_in_row(self,row):
     return [self.solution[row,j] for j in range(self.puzzle_size) if self.is_solved(row,j)]
@@ -605,10 +624,11 @@ class CrustPuzzle:
     return [self.solution[i,col] for i in range(self.puzzle_size) if self.is_solved(i,col)]
   
   def get_solved_in_spire(self,side,i):
+    solution = self._solution_rows()
     return [
-      self.solution[cell]
-      for cell in self.side_coords(side,i)[0:self.get_min(side,i)]
-      if self.is_solved(*cell)
+      solution[r][c]
+      for r,c in self.side_coords(side,i)[0:self.get_min(side,i)]
+      if solution[r][c] > 0
     ]
   
   def is_connected(self,i,j,i2,j2):
@@ -1735,6 +1755,13 @@ class GrowthPathQueries:
     while stack:
       mask, frontier, blocked, remaining, distance = pop()
       todo = frontier & exact_mask[remaining]
+      missing = must & ~mask
+      if missing:
+        # Performance: a cell that completes the region has to bring the
+        # cells of must that are still missing, so it joins together with
+        # the first of them (it is in the same region, or it is that cell).
+        # The other cells would be skipped below anyway.
+        todo &= add_mask_by_bit[missing & -missing]
       while todo:
         low = todo & -todo
         todo ^= low
