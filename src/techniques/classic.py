@@ -544,10 +544,13 @@ class Fish(Technique):
       for row in range(n):
         positions[(d,row)] = []
     
+    # Performance: the candidates are read once as a list (reading single
+    # entries of the numpy array is slow); nothing changes while they are read
+    cand = puzzle.candidates.tolist()
     for d in range(1,n+1):
       for row in range(n):
         for col in range(n):
-          if puzzle.is_candidate(row,col,d):
+          if cand[row][col][d-1] == 1:
             positions[(d,row)].append(col)
     
     for d in range(1,n+1):
@@ -584,10 +587,13 @@ class Fish(Technique):
       for col in range(n):
         positions[(d,col)] = []
     
+    # (read again: the rows above return as soon as they change a candidate,
+    # so these are the same as the array)
+    cand = puzzle.candidates.tolist()
     for d in range(1,n+1):
       for col in range(n):
         for row in range(n):
-          if puzzle.is_candidate(row,col,d):
+          if cand[row][col][d-1] == 1:
             positions[(d,col)].append(row)
     
     for d in range(1,n+1):
@@ -662,10 +668,14 @@ class JigsawFishState:
     self.by_row = by_row
     self.line_name = "rows" if by_row else "columns"
     all_cells = [(i,j) for i in range(n) for j in range(n)]
-    self.d_cells = [c for c in all_cells if not puzzle.is_solved(*c) and puzzle.is_candidate(*c,d)]
+    # Performance: the arrays are read once as lists (reading single entries
+    # of numpy arrays is slow)
+    solution = puzzle.solution.tolist()
+    cand = puzzle.candidates.tolist()
+    self.d_cells = [(i,j) for i,j in all_cells if not solution[i][j] > 0 and cand[i][j][d-1] == 1]
     # cells where d is already placed: a region may already have its d there,
     # even if the cell isn't known to belong to the region yet
-    self.solved_cells = [c for c in all_cells if puzzle.solution[c] == d]
+    self.solved_cells = [(i,j) for i,j in all_cells if solution[i][j] == d]
     self.reg_of = {c: possible_final_regions(puzzle, c) for c in self.d_cells + self.solved_cells}
     solved_regions = {int(puzzle.region_grid[c]) for c in self.solved_cells}
     self.open_regions = [int(r) for r in puzzle.final_regions if int(r) not in solved_regions]
@@ -1515,23 +1525,32 @@ class HiddenSubsets(Technique):
       for reg_id in puzzle.get_regions()
       if puzzle.is_complete_region(reg_id)
     ]
+    # Performance: the arrays are read once as lists (nothing changes before
+    # returning), and the places of a digit are a bitmask over the house's
+    # free cells
+    solution = puzzle.solution.tolist()
+    candidates = puzzle.candidates.tolist()
     for name,cells in houses:
-      free = [cell for cell in cells if not puzzle.is_solved(*cell)]
+      free = [(i,j) for i,j in cells if not solution[i][j] > 0]
       # with k free cells or fewer there is nothing else in them to remove
       if len(free) <= k:
         continue
-      cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in free}
       # digit -> the cells it can still go in (digits solved in the house have none)
-      places = {}
-      for cell in free:
-        for d in cands[cell]:
-          places.setdefault(d,set()).add(cell)
+      places = [0]*(n+1)
+      for idx,(i,j) in enumerate(free):
+        for d0,is_cand in enumerate(candidates[i][j]):
+          if is_cand:
+            places[d0+1] |= 1 << idx
       # a digit with more than k places can't be part of one
-      digits = sorted(d for d,where in places.items() if len(where) <= k)
+      digits = [d for d in range(1,n+1) if places[d] and places[d].bit_count() <= k]
       for subset in itertools.combinations(digits,k):
-        subset_cells = set().union(*(places[d] for d in subset))
-        if len(subset_cells) != k:
+        subset_mask = 0
+        for d in subset:
+          subset_mask |= places[d]
+        if subset_mask.bit_count() != k:
           continue
+        subset_cells = {cell for idx,cell in enumerate(free) if subset_mask >> idx & 1}
+        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in subset_cells}
         removed = False
         for cell in sorted(subset_cells):
           for d in sorted(cands[cell] - set(subset)):
