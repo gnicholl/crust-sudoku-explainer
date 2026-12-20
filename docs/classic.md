@@ -23,6 +23,9 @@ I also give the python class associated with each one.
 	* e.g. in Crust of Void IV, the 2 in column 8 can only be in R5C8 or R6C8. R6C9 is in the same region as R5C8 and in the same row as R6C8, so it can't be 2. In Crust of Void II this avoids a bifurcation step.
 * naked triples (3): NakedTriples()
 	* the same as naked doubles with three cells that have only three candidates between them (each cell can have two or three of them).
+* hidden pairs and triples (3), hidden quads (5): HiddenSubsets(2,3), HiddenSubsets(3,3), HiddenSubsets(4,5)
+	* two (three, four) digits of a row, column or complete region that can only go in the same two (three, four) cells: these cells are those digits, so all their other candidates are removed. Regions only count once they have all 9 cells, as for hidden singles.
+	* e.g. in the X-Chain BOSS sudoku (issue #22), the 6 and the 9 of row 7 can only be in R7C8 and R7C9, so these two cells lose their 3, 4 and 7. The naked techniques don't see this: the other side of it is a naked subset of the row's five other free cells. Without it the solver needed a bifurcation step.
 * x-wing (3): XWing()
 	* a digit has exactly two places left in each of two rows, and these are in the same two columns. The two rows take that digit in these two columns, so it is removed from the rest of both columns. The same works with columns and rows swapped.
 * swordfish (5): Swordfish()

@@ -1402,3 +1402,77 @@ class NakedQuads(Technique):
             self.mark_candidates(puzzle,quad,d)
           return True
     return False
+
+
+
+# Hidden Pairs / Triples / Quads
+
+HIDDEN_SUBSET_NAMES = {2: "pair", 3: "triple", 4: "quad"}
+
+class HiddenSubsets(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
+  # reads the regions too: complete regions are houses, as for hidden singles (issue #91)
+  watches = ("n_candidate_changes","n_region_changes")
+
+  def __init__(self,size,difficulty):
+    # size: 2 (pairs), 3 (triples) or 4 (quads)
+    super().__init__(
+      message="Classic technique: hidden " + HIDDEN_SUBSET_NAMES[size] + "s",
+      difficulty=difficulty
+    )
+    self.size = size
+
+  def check_tech(self,puzzle):
+    # k digits of a row, column or complete region that can only go in the same
+    # k cells: these cells are those k digits, so their other candidates are
+    # removed. E.g. X-Chain BOSS (issue #22): in row 7
+    # the 6 and the 9 can only be in R7C8 and R7C9, so these two cells lose
+    # their 3, 4 and 7 (a naked subset of the row's 5 other free cells, too
+    # big for the naked techniques).
+    # Only houses that must have every digit: a region that isn't complete yet
+    # can still get a digit from a cell that joins it later (see HiddenSingles).
+    n = puzzle.puzzle_size
+    k = self.size
+    houses = [("row " + str(i), [(i,j) for j in range(n)]) for i in range(n)]
+    houses += [("column " + str(j), [(i,j) for i in range(n)]) for j in range(n)]
+    houses += [
+      ("region " + str(reg_id), sorted(puzzle.get_region_coords(reg_id)))
+      for reg_id in puzzle.get_regions()
+      if puzzle.is_complete_region(reg_id)
+    ]
+    for name,cells in houses:
+      free = [cell for cell in cells if not puzzle.is_solved(*cell)]
+      # with k free cells or fewer there is nothing else in them to remove
+      if len(free) <= k:
+        continue
+      cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in free}
+      # digit -> the cells it can still go in (digits solved in the house have none)
+      places = {}
+      for cell in free:
+        for d in cands[cell]:
+          places.setdefault(d,set()).add(cell)
+      # a digit with more than k places can't be part of one
+      digits = sorted(d for d,where in places.items() if len(where) <= k)
+      for subset in itertools.combinations(digits,k):
+        subset_cells = set().union(*(places[d] for d in subset))
+        if len(subset_cells) != k:
+          continue
+        removed = False
+        for cell in sorted(subset_cells):
+          for d in sorted(cands[cell] - set(subset)):
+            puzzle.unset_candidate(*cell,d)
+            self.post_unset_candidate(*cell,d)
+            removed = True
+        if removed:
+          self.message = (
+            "Classic technique: hidden " + HIDDEN_SUBSET_NAMES[k] + ": in " + name
+            + " the digits " + format_digits(subset) + " can only be in "
+            + ", ".join(str(cell) for cell in sorted(subset_cells))
+          )
+          # issue #120: the candidates of the subset
+          for d in subset:
+            self.mark_candidates(puzzle,sorted(subset_cells),d)
+          return True
+    return False

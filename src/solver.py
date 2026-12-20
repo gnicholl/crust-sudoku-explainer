@@ -61,6 +61,8 @@ def build_techniques(puzzle_size=9):
     classic.LockedSets(), # 3
     classic.SeenByAllPlaces(), # 3
     classic.NakedTriples(), # 3
+    classic.HiddenSubsets(2,3), # 3 (hidden pairs)
+    classic.HiddenSubsets(3,3), # 3 (hidden triples)
     spires.ImpossibleHeight2(), # 3
     classic.XWing(), # 3
     classic.JigsawLockedSets(), # 3
@@ -85,6 +87,7 @@ def build_techniques(puzzle_size=9):
     fregs.Seeding1(), # 5
     classic.Swordfish(), # 5
     classic.NakedQuads(), # 5
+    classic.HiddenSubsets(4,5), # 5 (hidden quads)
     classic.JigsawSwordfish(), # 5
     classic.FinnedXWing(), # 5
     classic.YWing(), # 5
