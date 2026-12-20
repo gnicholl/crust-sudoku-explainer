@@ -884,7 +884,7 @@ class KillerForcing(Technique):
     for side,i in puzzle.spires.keys():
       
       thespire = puzzle.spires[(side,i)]
-      thecoords = puzzle.get_side_coords(side,i)
+      thecoords = puzzle.side_coords(side,i)
       
       if 1 < thespire.get_n_combos() <= self.max_n_combos:
         
@@ -971,7 +971,7 @@ class MinimumCellsOutOfSpire(Technique):
         for i in range(n):
           theclue = puzzle.get_clue(side,i)
           if theclue>0:
-            thecoords = puzzle.get_side_coords(side,i)
+            thecoords = puzzle.side_coords(side,i)
             if puzzle.region_grid[thecoords[0]] == reg_id:
               spire_sum += theclue
               for cell in thecoords:
@@ -985,7 +985,7 @@ class MinimumCellsOutOfSpire(Technique):
         for i in range(n):
           theclue = puzzle.get_clue(side,i)
           if theclue>0:
-            thecoords = puzzle.get_side_coords(side,i)
+            thecoords = puzzle.side_coords(side,i)
             if puzzle.region_grid[thecoords[0]] == reg_id:
               cur_max = puzzle.get_max(side,i)
               cur_min = puzzle.get_min(side,i)
@@ -994,7 +994,7 @@ class MinimumCellsOutOfSpire(Technique):
                 puzzle.set_max(side,i,cur_min+n_allowed)
                 # issue #120: the clues of the region on this side, whose sum it used
                 for k in range(n):
-                  if puzzle.get_clue(side,k)>0 and puzzle.region_grid[puzzle.get_side_coords(side,k)[0]] == reg_id:
+                  if puzzle.get_clue(side,k)>0 and puzzle.region_grid[puzzle.side_coords(side,k)[0]] == reg_id:
                     self.mark_clue(side,k)
                 return True
         
@@ -1453,7 +1453,7 @@ class KillerCombosInBetweenSpires(Technique):
         that_spire = puzzle.spires.get((opp_side,i))
         if this_spire is None and that_spire is None:
           continue
-        line = puzzle.get_side_coords(side,i)
+        line = puzzle.side_coords(side,i)
         
         # cells in between the spires whatever their heights
         sure_cells = line[spire_max(this_spire):n-spire_max(that_spire)]
@@ -2308,7 +2308,7 @@ class BlindSpotMax(Technique):
         # spires of this side starting in the region
         spire_sum = 0
         for i in range(n):
-          if puzzle.get_clue(side,i) > 0 and puzzle.get_side_coords(side,i)[0] in coords:
+          if puzzle.get_clue(side,i) > 0 and puzzle.side_coords(side,i)[0] in coords:
             spire_sum += puzzle.get_clue(side,i)
         if spire_sum == 0:
           continue
@@ -2318,7 +2318,7 @@ class BlindSpotMax(Technique):
         # (cells in other lines are never in them)
         blind_spots = []
         for i in range(n):
-          side_coords = puzzle.get_side_coords(side,i)
+          side_coords = puzzle.side_coords(side,i)
           if puzzle.get_clue(side,i) > 0 and side_coords[0] in coords:
             line_cells = side_coords[puzzle.get_max(side,i):]
           else:
@@ -2342,7 +2342,7 @@ class BlindSpotMax(Technique):
         # issue #120: the clues of the side's spires in the region and the blind spots as a cage
         if self.visible_since(n_changes):
           for i in range(n):
-            if puzzle.get_clue(side,i) > 0 and puzzle.get_side_coords(side,i)[0] in coords:
+            if puzzle.get_clue(side,i) > 0 and puzzle.side_coords(side,i)[0] in coords:
               self.mark_clue(side,i)
           self.mark_cage(blind_spots)
               

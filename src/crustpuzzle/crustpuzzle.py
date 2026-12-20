@@ -76,10 +76,10 @@ def set_globals(n):
   # the cells of each row/column, listed from the given side's edge inwards
   SIDE_COORDS.clear()
   for _i in range(n):
-    SIDE_COORDS[("bottom",_i)] = [(n-1-j,_i) for j in range(n)]
-    SIDE_COORDS[("top",_i)] = [(j,_i) for j in range(n)]
-    SIDE_COORDS[("left",_i)] = [(_i,j) for j in range(n)]
-    SIDE_COORDS[("right",_i)] = [(_i,n-1-j) for j in range(n)]
+    SIDE_COORDS[("bottom",_i)] = tuple((n-1-j,_i) for j in range(n))
+    SIDE_COORDS[("top",_i)] = tuple((j,_i) for j in range(n))
+    SIDE_COORDS[("left",_i)] = tuple((_i,j) for j in range(n))
+    SIDE_COORDS[("right",_i)] = tuple((_i,n-1-j) for j in range(n))
   
   # cells as bits of an int (cell (i,j) -> bit n*i+j), used to store sets of
   # cells compactly where performance matters
@@ -384,6 +384,14 @@ class CrustPuzzle:
     if side=="right":
       return [(i,n-1-j) for j in range(n)]
     
+  def side_coords(self,side,i):
+    # get_side_coords() as a tuple that isn't copied, for callers that only
+    # read it (millions of calls, e.g. in BlindSpotMax)
+    coords = SIDE_COORDS.get((side,i))
+    if coords is not None:
+      return coords
+    return tuple(self.get_side_coords(side,i))
+
   def get_side_head_regions(self,side):
     head_regions = set()
     for i in range(self.puzzle_size):
