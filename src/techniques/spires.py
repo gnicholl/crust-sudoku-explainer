@@ -616,6 +616,29 @@ def is_valid_combo(combo, cell_cands):
   return _combo_fits(available,tuple(masks))
 
 
+def digit_mask(digits):
+  # the digits as a bitmask (bit d for digit d), as is_valid_combo uses them
+  mask = 0
+  for d in digits:
+    mask |= 1 << d
+  return mask
+
+
+def masks_fit_combo(available,cell_masks):
+  # is_valid_combo() with the combo (available) and the cells' candidates
+  # (cell_masks) as bitmasks already
+  if not cell_masks:
+    return True
+  masks = []
+  for mask in cell_masks:
+    mask &= available
+    if not mask:
+      return False
+    masks.append(mask)
+  masks.sort(key=int.bit_count)
+  return _combo_fits(available,tuple(masks))
+
+
 @functools.lru_cache(maxsize=1 << 16)
 def _combo_fits(available,masks):
   # is_valid_combo with bitmasks: can each cell (masks[k]: its digits) take a
@@ -1508,15 +1531,25 @@ class KillerCombosInBetweenSpires(Technique):
 
         # the digits of the cells in every sandwich: only up to max_n_combos
         if n_combos <= self.max_n_combos:
+          # Performance: the candidates of each sandwich's cells as bitmasks,
+          # made once instead of once per cell, digit and combo (see digit_fits)
+          sandwich_masks = [
+            ({cell: digit_mask(cands[cell]) for cell in in_between_cells},all_combos)
+            for in_between_cells,all_combos in sandwiches
+          ]
           for cell in sure_cells:
-            for d in sorted(cands[cell]):
-              if not any(
-                self.digit_fits(d,cell,in_between_cells,all_combos,cands)
-                for in_between_cells,all_combos in sandwiches
-              ):
-                puzzle.unset_candidate(*cell,d)
-                self.post_unset_candidate(*cell,d)
-                flag = True
+            # the digits of the cell that fit some combo of some sandwich
+            fitting = set()
+            for masks,all_combos in sandwich_masks:
+              other_masks = [mask for other,mask in masks.items() if other != cell]
+              for combo in all_combos:
+                for d in combo & cands[cell]:
+                  if d not in fitting and masks_fit_combo(digit_mask(combo) & ~(1 << d),other_masks):
+                    fitting.add(d)
+            for d in sorted(cands[cell] - fitting):
+              puzzle.unset_candidate(*cell,d)
+              self.post_unset_candidate(*cell,d)
+              flag = True
 
         # issue #120: the clues of the line, and the sandwich as a cage when
         # the heights are known (only one sandwich)
