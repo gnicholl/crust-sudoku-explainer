@@ -4,6 +4,7 @@ import numpy as np
 import builtins
 from src.techniques.headclasses import *
 from src.techniques.helpers import get_cells_within_n_steps
+from src.crustpuzzle.crustpuzzle import CELL_BIT, cells_to_mask, mask_to_cells
 from itertools import combinations
 
 
@@ -413,7 +414,6 @@ class SeenByAllPlaces(Technique):
 
   def check_tech(self,puzzle):
     n = puzzle.puzzle_size
-    peers = peers_among(puzzle, [(i,j) for i in range(n) for j in range(n)])
     houses = [("row " + str(i), [(i,j) for j in range(n)], None) for i in range(n)]
     houses += [("column " + str(j), [(i,j) for i in range(n)], None) for j in range(n)]
     houses += [
@@ -422,28 +422,59 @@ class SeenByAllPlaces(Technique):
     ]
     # Performance: the grid only changes right before returning, so the
     # numpy arrays are read once as lists (reading single entries of a numpy
-    # array is slow, and this loop reads every cell for every digit and house)
+    # array is slow, and this loop reads every cell for every digit and
+    # house). The cells are bitmasks (bit n*i+j, so their order is the order
+    # of sorted cells): the cells all places see are one AND per place
+    # instead of an intersection of sets.
     solution = puzzle.solution.tolist()
     candidates = puzzle.candidates.tolist()
+    grid = puzzle.region_grid.tolist()
+    all_cells = [(i,j) for i in range(n) for j in range(n)]
+    house_masks = [cells_to_mask(house) for _,house,_ in houses]
+    # the cells each cell sees (as in peers_among)
+    row_masks = [cells_to_mask((i,j) for j in range(n)) for i in range(n)]
+    col_masks = [cells_to_mask((i,j) for i in range(n)) for j in range(n)]
+    reg_masks = {}
+    for i,j in all_cells:
+      if grid[i][j] != 0:
+        reg_masks[grid[i][j]] = reg_masks.get(grid[i][j],0) | CELL_BIT[(i,j)]
+    peer_mask = {}
+    for i,j in all_cells:
+      seen = row_masks[i] | col_masks[j]
+      if grid[i][j] != 0:
+        seen |= reg_masks[grid[i][j]]
+      peer_mask[CELL_BIT[(i,j)]] = seen & ~CELL_BIT[(i,j)]
     for d in range(1,n+1):
-      for name, house, reg_id in houses:
-        if any(solution[i][j] == d for i,j in house):
+      # the cells that are d, and the unsolved cells that can still be d
+      # (as is_solved and is_candidate)
+      solved_d = 0
+      d_mask = 0
+      for i,j in all_cells:
+        if solution[i][j] == d:
+          solved_d |= CELL_BIT[(i,j)]
+        elif not solution[i][j] > 0 and candidates[i][j][d-1] == 1:
+          d_mask |= CELL_BIT[(i,j)]
+      for (name, house, reg_id), house_mask in zip(houses, house_masks):
+        if house_mask & solved_d:
           continue
-        # unsolved cells that can still be d (as is_solved and is_candidate)
-        places = [(i,j) for i,j in house if not solution[i][j] > 0 and candidates[i][j][d-1] == 1]
+        places_mask = house_mask & d_mask
         # (a single place is a hidden single, handled there)
-        if len(places) < 2:
+        if places_mask.bit_count() < 2:
           continue
-        common = set.intersection(*(peers[cell] for cell in places))
-        targets = sorted(
-          (i,j) for i,j in common
-          if not solution[i][j] > 0 and candidates[i][j][d-1] == 1
-        )
-        if not targets:
+        common = -1
+        rest = places_mask
+        while rest:
+          low = rest & -rest
+          rest ^= low
+          common &= peer_mask[low]
+        targets_mask = common & d_mask
+        if not targets_mask:
           continue
         # cheap checks first: the reach search is only needed for a possible elimination
         if reg_id is not None and not region_is_complete_for_digit(puzzle, reg_id, d):
           continue
+        places = [cell for cell in house if CELL_BIT[cell] & places_mask]
+        targets = sorted(mask_to_cells(targets_mask))
         for cell in targets:
           puzzle.unset_candidate(*cell,d)
           self.post_unset_candidate(*cell,d)
