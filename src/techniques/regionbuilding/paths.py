@@ -903,7 +903,7 @@ def cuts_off_subregions(puzzle,hyp_reg):
 def spire_too_tall(puzzle,hyp_reg):
   hyp_reg = set(hyp_reg)
   for side,i in puzzle.spires.keys():
-    side_coords = puzzle.get_side_coords(side,i)
+    side_coords = puzzle.side_coords(side,i)
     if side_coords[0] in hyp_reg:
       count = 0
       for cell in side_coords:

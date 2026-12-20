@@ -131,7 +131,7 @@ class LastCellInSum(Technique):
     for side,i in puzzle.spires.keys():
       thespire = puzzle.spires[(side,i)]
       theclue = thespire.get_clue()
-      thecoords = puzzle.get_side_coords(side,i)
+      thecoords = puzzle.side_coords(side,i)
       if thespire.is_known_height():
         n_cells = thespire.get_min()
         n_solved = sum([

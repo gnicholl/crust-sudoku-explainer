@@ -395,7 +395,7 @@ class CrustPuzzle:
   def get_side_head_regions(self,side):
     head_regions = set()
     for i in range(self.puzzle_size):
-      thecoords = self.get_side_coords(side,i)
+      thecoords = self.side_coords(side,i)
       if self.region_grid[thecoords[0]] > 0:
         head_regions.add(self.region_grid[thecoords[0]])
     return head_regions
@@ -404,7 +404,7 @@ class CrustPuzzle:
     return [
       (side,i)
       for i in range(self.puzzle_size)
-      if self.region_grid[self.get_side_coords(side,i)[0]]==reg_id
+      if self.region_grid[self.side_coords(side,i)[0]]==reg_id
       and self.get_clue(side,i)>0
     ]
     
@@ -475,7 +475,7 @@ class CrustPuzzle:
   
   def is_spire_solved(self,side,i):
     if self.is_known_length(side,i):
-      thecoords = self.get_side_coords(side,i)
+      thecoords = self.side_coords(side,i)
       for k in range(self.get_min(side,i)):
         if not self.is_solved(*thecoords[k]):
           return False
@@ -487,7 +487,7 @@ class CrustPuzzle:
     flag = False
     if self.get_clue(side,i)>0:
       thespire = self.spires[(side,i)]
-      thecoords = self.get_side_coords(side,i)
+      thecoords = self.side_coords(side,i)
       if thespire.min_len != self.get_min(side,i):
         thespire.set_min(self.get_min(side,i))
         flag = True
@@ -587,7 +587,7 @@ class CrustPuzzle:
   def get_solved_in_spire(self,side,i):
     return [
       self.solution[cell]
-      for cell in self.get_side_coords(side,i)[0:self.get_min(side,i)]
+      for cell in self.side_coords(side,i)[0:self.get_min(side,i)]
       if self.is_solved(*cell)
     ]
   
@@ -1114,7 +1114,7 @@ class CrustPuzzle:
     # check if any spires go beyond maximum height
     grid = self.region_grid.tolist()
     for side,i in self.spires.keys():
-      thecoords = self.get_side_coords(side,i)
+      thecoords = self.side_coords(side,i)
       n_in_reg = 0
       head_reg = grid[thecoords[0][0]][thecoords[0][1]]
       # region 0 means "no region yet", not a region the spire runs through
