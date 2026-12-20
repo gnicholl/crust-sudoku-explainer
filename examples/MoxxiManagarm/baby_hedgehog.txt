@@ -1,0 +1,8 @@
+title="Baby hedgehog"
+author="MoxxiManagarm"
+id="LBpN"
+top=[6,4,4,6]
+bottom=[4,6,6,4]
+left=[7,3,3,7]
+right=[3,7,7,3]
+given_borders=1

@@ -54,6 +54,9 @@ given_borders=[
   (row, column) and counted from 0 at the top left. `[(1,4), (1,5)]` is the edge
   between the 5th and 6th cell of the 2nd row, `[(1,3), (2,3)]` the edge below the
   4th cell of the 2nd row.
+  `given_borders=1` is short for the boxes of a classic sudoku (3×3 in a 9×9 puzzle,
+  2×2 in 4×4, 2×3 in 6×6, 2×4 in 8×8). The solver then starts with these boxes as
+  its finished regions and skips all region building.
 - `two_cell` (optional): constraints between two neighbouring cells, each written
   as `[op, cell1, cell2]` with the cells as (row, column) like in `given_borders`:
     - `'>'`: the digit in cell1 is greater than the digit in cell2

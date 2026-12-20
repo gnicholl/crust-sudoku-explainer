@@ -231,7 +231,8 @@
             <tr>
               <th scope="row"><code>given_borders</code></th>
               <td>optional: pairs of neighbouring cells with a region edge between them
-                <code>[[(0,2),(0,3)], …]</code></td>
+                <code>[[(0,2),(0,3)], …]</code>, or <code class="inline">1</code> for the boxes
+                of a classic sudoku (3×3 in 9×9) <code>given_borders=1</code></td>
             </tr>
             <tr>
               <th scope="row"><code>two_cell</code></th>
@@ -408,7 +409,7 @@
     return "by " + (info.author || NO_AUTHOR);
   }
 
-  // tags such as "size9", "givens", "borders", "gt" and "kropki" (see puzzle_tags in src/puzzleinput.py), shown as #size9
+  // tags such as "size9", "givens", "borders", "boxes", "gt" and "kropki" (see puzzle_tags in src/puzzleinput.py), shown as #size9
   function tagsOf(entry) {
     return Array.isArray(entry.tags) ? entry.tags : [];
   }

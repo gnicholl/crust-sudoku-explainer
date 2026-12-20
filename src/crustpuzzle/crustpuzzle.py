@@ -7,6 +7,8 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 from collections import deque
 
+from src.puzzleinput import standard_boxes as standard_box_cells
+
 
 # helpers ######################################################################
 
@@ -114,7 +116,7 @@ class PuzzleContradiction(Exception):
 # CrustPuzzle class ############################################################
 
 class CrustPuzzle:
-  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9,given_borders=[],two_cell=[],max_last_resorts=100):
+  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9,given_borders=[],standard_boxes=False,two_cell=[],max_last_resorts=100):
     
     # size of the puzzle
     self.puzzle_size = puzzle_size
@@ -243,6 +245,18 @@ class CrustPuzzle:
         if givens[i][j]>0:
           self.solve_digit(i,j,givens[i][j])
           
+    # issue #137: with given_borders=1 the regions are the boxes of a classic
+    # sudoku. They are set up here as complete regions, disconnected from each
+    # other and final, so no region building technique has anything to do.
+    if standard_boxes:
+      box_ids = []
+      for box in standard_box_cells(puzzle_size):
+        self.add_region(box)
+        box_ids.append(int(self.region_grid[box[0]]))
+      for reg1, reg2 in itertools.combinations(box_ids, 2):
+        self.disconnect_regions(reg1, reg2)
+      self.set_final_regions(box_ids)
+
     # initially, each cell is defined as its own region
     for i in range(puzzle_size):
       for j in range(puzzle_size):
