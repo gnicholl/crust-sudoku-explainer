@@ -496,10 +496,12 @@ class CrustPuzzle:
         thespire.set_max(self.get_max(side,i))
         flag = True
         
+      # Performance: compared with the kept list of each cell's candidates
+      # (_candidate_list), without copying it first
       for k in range(self.get_max(side,i)):
-        if set(self.get_candidate_digits(*thecoords[k])) != thespire.cell_candidates[k]:
+        if set(self._candidate_list(*thecoords[k])) != thespire.cell_candidates[k]:
           thespire.cell_candidates = [
-            set(self.get_candidate_digits(*thecoords[j]))
+            set(self._candidate_list(*thecoords[j]))
             for j in range(self.get_max(side,i))
           ]
           flag = True
@@ -529,6 +531,10 @@ class CrustPuzzle:
     # slow, so each cell's list is kept until one of its candidates is unset
     # (unset_candidate is the only place candidates change) or the array is
     # replaced (e.g. in quick_copy()). Returns a copy, so callers may change it.
+    return list(self._candidate_list(i,j))
+
+  def _candidate_list(self,i,j):
+    # get_candidate_digits() without the copy: the kept list, not to be changed
     if self._cand_cache_owner is not self.candidates:
       self._cand_cache = {}
       self._cand_cache_owner = self.candidates
@@ -537,7 +543,7 @@ class CrustPuzzle:
       # tolist() and a plain loop are faster than np.where
       digits = [d for d,is_cand in zip(ALL_DIGITS,self.candidates[i,j].tolist()) if is_cand]
       self._cand_cache[(i,j)] = digits
-    return list(digits)
+    return digits
   
   def solve_digit(self,i,j,d):
     n = self.puzzle_size
