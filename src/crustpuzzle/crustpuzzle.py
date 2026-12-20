@@ -1749,6 +1749,13 @@ class GrowthPathQueries:
     while stack:
       mask, frontier, blocked, remaining, distance = pop()
       todo = frontier & exact_mask[remaining]
+      missing = must & ~mask
+      if missing:
+        # Performance: a cell that completes the region has to bring the
+        # cells of must that are still missing, so it joins together with
+        # the first of them (it is in the same region, or it is that cell).
+        # The other cells would be skipped below anyway.
+        todo &= add_mask_by_bit[missing & -missing]
       while todo:
         low = todo & -todo
         todo ^= low
