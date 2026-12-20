@@ -88,6 +88,7 @@ def build_techniques(puzzle_size=9):
     classic.Swordfish(), # 5
     classic.NakedQuads(), # 5
     classic.HiddenSubsets(4,5), # 5 (hidden quads)
+    classic.NakedSubsets(5,5), # 5 (naked quints)
     classic.JigsawSwordfish(), # 5
     classic.FinnedXWing(), # 5
     classic.YWing(), # 5
@@ -126,6 +127,8 @@ def build_techniques(puzzle_size=9):
     classic.JigsawJellyfish(), # 7
     classic.JigsawJellyfishRegionGrowth(), # 7
     classic.LongXChain(), # 7
+    classic.NakedSubsets(6,7), # 7 (naked subsets of 6 cells)
+    classic.NakedSubsets(7,7), # 7 (naked subsets of 7 cells)
     fregs.Seeding2(), # 7
     spires.KillerCombosInSpire(7), # 7
     spires.KillerCombosInBetweenSpires(7), # 7

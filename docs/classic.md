@@ -32,6 +32,8 @@ I also give the python class associated with each one.
 	* the same as an x-wing with three rows (or columns) that each have the digit in exactly the same three columns (or rows). (The solver doesn't yet find swordfish where some rows have only two of the three places.)
 * naked quads (5): NakedQuads()
 	* four cells of a row, column or region with only four candidates between them: these four digits go there, so they are removed from the rest of the row, column or region. E.g. in Crust of Void III, R1C8, R2C8, R8C8 and R9C8 are all 6789, so R3C8-R7C8 are 1-5.
+* naked quints (5), naked subsets of 6 or 7 cells (7): NakedSubsets(5,5), NakedSubsets(6,7), NakedSubsets(7,7)
+	* the same as naked quads with more cells. In rows, columns and complete regions this is the other side of a hidden subset of the remaining cells (found first), but in a region that isn't complete yet it isn't: e.g. (issue #129, h4nv) a region of 8 cells in which R1C7, R3C7 and R4C7 (28 at the top of C7 with R2C7 = 9: 478 or 568) and R2C8, R2C9 (20 on the right of R2: 47 or 56) only have 4-8 between them. So R1C8 and R1C9, also in the region, can't be 4-8.
 * finned x-wing (5): FinnedXWing()
 	* an x-wing where one of the two base rows (or columns) has extra candidates outside the two cover columns (the fins). The digit is removed from cells in the cover columns that see every fin. Cells "see" each other if they share a row, a column or a region (as far as regions are known). Also covers "sashimi" x-wings.
 * y-wing (5): YWing()

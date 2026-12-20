@@ -1405,6 +1405,69 @@ class NakedQuads(Technique):
 
 
 
+
+# Naked Quints and bigger
+
+class NakedSubsets(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
+  # (issue #91) reads the candidates and the regions only
+  watches = ("n_candidate_changes","n_region_changes")
+
+  def __init__(self,size,difficulty):
+    # size: 5 or more cells (pairs to quads are NakedDoubles, NakedTriples, NakedQuads)
+    super().__init__(
+      message="Classic technique: naked subsets of " + str(size) + " cells",
+      difficulty=difficulty
+    )
+    self.size = size
+
+  def check_tech(self,puzzle):
+    # k cells of a row, column or region with only k candidates between them:
+    # those k digits go there and nowhere else in the row, column or region,
+    # as for naked quads. In rows, columns and complete regions this is the
+    # other side of a hidden subset of the remaining cells, which is found
+    # first; in a region that isn't complete yet it isn't (issue #129, h4nv):
+    # e.g. a region of 8 cells where R1C7, R3C7, R4C7 (28 at the top of C7
+    # with R2C7 = 9: 478 or 568) and R2C8, R2C9 (20 on the right of R2: 47 or
+    # 56) only have 4-8 between them: R1C8 and R1C9 can't be 4-8.
+    k = self.size
+    n = puzzle.puzzle_size
+    houses = [("row " + str(i), [(i,j) for j in range(n)]) for i in range(n)]
+    houses += [("column " + str(j), [(i,j) for i in range(n)]) for j in range(n)]
+    houses += [("region " + str(reg_id), sorted(puzzle.get_region_coords(reg_id))) for reg_id in puzzle.get_regions()]
+    for name,cells in houses:
+      cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in cells if not puzzle.is_solved(*cell)}
+      # with k free cells or fewer there is no other cell to remove digits from
+      if len(cands) <= k:
+        continue
+      free = [cell for cell in cands if 1 < len(cands[cell]) <= k]
+      for subset in itertools.combinations(free,k):
+        digits = set().union(*(cands[cell] for cell in subset))
+        if len(digits) != k:
+          continue
+        flag = False
+        for cell in cands:
+          if cell in subset:
+            continue
+          for d in sorted(digits & cands[cell]):
+            puzzle.unset_candidate(*cell,d)
+            self.post_unset_candidate(*cell,d)
+            flag = True
+        if flag:
+          self.message = (
+            "Classic technique: naked subset: in " + name + " the cells "
+            + ", ".join(str(cell) for cell in subset) + " only have the digits "
+            + format_digits(digits) + " between them"
+          )
+          # issue #120: the candidates of the subset
+          for d in digits:
+            self.mark_candidates(puzzle,subset,d)
+          return True
+    return False
+
+
 # Hidden Pairs / Triples / Quads
 
 HIDDEN_SUBSET_NAMES = {2: "pair", 3: "triple", 4: "quad"}
