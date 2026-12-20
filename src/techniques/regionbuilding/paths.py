@@ -719,15 +719,46 @@ def smother_region_table(puzzle):
   grid_key = puzzle.region_grid.tobytes()
   entry = cache.get("smother_region_table")
   if entry is None or entry[0] != grid_key:
+    neighbour_masks = reach_neighbour_masks(puzzle)
     table = []
     for reg_id in puzzle.get_regions():
       coords = puzzle.get_region_coords(reg_id)
       if len(coords) < puzzle.puzzle_size:
         reg_mask = cells_to_mask(coords)
-        table.append((reg_mask,len(coords),reg_mask | disconnected_from_reg_mask(puzzle,reg_id)))
+        needed = puzzle.puzzle_size - len(coords)
+        blocked = reg_mask | disconnected_from_reg_mask(puzzle,reg_id)
+        # the search without a path: whether the region reaches enough
+        # cells, and the cells it took (see smother_regions)
+        reaches,taken = smother_search(neighbour_masks,reg_mask,needed,blocked)
+        table.append((reg_mask,needed,blocked,reaches,taken))
     entry = (grid_key,table)
     cache["smother_region_table"] = entry
   return entry[1]
+
+
+def smother_search(neighbour_masks,reg_mask,needed,excluded):
+  # Grows the region reg_mask step by step into the cells that aren't
+  # excluded, until it has reached `needed` cells or can't grow any more.
+  # Returns (whether it reached them, the cells it took).
+  layer = reg_mask
+  taken = 0
+  count = 0
+  for _ in range(needed):
+    new = 0
+    while layer:
+      low = layer & -layer
+      layer ^= low
+      new |= neighbour_masks[low.bit_length() - 1]
+    new &= ~excluded
+    if not new:
+      break
+    excluded |= new
+    taken |= new
+    count += new.bit_count()
+    if count >= needed:
+      break
+    layer = new
+  return count >= needed,taken
 
 
 def smother_regions(puzzle,hyp_reg):
@@ -735,31 +766,22 @@ def smother_regions(puzzle,hyp_reg):
   # cells to grow to 9 once hyp_reg is a region.
   # Performance: this runs for every path that is checked, and for every
   # region, so the search is done with bitmasks and a table of the regions
-  # that is built once per puzzle state.
+  # that is built once per puzzle state. The table also holds the search of
+  # each region without the path: if the path has none of the cells that
+  # search took, the search with the path takes the same cells step by step
+  # (the path's cells are never among them), so its answer is known.
   hyp_mask = cells_to_mask(hyp_reg)
-  neighbour_masks = reach_neighbour_masks(puzzle)
-  for reg_mask,cur_len,blocked in smother_region_table(puzzle):
+  neighbour_masks = None
+  for reg_mask,needed,blocked,reaches,taken in smother_region_table(puzzle):
     if reg_mask & hyp_mask:
       continue
-    needed = puzzle.puzzle_size - cur_len
-    excluded = blocked | hyp_mask
-    layer = reg_mask
-    count = 0
-    for _ in range(needed):
-      new = 0
-      while layer:
-        low = layer & -layer
-        layer ^= low
-        new |= neighbour_masks[low.bit_length() - 1]
-      new &= ~excluded
-      if not new:
-        break
-      excluded |= new
-      count += new.bit_count()
-      if count >= needed:
-        break
-      layer = new
-    if count < needed:
+    if not taken & hyp_mask:
+      if not reaches:
+        return True
+      continue
+    if neighbour_masks is None:
+      neighbour_masks = reach_neighbour_masks(puzzle)
+    if not smother_search(neighbour_masks,reg_mask,needed,blocked | hyp_mask)[0]:
       return True
   return False
 ###################################################
