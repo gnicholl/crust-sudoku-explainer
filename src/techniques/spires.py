@@ -6,7 +6,7 @@ import itertools
 import builtins
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import PuzzleContradiction, CELL_BIT, cells_to_mask
-from src.techniques.helpers import spire_lengths_in_region, region_sum_cages, weighted_digit_combos, cage_assignments
+from src.techniques.helpers import spire_lengths_in_region, region_sum_cages, n_weighted_digit_combos, cage_assignments
 from src.techniques.helpers import region_min_sum_cages, min_sum_assignments, get_cells_within_n_steps, combo_fits_cage
 
 # helpers ######################################################################
@@ -2129,7 +2129,7 @@ class SpireOverlapSums(Technique):
         groups = {}
         for cell in cells:
           groups[weights[cell]] = groups.get(weights[cell],0) + 1
-        n_combos = len(weighted_digit_combos(sorted(groups.items()),target_sum,allowed_digits))
+        n_combos = n_weighted_digit_combos(sorted(groups.items()),target_sum,allowed_digits)
         if n_combos > self.max_n_combos:
           continue
         

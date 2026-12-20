@@ -1,5 +1,6 @@
 # Helpers shared by several technique modules.
 import itertools
+import functools
 from collections import deque
 from src.crustpuzzle.crustpuzzle import CELL_BIT
 
@@ -315,6 +316,16 @@ def weighted_digit_combos(groups,target_sum,allowed_digits):
       search(k+1,used | set(digits),rest - weight*sum(digits),picked + [frozenset(digits)])
   search(0,set(),target_sum,[])
   return combos
+
+
+@functools.lru_cache(maxsize=1 << 14)
+def _n_weighted_digit_combos(groups,target_sum,allowed_digits):
+  return len(weighted_digit_combos(groups,target_sum,allowed_digits))
+
+def n_weighted_digit_combos(groups,target_sum,allowed_digits):
+  # len(weighted_digit_combos()), kept for the same groups, sum and digits
+  # (SpireOverlapSums asks for the same few again and again)
+  return _n_weighted_digit_combos(tuple(groups),target_sum,frozenset(allowed_digits))
 
 
 # (cells, weights, candidates, sum, limit) -> cage_assignments(), shared by all
