@@ -862,18 +862,40 @@ def get_subregions(puzzle,reg_id):
     cache[key] = entry
   return entry[1]
 
+# (puzzle, n_region_changes, split regions) of the last split_regions() lookup
+_split_regions_cache = [None,None,None]
+
+def split_regions(puzzle):
+  # (reg_id, subregions) of the regions whose cells are more than one
+  # orthogonally connected group, in ascending order of reg_id.
+  # Performance: cuts_off_subregions runs for every path that is checked,
+  # and only these regions can be cut off, so they are kept until a region
+  # changes (every change of a region moves n_region_changes). The puzzle
+  # is compared too and kept referenced, as in valid_paths.
+  owner,count,result = _split_regions_cache
+  if owner is not puzzle or count != puzzle.n_region_changes:
+    result = []
+    for reg_id in puzzle.get_regions():
+      subregions = get_subregions(puzzle,reg_id)
+      if len(subregions) > 1:
+        result.append((reg_id,subregions))
+    _split_regions_cache[:] = [puzzle,puzzle.n_region_changes,result]
+  return result
+
 # asks whether 
 def cuts_off_subregions(puzzle,hyp_reg):
+  splits = split_regions(puzzle)
+  if not splits:
+    return False
   # get regions associated with hyp_reg
   avoid_regs = set()
   for cell in hyp_reg:
     if puzzle.region_grid[cell]>0:
       avoid_regs.add(puzzle.region_grid[cell])
   
-  for reg_id in puzzle.get_regions():
+  for reg_id,subregions in splits:
     if reg_id in avoid_regs:
       continue
-    subregions = get_subregions(puzzle,reg_id)
     for g1 in range(len(subregions)):
       for g2 in range(len(subregions)):
         if g2>g1:
