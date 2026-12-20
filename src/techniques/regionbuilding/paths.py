@@ -5,7 +5,7 @@ from operator import itemgetter
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import cells_to_mask, mask_to_cells, ALL_CELLS, SIDE_COORDS
 from src.techniques.regionbuilding.basic import grow_through
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments, reach_neighbour_masks
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments, reach_shift_masks, spread_mask
 
 # helpers ######################################################################
 
@@ -662,13 +662,13 @@ def region_causes_isolated_cells(puzzle,hyp_reg):
   # region, can't be split into full regions (its size isn't a multiple of 9)
   #
   # Performance: this runs for every path that is checked, so the groups are
-  # grown with bitmasks (see reach_neighbour_masks)
+  # grown with bitmasks (see reach_shift_masks)
   grid_masks = GRID_NEIGHBOUR_MASKS.get(puzzle.puzzle_size)
   if grid_masks is None:
     grid_masks = [cells_to_mask(puzzle.one_step_from(*cell)) for cell in ALL_CELLS]
     GRID_NEIGHBOUR_MASKS[puzzle.puzzle_size] = grid_masks
   
-  neighbour_masks = reach_neighbour_masks(puzzle)
+  right,left,down,up,n = reach_shift_masks(puzzle)
   blocked = cells_to_mask(hyp_reg)
   starts = 0
   for cell in hyp_reg:
@@ -677,11 +677,8 @@ def region_causes_isolated_cells(puzzle,hyp_reg):
   while starts:
     group = layer = starts & -starts
     while layer:
-      new = 0
-      while layer:
-        low = layer & -layer
-        layer ^= low
-        new |= neighbour_masks[low.bit_length() - 1]
+      # (spread_mask, written out)
+      new = ((layer & right) << 1) | ((layer & left) >> 1) | ((layer & down) << n) | ((layer & up) >> n)
       layer = new & ~blocked & ~group
       group |= layer
     if group.bit_count() % puzzle.puzzle_size != 0:
@@ -719,7 +716,7 @@ def smother_region_table(puzzle):
   grid_key = puzzle.region_grid.tobytes()
   entry = cache.get("smother_region_table")
   if entry is None or entry[0] != grid_key:
-    neighbour_masks = reach_neighbour_masks(puzzle)
+    shifts = reach_shift_masks(puzzle)
     table = []
     for reg_id in puzzle.get_regions():
       coords = puzzle.get_region_coords(reg_id)
@@ -729,26 +726,24 @@ def smother_region_table(puzzle):
         blocked = reg_mask | disconnected_from_reg_mask(puzzle,reg_id)
         # the search without a path: whether the region reaches enough
         # cells, and the cells it took (see smother_regions)
-        reaches,taken = smother_search(neighbour_masks,reg_mask,needed,blocked)
+        reaches,taken = smother_search(shifts,reg_mask,needed,blocked)
         table.append((reg_mask,needed,blocked,reaches,taken))
     entry = (grid_key,table)
     cache["smother_region_table"] = entry
   return entry[1]
 
 
-def smother_search(neighbour_masks,reg_mask,needed,excluded):
+def smother_search(shifts,reg_mask,needed,excluded):
   # Grows the region reg_mask step by step into the cells that aren't
   # excluded, until it has reached `needed` cells or can't grow any more.
   # Returns (whether it reached them, the cells it took).
+  right,left,down,up,n = shifts
   layer = reg_mask
   taken = 0
   count = 0
   for _ in range(needed):
-    new = 0
-    while layer:
-      low = layer & -layer
-      layer ^= low
-      new |= neighbour_masks[low.bit_length() - 1]
+    # (spread_mask, written out)
+    new = ((layer & right) << 1) | ((layer & left) >> 1) | ((layer & down) << n) | ((layer & up) >> n)
     new &= ~excluded
     if not new:
       break
@@ -771,7 +766,7 @@ def smother_regions(puzzle,hyp_reg):
   # search took, the search with the path takes the same cells step by step
   # (the path's cells are never among them), so its answer is known.
   hyp_mask = cells_to_mask(hyp_reg)
-  neighbour_masks = None
+  shifts = None
   for reg_mask,needed,blocked,reaches,taken in smother_region_table(puzzle):
     if reg_mask & hyp_mask:
       continue
@@ -779,9 +774,9 @@ def smother_regions(puzzle,hyp_reg):
       if not reaches:
         return True
       continue
-    if neighbour_masks is None:
-      neighbour_masks = reach_neighbour_masks(puzzle)
-    if not smother_search(neighbour_masks,reg_mask,needed,blocked | hyp_mask)[0]:
+    if shifts is None:
+      shifts = reach_shift_masks(puzzle)
+    if not smother_search(shifts,reg_mask,needed,blocked | hyp_mask)[0]:
       return True
   return False
 ###################################################
@@ -967,15 +962,14 @@ def disconnected_cell_masks(puzzle):
   return masks
 
 
-def grow_mask(start,allowed,neighbour_masks):
-  # the cells of allowed connected to start (cells within allowed only)
+def grow_mask(start,allowed,shifts):
+  # the cells of allowed connected to start (cells within allowed only),
+  # shifts: see reach_shift_masks
+  right,left,down,up,n = shifts
   group = layer = start & allowed
   while layer:
-    new = 0
-    while layer:
-      low = layer & -layer
-      layer ^= low
-      new |= neighbour_masks[low.bit_length() - 1]
+    # (spread_mask, written out)
+    new = ((layer & right) << 1) | ((layer & left) >> 1) | ((layer & down) << n) | ((layer & up) >> n)
     layer = new & allowed & ~group
     group |= layer
   return group
@@ -1011,7 +1005,7 @@ class EnclosedAreas(Technique):
     # another region: all of its cells join the region. Cells that join take
     # their whole region along.
     n = puzzle.puzzle_size
-    neighbour_masks = reach_neighbour_masks(puzzle)
+    shifts = reach_shift_masks(puzzle)
     region_masks = {R: cells_to_mask(puzzle.get_region_coords(R)) for R in puzzle.get_regions()}
     region_of_bit = [puzzle.region_grid[cell] for cell in ALL_CELLS]
     all_cells = (1 << (n*n)) - 1
@@ -1033,15 +1027,10 @@ class EnclosedAreas(Technique):
         return None
       # cut off groups next to the region
       outside = all_cells & ~region
-      next_to_region = 0
-      rest = region
-      while rest:
-        low = rest & -rest
-        rest ^= low
-        next_to_region |= neighbour_masks[low.bit_length() - 1]
+      next_to_region = spread_mask(region,shifts)
       starts = next_to_region & outside
       while starts:
-        group = grow_mask(starts & -starts,outside,neighbour_masks)
+        group = grow_mask(starts & -starts,outside,shifts)
         starts &= ~group
         if group.bit_count() < n:
           region |= group

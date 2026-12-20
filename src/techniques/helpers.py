@@ -36,24 +36,55 @@ def reach_neighbour_masks(puzzle):
   return masks
 
 
+
+def reach_shift_masks(puzzle):
+  # (right, left, down, up, n): the cells whose neighbour to the right
+  # (left, below, above) is in their reach_neighbour_masks, as bitmasks.
+  # Performance: the neighbours of all cells of a mask together are then
+  #   ((mask & right) << 1) | ((mask & left) >> 1)
+  #   | ((mask & down) << n) | ((mask & up) >> n)
+  # (see spread_mask), the same cells as the union of reach_neighbour_masks
+  # of each cell, with a few operations on the whole mask instead of one
+  # lookup per cell. Kept with the neighbour cache like those.
+  cache = puzzle._neigh_cache_for()
+  shifts = cache.get("reach_shift_masks")
+  if shifts is None:
+    n = puzzle.puzzle_size
+    right = left = down = up = 0
+    for k,mask in enumerate(reach_neighbour_masks(puzzle)):
+      i,j = divmod(k,n)
+      bit = 1 << k
+      if j < n-1 and mask >> (k+1) & 1:
+        right |= bit
+      if j > 0 and mask >> (k-1) & 1:
+        left |= bit
+      if i < n-1 and mask >> (k+n) & 1:
+        down |= bit
+      if i > 0 and mask >> (k-n) & 1:
+        up |= bit
+    shifts = cache["reach_shift_masks"] = (right,left,down,up,n)
+  return shifts
+
+
+def spread_mask(mask,shifts):
+  # the cells next to the cells of mask that they could still be connected
+  # to (see reach_shift_masks)
+  right,left,down,up,n = shifts
+  return ((mask & right) << 1) | ((mask & left) >> 1) | ((mask & down) << n) | ((mask & up) >> n)
+
 def reach_layer_masks(puzzle,reg_id,n):
   # The cells 1, 2, ..., n steps away from region reg_id, as bitmasks (one
   # per distance): the same cells as get_cells_n_steps_away(puzzle,reg_id,k)
   # for k = 1..n, with one search over bitmasks instead of n searches over
   # cells. (Bitmasks have no order: for callers that only look at which
   # cells there are, not at the order a set of them lists them in.)
-  neighbour_masks = reach_neighbour_masks(puzzle)
+  shifts = reach_shift_masks(puzzle)
   disconnected = disconnected_from_reg(puzzle,reg_id)
   layer = cells_to_mask(puzzle.get_region_coords(reg_id))
   excluded = layer | disconnected
   layers = []
   for _ in range(n):
-    reach = 0
-    while layer:
-      low = layer & -layer
-      layer ^= low
-      reach |= neighbour_masks[low.bit_length() - 1]
-    layer = reach & ~excluded
+    layer = spread_mask(layer,shifts) & ~excluded
     excluded |= layer
     layers.append(layer)
   return layers
