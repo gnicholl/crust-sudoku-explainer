@@ -1,8 +1,9 @@
 # Helpers shared by several technique modules.
 import itertools
+import numpy as np
 import functools
 from collections import deque
-from src.crustpuzzle.crustpuzzle import CELL_BIT, ALL_CELLS, cells_to_mask
+from src.crustpuzzle.crustpuzzle import CELL_BIT, cells_to_mask
 
 
 def disconnected_from_reg(puzzle,reg_id):
@@ -25,16 +26,7 @@ def reach_neighbour_masks(puzzle):
   # connected to, as in get_avail_neighs() + get_connected_neighs().
   # Kept with the puzzle's neighbour cache, which is cleared whenever a
   # connection changes.
-  cache = puzzle._neigh_cache_for()
-  masks = cache.get("reach_neighbour_masks")
-  if masks is None:
-    masks = [
-      cells_to_mask(puzzle.get_avail_neighs(*cell) | puzzle.get_connected_neighs(*cell))
-      for cell in ALL_CELLS
-    ]
-    cache["reach_neighbour_masks"] = masks
-  return masks
-
+  return _reach_tables(puzzle)[0]
 
 
 def reach_shift_masks(puzzle):
@@ -46,24 +38,51 @@ def reach_shift_masks(puzzle):
   # (see spread_mask), the same cells as the union of reach_neighbour_masks
   # of each cell, with a few operations on the whole mask instead of one
   # lookup per cell. Kept with the neighbour cache like those.
+  return _reach_tables(puzzle)[1]
+
+
+def _reach_tables(puzzle):
+  # (reach_neighbour_masks, reach_shift_masks), built together.
+  # Performance: the neighbour cache is cleared thousands of times while
+  # solving, so they are read off cell_connections with numpy in one go
+  # instead of from the neighbour sets of each cell. A neighbour is
+  # available (connection 0) or connected (1) unless it is disconnected
+  # (-1, the only other value).
   cache = puzzle._neigh_cache_for()
-  shifts = cache.get("reach_shift_masks")
-  if shifts is None:
+  tables = cache.get("reach_tables")
+  if tables is None:
     n = puzzle.puzzle_size
-    right = left = down = up = 0
-    for k,mask in enumerate(reach_neighbour_masks(puzzle)):
-      i,j = divmod(k,n)
+    conn = puzzle.cell_connections
+    I,J = np.indices((n,n))
+    # open_to[direction][i][j]: the neighbour of (i,j) in that direction can be reached
+    right = np.zeros((n,n),dtype=bool)
+    left = np.zeros((n,n),dtype=bool)
+    down = np.zeros((n,n),dtype=bool)
+    up = np.zeros((n,n),dtype=bool)
+    right[:,:-1] = conn[I[:,:-1],J[:,:-1],I[:,:-1],J[:,:-1]+1] != -1
+    left[:,1:] = conn[I[:,1:],J[:,1:],I[:,1:],J[:,1:]-1] != -1
+    down[:-1,:] = conn[I[:-1,:],J[:-1,:],I[:-1,:]+1,J[:-1,:]] != -1
+    up[1:,:] = conn[I[1:,:],J[1:,:],I[1:,:]-1,J[1:,:]] != -1
+    masks = []
+    shift_masks = [0,0,0,0]
+    for k,(r,l,d,u) in enumerate(zip(right.ravel().tolist(),left.ravel().tolist(),down.ravel().tolist(),up.ravel().tolist())):
+      mask = 0
       bit = 1 << k
-      if j < n-1 and mask >> (k+1) & 1:
-        right |= bit
-      if j > 0 and mask >> (k-1) & 1:
-        left |= bit
-      if i < n-1 and mask >> (k+n) & 1:
-        down |= bit
-      if i > 0 and mask >> (k-n) & 1:
-        up |= bit
-    shifts = cache["reach_shift_masks"] = (right,left,down,up,n)
-  return shifts
+      if r:
+        mask |= bit << 1
+        shift_masks[0] |= bit
+      if l:
+        mask |= bit >> 1
+        shift_masks[1] |= bit
+      if d:
+        mask |= bit << n
+        shift_masks[2] |= bit
+      if u:
+        mask |= bit >> n
+        shift_masks[3] |= bit
+      masks.append(mask)
+    tables = cache["reach_tables"] = (masks,tuple(shift_masks) + (n,))
+  return tables
 
 
 def spread_mask(mask,shifts):
