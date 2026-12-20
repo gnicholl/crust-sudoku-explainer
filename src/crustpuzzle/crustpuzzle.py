@@ -718,12 +718,9 @@ class CrustPuzzle:
         for c1 in self.regions[head_reg]:
           for c2 in self.regions[head_reg]:
             self.set_connected(*c1,*c2)
-        for other_reg in self.get_regions():
-          if other_reg != head_reg:
-            for c in self.regions[head_reg]:
-              if self.is_disconnected_from_reg(c,other_reg):
-                self.disconnect_regions(head_reg+1,other_reg)
-                break
+        # (head_reg is an index here, not the id head_reg+1: this skips the
+        # region with id head_reg and checks the region itself; kept as it was)
+        self._disconnect_like_its_cells(head_reg+1,skip=head_reg)
           
         # new_coords = self.regions[head_reg] - orig_coords
         # if new_coords:
@@ -741,15 +738,29 @@ class CrustPuzzle:
     for c1 in coords:
       for c2 in coords:
         self.set_connected(*c1,*c2)
-    for other_reg in self.get_regions():
-      if other_reg != len(self.regions):
-        for c in coords:
-          if self.is_disconnected_from_reg(c,other_reg):
-            self.disconnect_regions(len(self.regions),other_reg)
-            break
+    self._disconnect_like_its_cells(len(self.regions),skip=len(self.regions))
     #self.growth_paths.append(self.get_growth_paths(len(self.regions)))
     
         
+  def _disconnect_like_its_cells(self,reg_id,skip):
+    # disconnect region reg_id from every region (but skip) that one of its
+    # cells is disconnected from, in the order of get_regions()
+    # Performance: this was one is_disconnected_from_reg() per cell of reg_id
+    # and other region (add_region runs for every starting spire of every
+    # trial copy). Now each other region's cells are checked against a mask of
+    # reg_id's cells. disconnect_regions() only adds pairs between reg_id and
+    # the region it disconnects, so it doesn't change the answer for the
+    # regions after it.
+    n = self.puzzle_size
+    masks = self.disconnected_masks()
+    reg_mask = cells_to_mask(self.regions[reg_id-1])
+    for other_reg in self.get_regions():
+      if other_reg != skip:
+        for i,j in self.regions[other_reg-1]:
+          if masks[n*i + j] & reg_mask:
+            self.disconnect_regions(reg_id,other_reg)
+            break
+    
   def del_last_reg(self):
     self.n_region_changes += 1
     coords = self.regions[len(self.regions)-1]
