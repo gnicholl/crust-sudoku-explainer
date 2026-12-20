@@ -296,43 +296,54 @@ class LockedSets(Technique):
   def check_tech(self,puzzle):
     flag = False
     n = puzzle.puzzle_size
+    # Performance: the numpy arrays are read once as lists (reading single
+    # entries is slow). Only candidates change in here: each removal is made
+    # in the list as well, so later rows, columns and regions see it, as
+    # they did when they read the array.
+    cand = puzzle.candidates.tolist()
+    solution = puzzle.solution.tolist()
+    region_grid = puzzle.region_grid.tolist()
+    def unset(cell,d):
+      puzzle.unset_candidate(*cell,d)
+      cand[cell[0]][cell[1]][d-1] = 0
+      self.post_unset_candidate(*cell,d)
     
     # by row
     for i in range(n):
+      solved_in_row = {d for d in solution[i] if d > 0}
       for d in range(1,n+1):
-        if d not in puzzle.get_solved_in_row(i):
+        if d not in solved_in_row:
           in_regs = set()
           for j in range(n):
-            if puzzle.is_candidate(i,j,d):
-              in_regs.add(puzzle.region_grid[i,j])
+            if cand[i][j][d-1] == 1:
+              in_regs.add(region_grid[i][j])
           if 0 not in in_regs:
             if len(in_regs)==1:
               reg = list(in_regs)[0]
               for cell in puzzle.get_region_coords(reg):
                 if cell[0]!=i:
-                  if puzzle.is_candidate(*cell,d):
-                    puzzle.unset_candidate(*cell,d)
-                    self.post_unset_candidate(*cell,d)
+                  if cand[cell[0]][cell[1]][d-1] == 1:
+                    unset(cell,d)
                     flag = True
                     # issue #120: the locked candidates
                     self.mark_candidates(puzzle,[(i,j) for j in range(n)],d)
                     
     # by column
     for j in range(n):
+      solved_in_col = {solution[i][j] for i in range(n) if solution[i][j] > 0}
       for d in range(1,n+1):
-        if d not in puzzle.get_solved_in_col(j):
+        if d not in solved_in_col:
           in_regs = set()
           for i in range(n):
-            if puzzle.is_candidate(i,j,d):
-              in_regs.add(puzzle.region_grid[i,j])
+            if cand[i][j][d-1] == 1:
+              in_regs.add(region_grid[i][j])
           if 0 not in in_regs:
             if len(in_regs)==1:
               reg = list(in_regs)[0]
               for cell in puzzle.get_region_coords(reg):
                 if cell[1]!=j:
-                  if puzzle.is_candidate(*cell,d):
-                    puzzle.unset_candidate(*cell,d)
-                    self.post_unset_candidate(*cell,d)
+                  if cand[cell[0]][cell[1]][d-1] == 1:
+                    unset(cell,d)
                     flag = True
                     # issue #120: the locked candidates
                     self.mark_candidates(puzzle,[(i,j) for i in range(n)],d)
@@ -340,31 +351,30 @@ class LockedSets(Technique):
     # by region
     for reg_id in puzzle.get_regions():
       if puzzle.is_complete_region(reg_id):
+        solved_in_region = {solution[r][c] for r,c in puzzle.get_region_coords(reg_id) if solution[r][c] > 0}
         for d in range(1,n+1):
-          if d not in puzzle.get_solved_in_region(reg_id):
+          if d not in solved_in_region:
             in_rows = set()
             in_cols = set()
             for cell in puzzle.get_region_coords(reg_id):
-              if puzzle.candidates[cell][d-1]:
+              if cand[cell[0]][cell[1]][d-1]:
                 in_rows.add(cell[0])
                 in_cols.add(cell[1])
             if len(in_rows)==1:
               r = list(in_rows)[0]
               for c in range(n):
-                if puzzle.region_grid[r,c]!=reg_id:
-                  if puzzle.is_candidate(r,c,d):
-                    puzzle.unset_candidate(r,c,d)
-                    self.post_unset_candidate(r,c,d)
+                if region_grid[r][c]!=reg_id:
+                  if cand[r][c][d-1] == 1:
+                    unset((r,c),d)
                     flag = True
                     # issue #120: the locked candidates
                     self.mark_candidates(puzzle,puzzle.get_region_coords(reg_id),d)
             if len(in_cols)==1:
               c = list(in_cols)[0]
               for r in range(n):
-                if puzzle.region_grid[r,c]!=reg_id:
-                  if puzzle.is_candidate(r,c,d):
-                    puzzle.unset_candidate(r,c,d)
-                    self.post_unset_candidate(r,c,d)
+                if region_grid[r][c]!=reg_id:
+                  if cand[r][c][d-1] == 1:
+                    unset((r,c),d)
                     flag = True
                     # issue #120: the locked candidates
                     self.mark_candidates(puzzle,puzzle.get_region_coords(reg_id),d)

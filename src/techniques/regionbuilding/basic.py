@@ -306,6 +306,9 @@ class OnlyDigitInReach(Technique):
     
   def check_tech(self,puzzle):
     n = puzzle.puzzle_size
+    # Performance: the candidates are read once as a list (reading single
+    # entries of the numpy array is slow); nothing changes before returning
+    cand = puzzle.candidates.tolist()
     
     for reg_id in puzzle.get_regions():
       # a complete region has all digits and can't grow (issue #120)
@@ -314,8 +317,8 @@ class OnlyDigitInReach(Technique):
       
       # determine if any digits missing from region
       cur_digs = set()
-      for coord in puzzle.get_region_coords(reg_id):
-        cur_digs = cur_digs.union(set(np.where(puzzle.candidates[coord])[0]+1))
+      for r,c in puzzle.get_region_coords(reg_id):
+        cur_digs.update(d+1 for d,is_cand in enumerate(cand[r][c]) if is_cand)
         if len(cur_digs)==n:
           break
       
@@ -325,10 +328,13 @@ class OnlyDigitInReach(Technique):
         cur_len = len(puzzle.get_region_coords(reg_id))
         reachable_cells = get_cells_within_n_steps(puzzle,reg_id,n-cur_len)
         for d in missing_digs:
-          cells_with_d = set()
+          # (only whether there is exactly one such cell matters: stop at two)
+          cells_with_d = []
           for cell in reachable_cells:
-            if puzzle.candidates[cell][d-1]:
-              cells_with_d.add(cell)
+            if cand[cell[0]][cell[1]][d-1]:
+              cells_with_d.append(cell)
+              if len(cells_with_d) > 1:
+                break
           if len(cells_with_d)==1:
             new_cell = list(cells_with_d)[0]
             if puzzle.region_grid[new_cell]==0:
