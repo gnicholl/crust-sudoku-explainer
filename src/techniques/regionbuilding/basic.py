@@ -1,8 +1,8 @@
 
 import numpy as np
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups
-from src.crustpuzzle.crustpuzzle import mask_to_cells
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, reach_layer_masks
+from src.crustpuzzle.crustpuzzle import mask_to_cells, ALL_CELLS
 
 ### HELPERS ####################################################################
 
@@ -159,11 +159,13 @@ class OneWayOut2(Technique):
     for reg_id in puzzle.get_regions():
       cur_ncells = len(puzzle.get_region_coords(reg_id))
       if cur_ncells<=(n-2):
-        grow1_cells = get_cells_n_steps_away(puzzle,reg_id,1,{})
-        grow2_cells = get_cells_n_steps_away(puzzle,reg_id,2,{})
-        if (len(grow1_cells) + cur_ncells) < n:
-          if len(grow2_cells)==1:
-            new_cell = list(grow2_cells)[0]
+        # (one search for both distances, as bitmasks: only their number of
+        # cells is needed, and the cells themselves once there is one way out)
+        grow1_mask,grow2_mask = reach_layer_masks(puzzle,reg_id,2)
+        if (grow1_mask.bit_count() + cur_ncells) < n:
+          if grow2_mask.bit_count()==1:
+            grow1_cells = mask_to_cells(grow1_mask)
+            new_cell = ALL_CELLS[grow2_mask.bit_length() - 1]
             if puzzle.region_grid[new_cell]==0:
               puzzle.add_to_region(reg_id,new_cell)
               self.post_add_to_region(reg_id,new_cell)
@@ -429,7 +431,7 @@ class Surrounded(Technique):
     # (a complete region can't be combined with another one, issue #120)
     if puzzle.is_complete_region(reg_id):
       return None
-    grow1_cells = get_cells_n_steps_away(puzzle,reg_id,1,{})
+    grow1_cells = mask_to_cells(reach_layer_masks(puzzle,reg_id,1)[0])
     all_regs = set([puzzle.region_grid[cell] for cell in grow1_cells])
     if len(all_regs)==1 and 0 not in all_regs:
       return list(all_regs)[0]

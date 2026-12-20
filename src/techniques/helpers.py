@@ -2,7 +2,7 @@
 import itertools
 import functools
 from collections import deque
-from src.crustpuzzle.crustpuzzle import CELL_BIT
+from src.crustpuzzle.crustpuzzle import CELL_BIT, ALL_CELLS, cells_to_mask
 
 
 def disconnected_from_reg(puzzle,reg_id):
@@ -18,6 +18,45 @@ def disconnected_from_reg(puzzle,reg_id):
   for i,j in puzzle.get_region_coords(reg_id):
     mask |= masks[n*i + j]
   return mask
+
+
+def reach_neighbour_masks(puzzle):
+  # bitmask of the neighbours each cell (by bit index) could still be
+  # connected to, as in get_avail_neighs() + get_connected_neighs().
+  # Kept with the puzzle's neighbour cache, which is cleared whenever a
+  # connection changes.
+  cache = puzzle._neigh_cache_for()
+  masks = cache.get("reach_neighbour_masks")
+  if masks is None:
+    masks = [
+      cells_to_mask(puzzle.get_avail_neighs(*cell) | puzzle.get_connected_neighs(*cell))
+      for cell in ALL_CELLS
+    ]
+    cache["reach_neighbour_masks"] = masks
+  return masks
+
+
+def reach_layer_masks(puzzle,reg_id,n):
+  # The cells 1, 2, ..., n steps away from region reg_id, as bitmasks (one
+  # per distance): the same cells as get_cells_n_steps_away(puzzle,reg_id,k)
+  # for k = 1..n, with one search over bitmasks instead of n searches over
+  # cells. (Bitmasks have no order: for callers that only look at which
+  # cells there are, not at the order a set of them lists them in.)
+  neighbour_masks = reach_neighbour_masks(puzzle)
+  disconnected = disconnected_from_reg(puzzle,reg_id)
+  layer = cells_to_mask(puzzle.get_region_coords(reg_id))
+  excluded = layer | disconnected
+  layers = []
+  for _ in range(n):
+    reach = 0
+    while layer:
+      low = layer & -layer
+      layer ^= low
+      reach |= neighbour_masks[low.bit_length() - 1]
+    layer = reach & ~excluded
+    excluded |= layer
+    layers.append(layer)
+  return layers
 
 
 def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):

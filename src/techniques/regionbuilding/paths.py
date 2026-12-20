@@ -5,7 +5,7 @@ from operator import itemgetter
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import cells_to_mask, mask_to_cells, ALL_CELLS, SIDE_COORDS
 from src.techniques.regionbuilding.basic import grow_through
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments, reach_neighbour_masks
 
 # helpers ######################################################################
 
@@ -688,22 +688,6 @@ def region_causes_isolated_cells(puzzle,hyp_reg):
       return True
     starts &= ~group
   return False
-
-
-def reach_neighbour_masks(puzzle):
-  # bitmask of the neighbours each cell (by bit index) could still be
-  # connected to, as in get_avail_neighs() + get_connected_neighs().
-  # Kept with the puzzle's neighbour cache, which is cleared whenever a
-  # connection changes.
-  cache = puzzle._neigh_cache_for()
-  masks = cache.get("reach_neighbour_masks")
-  if masks is None:
-    masks = [
-      cells_to_mask(puzzle.get_avail_neighs(*cell) | puzzle.get_connected_neighs(*cell))
-      for cell in ALL_CELLS
-    ]
-    cache["reach_neighbour_masks"] = masks
-  return masks
 
 
 def disconnected_from_reg_mask(puzzle,reg_id):
