@@ -24,11 +24,17 @@ class NakedSingles(Technique):
   def check_tech(self,puzzle):
     flag=False
     n = puzzle.puzzle_size
+    # Performance: the solution is read once as a list and the candidates
+    # from the puzzle's kept lists (reading single entries of the numpy
+    # arrays is slow). Solving a cell changes only that cell's solution, and
+    # the kept lists of the other cells follow their unset candidates.
+    solution = puzzle.solution.tolist()
     for i in range(n):
       for j in range(n):
-        if not puzzle.is_solved(i,j):
-          if builtins.sum(puzzle.candidates[i,j])==1:
-            d = np.where(puzzle.candidates[i,j])[0][0] + 1
+        if not solution[i][j] > 0:
+          digits = puzzle._candidate_list(i,j)
+          if len(digits)==1:
+            d = digits[0]
             puzzle.solve_digit(i,j,d)
             self.post_solved(i,j,d)
             flag = True
@@ -470,34 +476,37 @@ class HiddenSingles(Technique):
     # (cell, digit) of every hidden single in a row, column or complete region
     n = puzzle.puzzle_size
     found = []
+    # Performance: the arrays are read once as lists (reading single entries
+    # of numpy arrays is slow); nothing changes while the singles are found
+    cand = puzzle.candidates.tolist()
+    solution = puzzle.solution.tolist()
 
     # by row
     for r in range(n):
-      d_count = sum(puzzle.candidates[r,])
-      d_solved = puzzle.get_solved_in_row(r)
+      d_solved = {d for d in solution[r] if d > 0}
       for d in range(1,n+1):
         if d not in d_solved:
-          if d_count[d-1]==1:
-            c = np.where(puzzle.candidates[r,:,d-1])[0][0]
-            found.append(((r,c),d))
+          cols = [c for c in range(n) if cand[r][c][d-1]]
+          if len(cols)==1:
+            found.append(((r,cols[0]),d))
 
     # by col
     for c in range(n):
-      d_count = sum(puzzle.candidates[:,c])
-      d_solved = puzzle.get_solved_in_col(c)
+      d_solved = {solution[r][c] for r in range(n) if solution[r][c] > 0}
       for d in range(1,n+1):
         if d not in d_solved:
-          if d_count[d-1]==1:
-            r = np.where(puzzle.candidates[:,c,d-1])[0][0]
-            found.append(((r,c),d))
+          rows = [r for r in range(n) if cand[r][c][d-1]]
+          if len(rows)==1:
+            found.append(((rows[0],c),d))
 
     # by region
     for reg_id in puzzle.get_regions():
       if puzzle.is_complete_region(reg_id):
-        d_solved = puzzle.get_solved_in_region(reg_id)
+        coords = puzzle.get_region_coords(reg_id)
+        d_solved = {solution[i][j] for i,j in coords if solution[i][j] > 0}
         for d in range(1,n+1):
           if d not in d_solved:
-            cells = [cell for cell in puzzle.get_region_coords(reg_id) if puzzle.is_candidate(*cell,d)]
+            cells = [(i,j) for i,j in coords if cand[i][j][d-1]==1]
             if len(cells)==1:
               found.append((cells[0],d))
 
