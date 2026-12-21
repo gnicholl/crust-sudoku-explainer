@@ -2395,6 +2395,120 @@ class BlindSpotMax(Technique):
 
 
 
+def region_min_sum_outside(puzzle,reg_id,line_cells):
+  # A lower bound for the sum of the region's cells outside these cells:
+  # looking from one side, its spires with a known height whose cells are
+  # all in the region and outside the line count with their clues, its other
+  # cells with their smallest digit. (The region can only get more cells,
+  # which only adds to the sum.) The best side counts.
+  n = puzzle.puzzle_size
+  coords = set(puzzle.get_region_coords(reg_id))
+  outside = coords - set(line_cells)
+  digit = {}
+  for cell in outside:
+    if puzzle.is_solved(*cell):
+      digit[cell] = int(puzzle.solution[cell])
+    else:
+      digit[cell] = min(puzzle.get_candidate_digits(*cell))
+  best = sum(digit.values())
+  for side in ["top","bottom","left","right"]:
+    total = 0
+    covered = set()
+    for i in range(n):
+      clue = puzzle.get_clue(side,i)
+      if clue <= 0:
+        continue
+      height = puzzle.get_min(side,i)
+      if height != puzzle.get_max(side,i):
+        continue
+      cells = set(puzzle.side_coords(side,i)[:height])
+      if cells <= outside:
+        total += clue
+        covered |= cells
+    total += sum(d for cell,d in digit.items() if cell not in covered)
+    best = max(best,total)
+  return best
+
+
+class ThirdRegionInLine(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
+  def __init__(self):
+    super().__init__(
+      message="Third Region in Line: the spire and the region at the other end of its line can't sum to 45, so a third region has cells in the line",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    # Issue #146 (Hanson, Toddler Crust): a row with a spire from one side
+    # and a region at the other end. The line's cells are the spire's (its
+    # clue), the region's (at most 45 minus what its cells outside the line
+    # sum to at least, see region_min_sum_outside) and those of other regions.
+    # If the first two can't make 45, a third region has cells in the line.
+    # If only one region can be that third region (a cell of it, or a single
+    # cell whose only other neighbouring region it is), it is neither the
+    # spire's region nor the region at the other end.
+    # E.g. 5x5, 7 on the right of R1 (R1C4-5) and a region R1C1 + R2C1 +
+    # R3C1-2 with the 7 on the left of R3 (R3C1-2): it has at most
+    # 15 - 7 - 1 = 7 in R1, and 7 + 7 < 15. Between them are R1C2 and R1C3,
+    # which can only be in the region of the 7 at the top of C3 (R1C3, R2C2,
+    # R2C3): it is disconnected from the 7 on the right of R1.
+    flag = False
+    n = puzzle.puzzle_size
+    for side in ["top","bottom","left","right"]:
+      for i in range(n):
+        clue = puzzle.get_clue(side,i)
+        if clue <= 0:
+          continue
+        line = puzzle.side_coords(side,i)
+        R_spire = int(puzzle.region_grid[line[0]])
+        R_end = int(puzzle.region_grid[line[-1]])
+        if R_end == R_spire or len(puzzle.get_region_coords(R_end)) < 2:
+          continue
+        max_end = puzzle.house_sum - region_min_sum_outside(puzzle,R_end,line)
+        if clue + max_end >= puzzle.house_sum:
+          continue
+
+        # the regions that can be the third one
+        third = set()
+        for cell in line:
+          R = int(puzzle.region_grid[cell])
+          if R in (R_spire,R_end):
+            continue
+          if len(puzzle.get_region_coords(R)) > 1:
+            third.add(R)
+            continue
+          # a single cell joins a neighbouring region, or a new region with
+          # free cells: if it has a free neighbour, any region can be it
+          owners = set()
+          for neigh in puzzle.get_avail_neighs(*cell):
+            R2 = int(puzzle.region_grid[neigh])
+            if len(puzzle.get_region_coords(R2)) == 1:
+              owners = None
+              break
+            owners.add(R2)
+          if owners is None:
+            third = None
+            break
+          third |= owners - {R_spire,R_end}
+        if third is None or len(third) != 1:
+          continue
+
+        D = third.pop()
+        n_changes = len(self.last_changes)
+        for R in (R_spire,R_end):
+          if R not in puzzle.get_disconnected_regions(D):
+            puzzle.disconnect_regions(D,R)
+            self.post_disconnect_regions(D,R)
+            flag = True
+        if len(self.last_changes) > n_changes:
+          # issue #120: the spire's clue and the region at the other end
+          self.mark_clue(side,i)
+          self.mark_cage(puzzle.get_region_coords(R_end))
+    return flag
+
+
 # class SmotheredRegion(Technique):
 #   def __init__(self):
 #     super().__init__(
