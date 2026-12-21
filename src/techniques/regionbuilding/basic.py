@@ -295,6 +295,68 @@ class SharedDigits2(Technique):
     return False  
 ################################################################################
 
+### CLUE SUMS ##################################################################
+SIDES = ("top","bottom","left","right")
+
+class CluesExceedHouseSum(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
+  def __init__(self):
+    super().__init__(
+      message="Clues exceed 45: regions whose spires from one side sum to more than 45 must be disconnected",
+      difficulty=3
+    )
+
+  # reads the regions and the disconnections (the clues don't change)
+  watches = ("n_region_changes",)
+
+  def check_tech(self,puzzle):
+    # Issue #143: the spires from one side that start in a region lie in
+    # different lines, so they share no cell, and each runs until its line
+    # leaves the region. So their clues sum to at most 45 (the house total).
+    # Two regions whose spires from one side sum to more than that together
+    # can't be one region: e.g. the 12, 24 and 2 at the bottom of a region
+    # with R9C7-9 and the 8 at the bottom of R9C6 (12+24+2+8 = 46).
+    # Path checking finds this too, but only at the end of its difficulty.
+    n = puzzle.puzzle_size
+    # region -> side -> [(i, clue)] of the spires starting in it
+    heads = {}
+    for side in SIDES:
+      for i in range(n):
+        clue = puzzle.get_clue(side,i)
+        if clue > 0:
+          R = int(puzzle.region_grid[puzzle.side_coords(side,i)[0]])
+          heads.setdefault(R,{}).setdefault(side,[]).append((i,clue))
+    sums = {
+      R: {side: sum(clue for i,clue in spires) for side,spires in by_side.items()}
+      for R,by_side in heads.items()
+    }
+
+    flag = False
+    regions = sorted(heads)
+    for R1 in regions:
+      # only the pairs (R1,R2) are disconnected below, so this stays up to date for R1
+      disconnected = set(puzzle.get_disconnected_regions(R1))
+      for R2 in regions:
+        if R2 <= R1 or R2 in disconnected:
+          continue
+        too_big = [
+          side for side in SIDES
+          if sums[R1].get(side,0) + sums[R2].get(side,0) > puzzle.house_sum
+        ]
+        if too_big:
+          puzzle.disconnect_regions(R1,R2)
+          self.post_disconnect_regions(R1,R2)
+          flag = True
+          # issue #120: the clues that sum to more than 45
+          for side in too_big:
+            for R in (R1,R2):
+              for i,clue in heads[R].get(side,()):
+                self.mark_clue(side,i)
+    return flag
+################################################################################
+
 ### REACHABLE DIGITS ###########################################################
 class OnlyDigitInReach(Technique):
   # issue #120: nothing to do once all regions are found

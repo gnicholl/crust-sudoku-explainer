@@ -31,6 +31,10 @@ So whenever you see "region" you can typically assume it also applies to a singl
 	* two regions with the same solved digits cannot be connected.
 * Shared Digits II (3)
 	* a cell whose candidates are all solved in a region cannot be connected to that region
+* Clues Exceed 45 (3)
+	* the spires from one side that start in a region lie in different lines and each runs until its line leaves the region, so their clues sum to at most 45. Two regions (or cells) whose spires from one side sum to more than 45 together cannot be connected.
+	* e.g. (issue #143) a region with R9C7-9 and the clues 12, 24 and 2 below them can't take in R9C6 with the 8 below it: 12 + 24 + 2 + 8 = 46.
+	* Path Checking finds this too, but it comes last in its difficulty, so the border was drawn much later than a human would draw it.
 * One Way Out II (3)
 	* This one looks two steps away. I.e. regardless of whether a cell is connected to any or all of its available neighbours, it will always have to be connected to a cell two steps away (otherwise there would be less than 9 cells in a region).
 * Surrounded II (3)
