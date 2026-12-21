@@ -704,11 +704,24 @@ class JigsawGrid:
     self.solution = puzzle.solution.tolist()
     self.cand = puzzle.candidates.tolist()
     self.region_grid = puzzle.region_grid.tolist()
-    self.final_regions = [int(r) for r in puzzle.final_regions]
-    final_set = set(self.final_regions)
+    self.reg_options = {}
+    if not puzzle.final_regions:
+      # Issue #144: before the final regions are known, a cell's region is
+      # the one it is in now. Regions can still merge, but a cell never
+      # leaves its region, so the columns as base still work (see
+      # JigsawFish). The regions as base need all the cells a region can
+      # still take in: only complete regions can be a base.
+      self.regions = [int(r) for r in puzzle.get_regions()]
+      self.base_regions = {int(r) for r in puzzle.get_completed_regions()}
+      for i in range(n):
+        for j in range(n):
+          self.reg_options[(i,j)] = {self.region_grid[i][j]}
+      return
+    self.regions = [int(r) for r in puzzle.final_regions]
+    final_set = set(self.regions)
+    self.base_regions = final_set
     region_candidates = puzzle.region_candidates.tolist()
     # cell -> final regions the cell belongs to, or can still end up in
-    self.reg_options = {}
     for i in range(n):
       for j in range(n):
         reg_id = self.region_grid[i][j]
@@ -716,7 +729,7 @@ class JigsawGrid:
           self.reg_options[(i,j)] = {reg_id}
         else:
           self.reg_options[(i,j)] = {
-            self.final_regions[k] for k in range(n) if region_candidates[i][j][k]
+            self.regions[k] for k in range(n) if region_candidates[i][j][k]
           }
 
 
@@ -737,7 +750,9 @@ class JigsawFishState:
     self.solved_cells = [(i,j) for i,j in all_cells if solution[i][j] == d]
     self.reg_of = {c: grid.reg_options[c] for c in self.d_cells + self.solved_cells}
     solved_regions = {grid.region_grid[i][j] for i,j in self.solved_cells}
-    self.open_regions = [r for r in grid.final_regions if r not in solved_regions]
+    self.open_regions = [r for r in grid.regions if r not in solved_regions]
+    # the regions that can be a base (see JigsawGrid)
+    self.base_regions = [r for r in self.open_regions if r in grid.base_regions]
     solved_lines = {self.line(c) for c in self.solved_cells}
     self.open_lines = [k for k in range(n) if k not in solved_lines]
     # Performance: the fish searches below try many combinations of regions
@@ -745,10 +760,14 @@ class JigsawFishState:
     # is placed) and the regions of each line's cells are collected once
     self.open_lines_set = set(self.open_lines)
     self.open_regions_set = set(self.open_regions)
+    # (only of the regions that can be a base: before the final regions are
+    # known, most regions can't, see JigsawGrid)
+    base_set = set(self.base_regions)
     self.lines_of_region = {}
     for c in self.d_cells + self.solved_cells:
       for r in self.reg_of[c]:
-        self.lines_of_region.setdefault(r,set()).add(self.line(c))
+        if r in base_set:
+          self.lines_of_region.setdefault(r,set()).add(self.line(c))
     self.regions_of_line = {}
     for c in self.d_cells:
       self.regions_of_line.setdefault(self.line(c),set()).update(self.reg_of[c])
@@ -759,7 +778,7 @@ class JigsawFishState:
   def region_base_fishes(self, fishsize):
     # k regions whose d can only be in k lines: they take all k d's of these lines
     empty = set()
-    for base in combinations(self.open_regions, fishsize):
+    for base in combinations(self.base_regions, fishsize):
       cover = set().union(*(self.lines_of_region.get(r,empty) for r in base))
       if len(cover) == fishsize and cover <= self.open_lines_set:
         yield list(base), cover
@@ -767,10 +786,30 @@ class JigsawFishState:
   def line_base_fishes(self, fishsize):
     # k lines whose d can only be in k regions: they take all k d's of these regions
     empty = set()
-    for base in combinations(self.open_lines, fishsize):
+    # a line whose d can be in more than k regions is in no such base
+    lines = [k for k in self.open_lines if len(self.regions_of_line.get(k,empty)) <= fishsize]
+    for base in combinations(lines, fishsize):
       cover = set().union(*(self.regions_of_line.get(k,empty) for k in base))
       if len(cover) == fishsize and cover <= self.open_regions_set:
         yield list(base), cover
+
+
+def jigsaw_fish_state(puzzle, d, by_row):
+  # Performance (issue #144): the jigsaw fish techniques run one after the
+  # other on the same puzzle, and each looks at the same states (every digit
+  # in rows and in columns). They are kept on the puzzle until it changes:
+  # every change of the candidates, digits, regions and region candidates
+  # counts in these counters, setting the final regions in none.
+  key = (puzzle.n_candidate_changes, puzzle.n_region_changes, tuple(puzzle.final_regions))
+  cache = getattr(puzzle, "_jigsaw_cache", None)
+  if cache is None or cache[0] != key:
+    cache = (key, JigsawGrid(puzzle), {})
+    puzzle._jigsaw_cache = cache
+  states = cache[2]
+  st = states.get((d,by_row))
+  if st is None:
+    st = states[(d,by_row)] = JigsawFishState(puzzle, d, by_row, cache[1])
+  return st
 
 
 class JigsawFish(Technique):
@@ -787,19 +826,31 @@ class JigsawFish(Technique):
   #   belong to the same k regions, these columns take all k d's of the regions.
   #   So d is removed from every other cell that can only belong to these regions.
   # (the same for rows)
+  # Before the final regions are known (issue #144), the regions are the
+  # current ones: k columns whose d can only be in cells of k regions need k
+  # d's, one in each of k different final regions, so these regions get their
+  # d in these columns, even if some of them merge with other regions later.
+  # E.g. Vica's CC31: the 8s of two columns can only be in a light green and
+  # a red region, so the light green region can't have an 8 outside them.
+  # Only complete regions are a base then (their cells are known).
   def __init__(self,message,difficulty,fishsize):
     super().__init__(message=message,difficulty=difficulty)
     self.base_message = message
     self.fishsize = fishsize
 
+  # (issue #144) reads the candidates, the solved digits, the regions and the
+  # region candidates (all counted in these), and the final regions, which
+  # count in none of them: see _watched_counts
+  watches = ("n_candidate_changes","n_region_changes")
+
+  def _watched_counts(self,puzzle):
+    return super()._watched_counts(puzzle) + (tuple(puzzle.final_regions),)
+
   def check_tech(self,puzzle):
-    if not puzzle.final_regions:
-      return False
     # (the puzzle only changes right before returning)
-    grid = JigsawGrid(puzzle)
     for d in range(1,puzzle.puzzle_size+1):
       for by_row in (False, True):
-        st = JigsawFishState(puzzle, d, by_row, grid)
+        st = jigsaw_fish_state(puzzle, d, by_row)
 
         for base, cover in st.region_base_fishes(self.fishsize):
           targets = [c for c in st.d_cells if st.line(c) in cover and not (st.reg_of[c] & set(base))]
@@ -867,10 +918,9 @@ class JigsawFishRegionGrowth(Technique):
     if not puzzle.final_regions:
       return False
     # (the puzzle only changes right before returning)
-    grid = JigsawGrid(puzzle)
     for d in range(1,puzzle.puzzle_size+1):
       for by_row in (False, True):
-        st = JigsawFishState(puzzle, d, by_row, grid)
+        st = jigsaw_fish_state(puzzle, d, by_row)
         for base, cover in st.region_base_fishes(self.fishsize):
           for reg_id in st.open_regions:
             if reg_id in base:

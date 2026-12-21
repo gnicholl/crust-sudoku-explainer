@@ -48,6 +48,8 @@ I also give the python class associated with each one.
 	* a fish between rows (or columns) and regions, sizes 1 to 4. It also works while regions are still being built: a region's cells for a digit include cells that can still join it.
 	* regions as base: if k regions can only have a digit in the same k columns, they take all k of that digit in these columns, so it is removed from every other cell in these columns that can't belong to one of the regions.
 	* columns as base: if k columns can only have a digit in cells that belong to the same k regions, they take all k of that digit in these regions, so it is removed from every other cell that can only belong to these regions.
+	* before the final regions are known, the regions are the ones a cell is in now: regions can still merge, but a cell never leaves its region. So columns as base work as well: k columns need k of the digit, each in a different final region, so the k regions get their digit in these columns. Regions as base then only take complete regions, whose cells are known.
+	* e.g. (issue #144, Vica's Chaos Crust #31) the 8s of the two right columns can only be in a light green and a red region: one 8 is in each of them, so the light green region has no 8 outside these columns.
 * jigsaw fish + region growth (5/5/5/7): JigsawLockedSetsRegionGrowth(), JigsawXWingRegionGrowth(), JigsawSwordfishRegionGrowth(), JigsawJellyfishRegionGrowth()
 	* if k regions take all k of a digit in k columns (see jigsaw fish), every other region must get that digit outside these columns. For a region with 6 to 8 cells, only the ways to grow to 9 cells that reach such a cell are left, and cells that all of them need are added to the region.
 * jellyfish (7): Jellyfish()
