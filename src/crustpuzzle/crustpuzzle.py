@@ -1258,6 +1258,8 @@ class CrustPuzzle:
     # path_queries() makes a new one when it is needed.
     state = self.__dict__.copy()
     state["_path_queries"] = None
+    # (the states of the jigsaw fish are found again when needed)
+    state["_jigsaw_cache"] = None
     return state
 
   def region_colors(self):
