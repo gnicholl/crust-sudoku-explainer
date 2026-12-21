@@ -68,6 +68,7 @@ def build_techniques(puzzle_size=9):
     classic.JigsawLockedSets(), # 3
     classic.JigsawXWing(), # 3
     basic.SharedDigits2(), # 3
+    basic.CluesExceedHouseSum(), # 3
     spires.SmallCluesInCorners(), # 3
     spires.KillerCombosInSpire(3), # 3
     spires.KillerCombosInBetweenSpires(3), # 3
