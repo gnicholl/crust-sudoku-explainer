@@ -6,7 +6,7 @@ import itertools
 import builtins
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import PuzzleContradiction, CELL_BIT, cells_to_mask
-from src.techniques.helpers import spire_lengths_in_region, region_sum_cages, n_weighted_digit_combos, cage_assignments
+from src.techniques.helpers import puzzle_clue_key, spire_lengths_in_region, region_sum_cages, n_weighted_digit_combos, cage_assignments
 from src.techniques.helpers import region_min_sum_cages, min_sum_assignments, get_cells_within_n_steps, combo_fits_cage
 
 # helpers ######################################################################
@@ -2092,6 +2092,25 @@ class RegionEntersSandwich(Technique):
     mark_spire_clue(self,puzzle,opp_side,i)
 
 
+class RegionsWithoutFinds:
+  # Performance: the sums in a complete region only depend on the clues, its
+  # cells and their candidates. A region where a technique found nothing is
+  # skipped until one of its candidates changes.
+  def __init__(self):
+    self.checked = {}
+
+  def key(self,puzzle,coords):
+    # (what the region is, its candidates)
+    cells = tuple(sorted(coords))
+    return (puzzle_clue_key(puzzle),cells), puzzle.candidates[tuple(zip(*cells))].tobytes()
+
+  def has(self,key):
+    return self.checked.get(key[0]) == key[1]
+
+  def add(self,key):
+    self.checked[key[0]] = key[1]
+
+
 class BlindSpotSums(Technique):
   # only candidates, digits and killer combos: skipped once all digits are solved
   only_digits = True
@@ -2121,6 +2140,7 @@ class BlindSpotSums(Technique):
       
     else:
       raise ValueError("BlindSpotSums(): difficulty is 3, 5, 7, or 9")
+    self.without_finds = RegionsWithoutFinds()
     
   def check_tech(self,puzzle):
     # In a complete region the height of every spire starting in it is known:
@@ -2132,6 +2152,10 @@ class BlindSpotSums(Technique):
     
     for reg_id in puzzle.get_completed_regions():
       coords = set(puzzle.get_region_coords(reg_id))
+      region_key = self.without_finds.key(puzzle,coords)
+      if self.without_finds.has(region_key):
+        continue
+      n_changes_before = len(self.last_changes)
       lengths = spire_lengths_in_region(puzzle,coords)
       
       for side in ["top","bottom","left","right"]:
@@ -2170,6 +2194,9 @@ class BlindSpotSums(Technique):
           for i,L in side_spires:
             mark_spire_clue(self,puzzle,side,i)
           self.mark_cage(blind_spots)
+
+      if len(self.last_changes) == n_changes_before:
+        self.without_finds.add(region_key)
               
     return flag
 
@@ -2197,6 +2224,7 @@ class SpireOverlapSums(Technique):
       self.max_n_combos = math.inf
     else:
       raise ValueError("SpireOverlapSums(): difficulty is 3, 5, 7, or 9")
+    self.without_finds = RegionsWithoutFinds()
 
   def check_tech(self,puzzle):
     # The rule of 45 for spires from different sides (issue #43). Adding up
@@ -2212,6 +2240,9 @@ class SpireOverlapSums(Technique):
 
     for reg_id in puzzle.get_completed_regions():
       coords = puzzle.get_region_coords(reg_id)
+      region_key = self.without_finds.key(puzzle,coords)
+      if self.without_finds.has(region_key):
+        continue
       for subset,weights,target_sum in region_sum_cages(puzzle,coords):
         if not any(w > 0 for w in weights.values()):
           # no spires cross: a blind spot sum
@@ -2242,6 +2273,7 @@ class SpireOverlapSums(Technique):
           for side,i in subset:
             mark_spire_clue(self,puzzle,side,i)
           return True
+      self.without_finds.add(region_key)
 
     return flag
 
