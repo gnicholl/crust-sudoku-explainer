@@ -1095,7 +1095,15 @@ class EnclosedAreas(Technique):
     else:
       raise ValueError("bad!")
 
-  def forced_region(self,puzzle,hyp_mask):
+  def region_tables(self,puzzle):
+    # bit index of a cell -> the cells of its region as a bitmask (the cell
+    # alone if it has none). Performance: made once per check, not per cell
+    # that is tried: the puzzle only changes right before check_tech returns
+    region_masks = {R: cells_to_mask(puzzle.get_region_coords(R)) for R in puzzle.get_regions()}
+    grid = puzzle.region_grid.ravel().tolist()
+    return [region_masks.get(R,1 << k) for k,R in enumerate(grid)]
+
+  def forced_region(self,puzzle,hyp_mask,region_of_bit):
     # The cells the region must have if it has the cells of hyp_mask, or
     # None if that is impossible.
     # Every other region lies within one group of the cells outside the
@@ -1104,8 +1112,6 @@ class EnclosedAreas(Technique):
     # their whole region along.
     n = puzzle.puzzle_size
     shifts = reach_shift_masks(puzzle)
-    region_masks = {R: cells_to_mask(puzzle.get_region_coords(R)) for R in puzzle.get_regions()}
-    region_of_bit = [puzzle.region_grid[cell] for cell in ALL_CELLS]
     all_cells = (1 << (n*n)) - 1
     
     region = hyp_mask
@@ -1115,11 +1121,10 @@ class EnclosedAreas(Technique):
       # whole regions
       rest = region
       while rest:
-        low = rest & -rest
-        rest ^= low
-        R = region_of_bit[low.bit_length() - 1]
-        if R != 0 and region_masks[R] & ~region:
-          region |= region_masks[R]
+        whole = region_of_bit[(rest & -rest).bit_length() - 1]
+        rest &= ~whole
+        if whole & ~region:
+          region |= whole
           changed = True
       if region.bit_count() > n:
         return None
@@ -1159,6 +1164,7 @@ class EnclosedAreas(Technique):
     return False
 
   def check_tech(self,puzzle):
+    region_of_bit = self.region_tables(puzzle)
     for reg_id in puzzle.get_regions():
       if len(puzzle.get_region_coords(reg_id)) >= puzzle.puzzle_size:
         continue
@@ -1166,7 +1172,7 @@ class EnclosedAreas(Technique):
       for coord in sorted(get_cells_n_steps_away(puzzle,reg_id,1)):
         other_reg = puzzle.region_grid[coord]
         hyp_mask = reg_mask | cells_to_mask([coord])
-        if self.is_impossible(puzzle,self.forced_region(puzzle,hyp_mask)):
+        if self.is_impossible(puzzle,self.forced_region(puzzle,hyp_mask,region_of_bit)):
           if other_reg == 0:
             puzzle.disconnect_from_reg(coord,reg_id)
             self.post_disconnect_from_reg(coord,reg_id)
