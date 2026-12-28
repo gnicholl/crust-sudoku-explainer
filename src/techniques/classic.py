@@ -701,8 +701,7 @@ class JigsawGrid:
   # and the final regions of each cell are found once.
   def __init__(self, puzzle):
     n = puzzle.puzzle_size
-    self.solution = puzzle.solution.tolist()
-    self.cand = puzzle.candidates.tolist()
+    self.read_digits(puzzle)
     self.region_grid = puzzle.region_grid.tolist()
     self.reg_options = {}
     if not puzzle.final_regions:
@@ -733,21 +732,39 @@ class JigsawGrid:
           }
 
 
+  def read_digits(self, puzzle):
+    # the part that changes with the digits and candidates
+    self.solution = puzzle.solution.tolist()
+    self.cand = puzzle.candidates.tolist()
+    self._places = {}
+
+  def places(self, d):
+    # (the unsolved cells where d is a candidate, the cells solved as d)
+    found = self._places.get(d)
+    if found is None:
+      d_cells = []
+      solved_cells = []
+      for i,(solution_row,cand_row) in enumerate(zip(self.solution,self.cand)):
+        for j,digit in enumerate(solution_row):
+          if digit > 0:
+            if digit == d:
+              solved_cells.append((i,j))
+          elif cand_row[j][d-1] == 1:
+            d_cells.append((i,j))
+      found = self._places[d] = (d_cells,solved_cells)
+    return found
+
+
 class JigsawFishState:
   # where digit d can go, and which final regions/lines still need it
-  def __init__(self, puzzle, d, by_row, grid=None):
+  def __init__(self, puzzle, d, by_row, grid):
     n = puzzle.puzzle_size
-    if grid is None:
-      grid = JigsawGrid(puzzle)
     self.by_row = by_row
     self.line_name = "rows" if by_row else "columns"
-    all_cells = [(i,j) for i in range(n) for j in range(n)]
-    solution = grid.solution
-    cand = grid.cand
-    self.d_cells = [(i,j) for i,j in all_cells if not solution[i][j] > 0 and cand[i][j][d-1] == 1]
-    # cells where d is already placed: a region may already have its d there,
-    # even if the cell isn't known to belong to the region yet
-    self.solved_cells = [(i,j) for i,j in all_cells if solution[i][j] == d]
+    # the cells where d can go, and the cells where it is already placed: a
+    # region may already have its d there, even if the cell isn't known to
+    # belong to the region yet
+    self.d_cells, self.solved_cells = grid.places(d)
     self.reg_of = {c: grid.reg_options[c] for c in self.d_cells + self.solved_cells}
     solved_regions = {grid.region_grid[i][j] for i,j in self.solved_cells}
     self.open_regions = [r for r in grid.regions if r not in solved_regions]
@@ -803,12 +820,22 @@ def jigsaw_fish_state(puzzle, d, by_row):
   key = (puzzle.n_candidate_changes, puzzle.n_region_changes, tuple(puzzle.final_regions))
   cache = getattr(puzzle, "_jigsaw_cache", None)
   if cache is None or cache[0] != key:
-    cache = (key, JigsawGrid(puzzle), {})
+    if cache is not None and cache[0][1:] == key[1:]:
+      # Only digits or candidates changed, mostly of a few digits: the states
+      # of the others are still right (see below). The regions are the same.
+      grid = cache[1]
+      grid.read_digits(puzzle)
+      cache = (key, grid, {}, {**cache[3], **cache[2]})
+    else:
+      cache = (key, JigsawGrid(puzzle), {}, {})
     puzzle._jigsaw_cache = cache
-  states = cache[2]
+  _,grid,states,earlier = cache
   st = states.get((d,by_row))
   if st is None:
-    st = states[(d,by_row)] = JigsawFishState(puzzle, d, by_row, cache[1])
+    st = earlier.get((d,by_row))
+    if st is None or (st.d_cells,st.solved_cells) != grid.places(d):
+      st = JigsawFishState(puzzle, d, by_row, grid)
+    states[(d,by_row)] = st
   return st
 
 
