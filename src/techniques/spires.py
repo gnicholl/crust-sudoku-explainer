@@ -657,6 +657,25 @@ def _combo_fits(available,masks):
   return search(0,available)
 
 
+def digits_out_of_sum_range(cell_cands,target_sum):
+  # cell_cands: the candidates of cells that hold different digits and add up
+  # to target_sum. Returns the (k,d) where digit d in cell k is too small or too
+  # large: even with the largest (smallest) digits the other cells could hold
+  # the sum stays below (above) target_sum. E.g. 19 in 3 cells has no 1, as
+  # 1+8+9 = 18.
+  n_others = len(cell_cands) - 1
+  res = []
+  for k,cands in enumerate(cell_cands):
+    others = sorted(set().union(*(cell_cands[:k] + cell_cands[k+1:])))
+    for d in sorted(cands):
+      digits = [digit for digit in others if digit != d]
+      smallest = d + sum(digits[:n_others])
+      largest = d + sum(digits[len(digits)-n_others:])
+      if target_sum < smallest or target_sum > largest:
+        res.append((k,d))
+  return res
+
+
 def remove_killer_locked_digits(tech,puzzle,side,i):
   # A digit that is in every killer combo of the spire is in the spire (within
   # its maximum height), so it isn't in the rest of the row/column or of the
@@ -811,6 +830,17 @@ class KillerCombosInSpire(Technique):
         # step 4: digits in all combos are in the spire, remove them from the
         # rest of the row/column and region
         if remove_killer_locked_digits(self,puzzle,side,i):
+          flag = True
+
+      elif self.difficulty==3 and thespire.is_known_height():
+        # Issue #155: too many combos to go through them, but digits that are
+        # too small or too large for the sum are found without the combos.
+        # E.g. Mm5z: the 19 on the left of R8 is 3 long. That has 5 combos,
+        # but 1 is in none of them, since 1+8+9 is only 18.
+        thecoords = puzzle.get_side_coords(side,i)[:thespire.get_min()]
+        thecands = [set(puzzle.get_candidate_digits(*cell)) for cell in thecoords]
+        for k,d in digits_out_of_sum_range(thecands,thespire.get_clue()):
+          self.unset(puzzle,thecoords[k],d)
           flag = True
 
       # issue #120: circle the clue of every spire this step changed
