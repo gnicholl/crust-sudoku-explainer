@@ -908,7 +908,7 @@ class KillerForcing(Technique):
 
   def __init__(self,difficulty):
     super().__init__(
-      message="Killer Forcing: Killer combo causes contradiction in the rest of the row or column.",
+      message="Killer Forcing: Killer combo causes contradiction in the rest of the row or column, or in one that crosses its region.",
       difficulty=difficulty
     )  
 
@@ -962,16 +962,52 @@ class KillerForcing(Technique):
             for mask in masks:
               available |= mask
             if not masks_fit_combo(available,masks):
-              thespire.set_combos(height,[
-                item
-                for item in thespire.killer_combos[height]
-                if item != combo
-              ])
-              self.post_rm_killer_combos(side,i,[combo])
-              mark_spire_clue(self,puzzle,side,i)
+              self.remove_combo(puzzle,side,i,combo)
               return True
+
+          if self.difficulty >= 5 and self.breaks_crossing_line(puzzle,thecoords[:height],combo):
+            self.remove_combo(puzzle,side,i,combo)
+            return True
         
     return False  
+
+  def remove_combo(self,puzzle,side,i,combo):
+    thespire = puzzle.spires[(side,i)]
+    height = len(combo)
+    thespire.set_combos(height,[
+      item
+      for item in thespire.killer_combos[height]
+      if item != combo
+    ])
+    self.post_rm_killer_combos(side,i,[combo])
+    mark_spire_clue(self,puzzle,side,i)
+
+  def breaks_crossing_line(self,puzzle,spire_cells,combo):
+    # Issue #154 (h4nv): the other cells of the spire's region can't have the
+    # combo's digits either. Can a row or column with such cells then still
+    # give all its cells different digits?
+    # E.g. CoV IV: the 17 at the bottom of C4 is R7C4-R9C4. With 3+6+8 there,
+    # R8C5 and R9C5 (same region) could only be 2 or 4, like R7C5: three
+    # cells of C5 for two digits. So the 17 isn't 3+6+8.
+    n = puzzle.puzzle_size
+    combo_mask = digit_mask(combo)
+    other_cells = {
+      cell
+      for cell in spire_region_cells(puzzle,spire_cells) - set(spire_cells)
+      if not puzzle.is_solved(*cell)
+    }
+    lines = {("row",row) for row,_ in other_cells} | {("column",col) for _,col in other_cells}
+    for kind,k in sorted(lines):
+      line = [(k,j) if kind=="row" else (j,k) for j in range(n)]
+      masks = []
+      for cell in line:
+        if puzzle.is_solved(*cell):
+          continue
+        mask = digit_mask(puzzle.get_candidate_digits(*cell))
+        masks.append(mask & ~combo_mask if cell in other_cells else mask)
+      if not masks_fit_combo(digit_mask(range(1,n+1)),masks):
+        return True
+    return False
 
 
 
@@ -1141,6 +1177,21 @@ class KillerComboCombos(Technique):
                   # (e.g. inside trial & error); there is nothing more to deduce here
                   if not combined_combos:
                     continue
+
+                  # Issue #154 (h4nv): digits in every pair of combos that fits are
+                  # in one of the two spires, so not in the other cells of the region.
+                  # E.g. CoV IV: the 17 at the bottom of C4 is 179, 359 or 368 and the
+                  # 10 at the bottom of C6 is 19 or 28. Together they always have both
+                  # the 8 and the 9, so R8C7 and R9C7 can't be 8 or 9.
+                  locked_digits = frozenset.intersection(*combined_combos)
+                  spire_cells = set()
+                  for key in (region_spires[j],region_spires[k]):
+                    spire_cells |= set(puzzle.get_side_coords(*key)[:puzzle.get_max(*key)])
+                  for cell in sorted(set(puzzle.get_region_coords(reg_id)) - spire_cells):
+                    if not puzzle.is_solved(*cell):
+                      for d in sorted(locked_digits):
+                        if self.unset(puzzle,cell,d):
+                          flag = True
 
                   # see if minimum cells added by combos would cause region to reach 9 cells
                   cur_min = spire1.get_min() + spire2.get_min()
