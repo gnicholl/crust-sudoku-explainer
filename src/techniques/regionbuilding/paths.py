@@ -420,8 +420,8 @@ def regions_with_few_paths(puzzle,max_paths):
     for reg1 in puzzle.get_regions():
       if len(puzzle.get_region_coords(reg1)) >= puzzle.puzzle_size:
         continue
-      found = queries.paths(reg1,max_paths+1)
-      if len(found) <= max_paths:
+      found = queries.paths_if_few(reg1,max_paths)
+      if found is not None:
         single.append((reg1,None,found))
       disconnected = set(puzzle.get_disconnected_regions(reg1))
       for reg2 in puzzle.get_regions():

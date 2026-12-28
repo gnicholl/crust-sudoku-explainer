@@ -1614,6 +1614,20 @@ class GrowthPathQueries:
       self._remember(path | start_mask)
     return len(found) >= n
 
+  def paths_if_few(self,reg_id,max_paths):
+    # all growth paths of reg_id, or None if there are more than max_paths
+    # (Performance: known without a search if enough of the complete regions
+    # kept for has_paths contain it)
+    if self._containing.get(reg_id,0).bit_count() > max_paths:
+      return None
+    found = self.paths(reg_id,max_paths+1)
+    if len(found) <= max_paths:
+      return found
+    start_mask = self.region_mask[reg_id]
+    for path in found:
+      self._remember(path | start_mask)
+    return None
+
   def paths_all_or_none(self,reg_id,limit,cells):
     # Up to `limit` growth paths of reg_id that contain either all of the
     # cells or none of them (HeightChecking)
@@ -1633,19 +1647,35 @@ class GrowthPathQueries:
     # (none if it has no paths). Each region of the first path found is
     # checked by looking for one path without it; a path that is found also
     # rules out every other region it doesn't contain.
-    first = self.paths(reg_id,1)
-    if not first:
-      return []
-    candidates = self.regions_of(first[0])
+    # Performance: the complete regions kept for has_paths answer most of
+    # this without a search
+    containing = self._containing
+    start_mask = self.region_mask[reg_id]
+    known = containing.get(reg_id,0)
+    if known:
+      first = self._known[(known & -known).bit_length() - 1] & ~start_mask
+    else:
+      found = self.paths(reg_id,1)
+      if not found:
+        return []
+      first = found[0]
+      self._remember(first | start_mask)
+    candidates = self.regions_of(first)
     in_every_path = []
     for R in list(candidates):
       if R not in candidates:
         continue
-      other = self.paths(reg_id,1,avoid=self.region_mask[R])
-      if other:
-        candidates = [S for S in candidates if other[0] & self.region_mask[S]]
+      without = containing.get(reg_id,0) & ~containing.get(R,0)
+      if without:
+        other = self._known[(without & -without).bit_length() - 1]
       else:
-        in_every_path.append(R)
+        found = self.paths(reg_id,1,avoid=self.region_mask[R])
+        if not found:
+          in_every_path.append(R)
+          continue
+        other = found[0] | start_mask
+        self._remember(other)
+      candidates = [S for S in candidates if other & self.region_mask[S]]
     return in_every_path
 
   def _step_tables(self):
