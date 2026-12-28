@@ -25,7 +25,7 @@ in the real puzzle. The step's message tells how many steps the contradiction to
 * TryCombiningRegions (9)
 	* Tries to combine two regions and looks for contradiction
 	* if combining two regions (each with 2 to 8 cells) leads to a contradiction, they are disconnected.
-	* the copy uses the techniques up to difficulty 5 (without path checking), for at most 50 steps. The same goes for the next three techniques.
+	* the copy uses the techniques up to difficulty 5 (without the growth path techniques), for at most 50 steps. The same goes for the next three techniques.
 * TryDisconnectingRegions (9)
 	* Tries to disconnect two regions and looks for contradiction
 	* if disconnecting two regions (each with 2 to 8 cells) leads to a contradiction, they are combined.

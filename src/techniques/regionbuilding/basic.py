@@ -318,7 +318,7 @@ class CluesExceedHouseSum(Technique):
     # Two regions whose spires from one side sum to more than that together
     # can't be one region: e.g. the 12, 24 and 2 at the bottom of a region
     # with R9C7-9 and the 8 at the bottom of R9C6 (12+24+2+8 = 46).
-    # Path checking finds this too, but only at the end of its difficulty.
+    # PathBreaksClues finds this too, but only late in its difficulty.
     n = puzzle.puzzle_size
     # region -> side -> [(i, clue)] of the spires starting in it
     heads = {}
@@ -563,7 +563,7 @@ class OnePossibleGrowthPath(Technique):
 
   def __init__(self):
     super().__init__(
-      message="Path Checking: Only one possible way for region to grow to n cells.",
+      message="One Possible Growth Path: Only one possible way for region to grow to n cells.",
       difficulty=3
     )
     

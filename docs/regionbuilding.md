@@ -4,9 +4,9 @@ icon: simple/markdown
 
 # Region Building Techniques
 
-I've split region building techs into two categories: basic and path checking.
+I've split region building techs into two categories: basic ones and growth paths.
 The basic ones are as the name suggests: the more simple-logic techniques.
-Path checking is more complicated and also the most computationally intensive bottleneck
+Growth paths are more complicated and also the most computationally intensive bottleneck
 in the solver. Will discuss more in the following sections.
 
 The descriptions and examples are for a 9×9 puzzle: regions of 9 cells, digits 1 to 9, and 45 as
@@ -34,7 +34,7 @@ So whenever you see "region" you can typically assume it also applies to a singl
 * Clues Exceed 45 (3)
 	* the spires from one side that start in a region lie in different lines and each runs until its line leaves the region, so their clues sum to at most 45. Two regions (or cells) whose spires from one side sum to more than 45 together cannot be connected.
 	* e.g. (issue #143) a region with R9C7-9 and the clues 12, 24 and 2 below them can't take in R9C6 with the 8 below it: 12 + 24 + 2 + 8 = 46.
-	* Path Checking finds this too, but it comes last in its difficulty, so the border was drawn much later than a human would draw it.
+	* Path Breaks Clues finds this too, but it comes late in its difficulty, so the border was drawn much later than a human would draw it.
 * One Way Out II (3)
 	* This one looks two steps away. I.e. regardless of whether a cell is connected to any or all of its available neighbours, it will always have to be connected to a cell two steps away (otherwise there would be less than 9 cells in a region).
 * Surrounded II (3)
@@ -43,7 +43,7 @@ So whenever you see "region" you can typically assume it also applies to a singl
 * One Possible Growth Path (3)
 	* There's only one possible way for a region to grow to 9 cells.
 * All Paths Lead Through (3)
-	* The ways a region could grow to 9 cells are its "growth paths" (see Path Checking below). If another region is part of every one of these paths, the two regions are connected.
+	* The ways a region could grow to 9 cells are its "growth paths" (see below). If another region is part of every one of these paths, the two regions are connected.
 	* the solver doesn't list every path for this: it looks for one path that avoids the other region. If there is none, the other region is in every path.
 	* e.g. a region in a corner whose only way out goes past a cell of another region: whichever way it grows, it takes that region along.
 	* every pair found in the same step is combined at once.
@@ -70,24 +70,42 @@ Once you have found 9 regions which are mutually disconnected, you can call thos
 * Seeding II (7)
 	* Checks to see if there are 7 regions (containing >=2 cells) + 2 cells mutually disconnected to make final regions.	
 
-## Path Checking
+## Growth Paths
 
 Commonly when solving crust puzzles, the human will mentally (or by colouring or trial and error or etc.)
-check to see if two regions/cells can be connected. I implement this as "path checking".
-The solver first enumerates all possible growth paths leading out from a given cell/region and connecting
-to another cell/region.
-Then it applies logic checks to see which paths are (in)valid. If no valid paths exist,
-then the two cells/regions must be disconnected. If *all* valid paths for one region contain another
-region, then the two regions must be connected.
+check to see if two regions/cells can be connected. The solver does this with "growth paths": the ways a
+region can grow to exactly 9 cells, taking every region it touches along as a whole.
+Each path makes one possible complete region, and there are logic checks to see if it is impossible.
 
-In practice a human would never check every single pair of regions or cells.
-They would only scan here or there until they find a relevant deduction.
-But, since the solver doesn't know in advance which path checks will be useful, it
-does indeed do every check (only for pairs of regions which are not already known to be disconnected).
+* If no possible path of a region contains another region, the two must be disconnected.
+* If *all* possible paths of a region contain another region, the two must be connected.
 
-In order to rate the difficulty of the technique, I first generate all
-"naive" growth paths between two regions, and then do the checks to see which paths, if any, are valid.
-The difficulty is then based on the number of naive growth paths as such:
+This used to be one technique, Path Checking, that ran all checks at once. One step could disconnect
+hundreds of pairs of regions without telling why (issue #60). Now there is one technique per reason:
+
+* Region Out of Reach (3)
+	* there is no path at all between two regions: joining them would take more than 9 cells, counting both regions and the shortest way between them (around borders, and with every region on the way).
+	* this is the simplest and by far the most common reason, so it comes before the others.
+* Path Cuts Off Cells (3/5/7/9)
+	* the path would cut off a group of cells that can't be divided into complete regions, because its size isn't a multiple of 9.
+* Path Smothers Region (3/5/7/9)
+	* the path would leave another region without enough cells to grow to 9, or cut off two chunks of the same region from being able to meet up.
+* Path Breaks Clues (3/5/7/9)
+	* the path would make a spire taller than its killer combos allow, or the clues on one side of the resulting region and the smallest (largest) candidates of its other cells would add up to more (less) than the house total (45).
+* Path Loses Digit (5/7/9)
+	* the resulting region would not contain all 9 digits, or it would cause a row/column to be missing a digit.
+* Path Breaks Blind Spots (5/7/9)
+	* in the resulting region every spire has a known height: it runs until the line leaves the region. Looking from one side, the cells of the region outside that side's spires ("blind spots") must sum to the house total (45) minus that side's clues. Their digits are also limited by the killer combos of the spires from the other sides that cover them. If no digits fit, the region is invalid.
+	* e.g. a region of R6C7 + R6789C89 with 24 and 15 at the bottom of C8 and C9: the blind spot R6C7 would be 45-24-15 = 6. But R6C7 is also in the 24 from the right of R6, which has 3 cells in this region and so can only be 7, 8 or 9.
+* Path Cages Clash (7/9)
+	* the blind spot sums and spire overlap sums of the resulting region are cages of their own. The same goes for every complete region. Where a cage of the resulting region and a cage of a complete region share a row or column, they need different digits there. If no way to fill the two cages gives them different digits, the region is invalid.
+	* e.g. a region of R7C6 + R8C5-6 + R9C5-6 + R7C8-R9C8 + R9C7 with 14 and 24 at the bottom of C6 and C8: its blind spots R8C5+R9C5+R9C7 would be 45-14-24 = 7 = 1+2+4, so R9C5 and R9C7 would be two of 1, 2 and 4. But the complete region R7C4 + R8C1-4 + R9C1-4 has R8C4 - (R9C1+R9C2+R9C3) = 1 (see Spire Overlap Sums), so R9C1-3 are 1+2+3, 1+2+4, 1+2+5 or 1+3+4. These always use two of 1, 2 and 4 as well.
+* Paths All Fail (5/7/9)
+	* the rare rest: every path is impossible, but not all of them for the same reason. E.g. of two ways to join two regions, one cuts off cells and the other breaks the clues. It uses the checks of all techniques above that have its difficulty or a lower one.
+	* it comes after them, so it only runs when no single reason is enough. Keeping several reasons in mind is harder, so it starts at difficulty 5.
+
+The difficulty is based on the number of paths before the checks ("naive" paths), i.e. how many a human
+would have to think through:
 
 * difficulty 3: max number of naive paths = 5
 * difficulty 5: max number of naive paths = 10
@@ -97,43 +115,19 @@ The difficulty is then based on the number of naive growth paths as such:
 Difficulty 9 for a human in practice would essentially equate to trial and error (imagine
 having to check 50 different paths). 
 
+In practice a human would never check every single pair of regions or cells.
+They would only scan here or there until they find a relevant deduction.
+But, since the solver doesn't know in advance which pairs will be useful, it
+does indeed look at every one (only for pairs of regions which are not already known to be disconnected).
+
 The solver doesn't list every growth path up front (in an open grid that can be hundreds of
 thousands per region). Each question is answered by a search that stops as soon as the answer is
 known: e.g. "are there at most 5 naive paths between these two regions?" stops at the 6th path,
 and only paths through the other region are looked at.
 
-To invalidate paths I use the following logic rules for all difficulty levels:
-
-* region_causes_isolated_cells
-	* would the path lead there to being a group of <9 cells which could not form a full region?
-* smother_regions
-	* would the path cause there to be another region which is unable to have 9 cells?
-* spire_too_tall
-	* the path would cause a spire to be higher than killer combos allow
-* cuts_off_subregions
-	* the path would cut off two chunks of the same region from being able to meet up
-* min_sum_exceeds_45, max_sum_lessthan_45
-	* the resulting region's spire sums could not add up to the house total (45)
-
-For difficulties of 5 or above, I also do these checks:
-
-* region_missing_digits
-	* the resulting region would not contain all 9 digits
-* region_clears_digit
-	* the resulting region would cause a row/column to be missing a digit
-* blind_spot_sum_invalid
-	* in the resulting region every spire has a known height: it runs until the line leaves the region. Looking from one side, the cells of the region outside that side's spires ("blind spots") must sum to the house total (45) minus that side's clues. Their digits are also limited by the killer combos of the spires from the other sides that cover them. If no digits fit, the region is invalid.
-	* e.g. a region of R6C7 + R6789C89 with 24 and 15 at the bottom of C8 and C9: the blind spot R6C7 would be 45-24-15 = 6. But R6C7 is also in the 24 from the right of R6, which has 3 cells in this region and so can only be 7, 8 or 9.
-
-For difficulties of 7 or above, I also do this check:
-
-* cages_clash_in_line
-	* the blind spot sums and spire overlap sums of the resulting region are cages of their own. The same goes for every complete region. Where a cage of the resulting region and a cage of a complete region share a row or column, they need different digits there. If no way to fill the two cages gives them different digits, the region is invalid.
-	* e.g. a region of R7C6 + R8C5-6 + R9C5-6 + R7C8-R9C8 + R9C7 with 14 and 24 at the bottom of C6 and C8: its blind spots R8C5+R9C5+R9C7 would be 45-14-24 = 7 = 1+2+4, so R9C5 and R9C7 would be two of 1, 2 and 4. But the complete region R7C4 + R8C1-4 + R9C1-4 has R8C4 - (R9C1+R9C2+R9C3) = 1 (see Spire Overlap Sums), so R9C1-3 are 1+2+3, 1+2+4, 1+2+5 or 1+3+4. These always use two of 1, 2 and 4 as well.
-
 ## Height Checking
 
-The underlying idea of height checking is the exact same as path checking.
+Height checking looks at growth paths as well, with all the checks above at once.
 The difference is that for each spire, we try to extend it to its maximum possible
 height to see if this results in 0 valid paths. If so, then the maximum height is not possible.
 Difficulty levels and the types of validity checks are all the same (only difficulties 3 and 5 are used).
@@ -141,7 +135,7 @@ Difficulty levels and the types of validity checks are all the same (only diffic
 
 ## Enclosed Areas
 
-Path checking only looks at regions with few enough paths. For regions with many paths,
+The techniques above only look at regions with few enough paths. For regions with many paths,
 this checks single cells instead: what would happen if the region took a cell next to it?
 
 * every other region lies within one group of the cells outside the region. So a group of fewer than 9 cells
@@ -152,8 +146,8 @@ disconnected from each other, or a spire taller than its maximum height.
 * e.g. a region of R1C5-R3C5 with a complete region at R1C1-R4C2 + R4C3. If it took R3C4, it would cut off
 R1C3-R3C3 and R1C4-R2C4, which would have to join it. Then the 4 at the top of C4 would have 3 cells
 (R1C4-R3C4), but it has at most 2. So R3C4 is disconnected from the region.
-* Enclosed Areas (5): if the region would then be complete (9 cells), it is checked like a growth path of
-Path Checking (5) as well: its spire sums, digits and blind spots.
+* Enclosed Areas (5): if the region would then be complete (9 cells), it is checked like a growth path at
+difficulty 5 as well: its spire sums, digits and blind spots.
 * e.g. a region of R1C7-R2C7 with 10 at the top of C7, 10 at the top of C9 (R1C9-R2C9) and 20 on the right of
 R3 (R3C7-R3C9). If it took R3C7, it would take the 20 along and cut off R1C8-R2C8 and R1C9-R2C9, so it would be
 the whole box. Its blind spots from the top, R1C8-R3C8, would then sum to 45 - 10 - 10 = 25, but three cells

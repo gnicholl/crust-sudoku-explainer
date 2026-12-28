@@ -247,7 +247,10 @@ def gen_techniques():
     spires.SmotheredFives(), # 3
     paths.AllPathsLead(), # 3
     basic.OnePossibleGrowthPath(), # 3
-    paths.PathChecking(3), # 3
+    paths.RegionOutOfReach(), # 3
+    paths.PathCutsOffCells(3), # 3
+    paths.PathSmothersRegion(3), # 3
+    paths.PathBreaksClues(3), # 3
     paths.HeightChecking(3), # 3
     paths.EnclosedAreas(), # 3
     fregs.Seeding1(), # 5
@@ -264,7 +267,12 @@ def gen_techniques():
     spires.KillerComboCombos(5), # 5
     spires.KillerComboCombos2(5), # 5
     spires.KillerInteractions(5), # 5
-    paths.PathChecking(5), # 5
+    paths.PathCutsOffCells(5), # 5
+    paths.PathSmothersRegion(5), # 5
+    paths.PathBreaksClues(5), # 5
+    paths.PathLosesDigit(5), # 5
+    paths.PathBreaksBlindSpots(5), # 5
+    paths.PathsAllFail(5), # 5
     paths.HeightChecking(5), # 5
     paths.EnclosedAreas(5), # 5
     classic.Jellyfish(), # 7
@@ -276,11 +284,23 @@ def gen_techniques():
     spires.KillerComboCombos2(7), # 7
     spires.KillerInteractions(7), # 7
     #misc.KillerCombosOutOfSpires(), # 7
-    paths.PathChecking(7), # 7
+    paths.PathCutsOffCells(7), # 7
+    paths.PathSmothersRegion(7), # 7
+    paths.PathBreaksClues(7), # 7
+    paths.PathLosesDigit(7), # 7
+    paths.PathBreaksBlindSpots(7), # 7
+    paths.PathCagesClash(7), # 7
+    paths.PathsAllFail(7), # 7
     spires.KillerComboCombos(9), # 9
     spires.KillerComboCombos2(9), # 9
     spires.KillerInteractions(9), # 9
-    paths.PathChecking(9) #9
+    paths.PathCutsOffCells(9), # 9
+    paths.PathSmothersRegion(9), # 9
+    paths.PathBreaksClues(9), # 9
+    paths.PathLosesDigit(9), # 9
+    paths.PathBreaksBlindSpots(9), # 9
+    paths.PathCagesClash(9), # 9
+    paths.PathsAllFail(9) # 9
   ]
 
   return list_of_techniques

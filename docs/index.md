@@ -110,7 +110,7 @@ The techniques currently implemented in this solver broadly can be categorized a
 * classic
 * spires and killer combinations
 * region building (basic)
-* region building (path checking)
+* region building (growth paths)
 * miscellaneous (mostly trial and error-type methods)
 
 Each of these is described in more detail on each page in the side navigation.

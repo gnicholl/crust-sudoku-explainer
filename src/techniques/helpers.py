@@ -425,7 +425,7 @@ def cage_assignments(cells,weights,cands,target_sum,limit=None):
   # every way to give the cells (all in one region) distinct digits from their
   # candidates with sum(weight*digit) == target_sum, as tuples in the order
   # of cells. None if there are more than limit.
-  # Performance: path checking asks for the same cages again and again (e.g.
+  # Performance: the path techniques ask for the same cages again and again (e.g.
   # the blind spots of the hypothetical regions of one region, most of them
   # with the same cells and candidates), so the answers are kept. Callers
   # must not change the list they get.
@@ -449,7 +449,7 @@ def _cage_assignments(cells,weights,cands,target_sum,limit):
     lo,hi = bounds[k+1]
     values = [w*d for d in cands[cells[k]]] or [0]
     bounds[k] = (lo + min(values),hi + max(values))
-  # Performance: this runs millions of times in path checking, so the used
+  # Performance: this runs millions of times in the path techniques, so the used
   # digits are a bitmask, and the last cell is checked directly (at most one
   # of its digits makes the sum) instead of going one level deeper.
   cell_cands = [list(cands[cell]) for cell in cells]
