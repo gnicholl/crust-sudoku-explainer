@@ -3,7 +3,7 @@ import numpy as np
 from collections import deque
 from operator import itemgetter
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import cells_to_mask, mask_to_cells, ALL_CELLS, SIDE_COORDS
+from src.crustpuzzle.crustpuzzle import PuzzleContradiction, cells_to_mask, mask_to_cells, ALL_CELLS, SIDE_COORDS
 from src.techniques.regionbuilding.basic import grow_through
 from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments, reach_shift_masks, spread_mask
 
@@ -307,7 +307,8 @@ def blind_spot_sum_invalid(puzzle,hyp_reg):
 
 # The results of the path checks for one puzzle state, by (cells of the
 # region with the path, check).
-# Performance: PathChecking(3), (5) and (7) and HeightChecking run on the same
+# Performance: the path techniques (see PathTechnique) and HeightChecking, each
+# with several difficulties, run on the same
 # puzzle state one after the other, and check many of the same paths again
 # (the higher levels look at the paths of the lower ones too): more than
 # half of all checks were repeats. The results are kept until the state
@@ -324,10 +325,9 @@ def path_check_counts(puzzle):
   # took longer than many of the checks.
   return (puzzle.n_candidate_changes,puzzle.n_region_changes,puzzle.n_spire_changes)
 
-def valid_paths(puzzle,reg_id,naive_paths,check_funcs):
-  # The paths (bitmasks, see GrowthPathQueries) that pass all the checks,
-  # as sets of cells. A path fails a check if the region with the path's
-  # cells is invalid.
+def path_check_results(puzzle):
+  # the results kept for the puzzle as it is now: (cells of the region with
+  # the path as a bitmask, check) -> whether the region is invalid
   global _path_check_owner, _path_check_state, _path_check_results
   # (the puzzle itself is compared too: copies of a puzzle, e.g. for trial
   # & error, start with its counters but go their own way; it is kept
@@ -337,117 +337,206 @@ def valid_paths(puzzle,reg_id,naive_paths,check_funcs):
     _path_check_owner = puzzle
     _path_check_state = state
     _path_check_results = {}
-  results = _path_check_results
-  reg_coords = puzzle.get_region_coords(reg_id)
-  reg_mask = cells_to_mask(reg_coords)
-  valid = []
-  for path in naive_paths:
-    # (the cells are only made when a check has to run, or the path is valid:
-    # most of the answers are kept from before)
-    cells = hyp_reg = None
-    hyp_mask = path | reg_mask
-    for func in check_funcs:
-      key = (hyp_mask,func)
-      invalid = results.get(key)
-      if invalid is None:
-        if hyp_reg is None:
-          cells = mask_to_cells(path)
-          hyp_reg = cells.union(reg_coords)
-        invalid = results[key] = bool(func(puzzle,hyp_reg))
-      if invalid:
-        break
-    else:
-      valid.append(cells if cells is not None else mask_to_cells(path))
-  return valid
+  return _path_check_results
 
 
-class PathChecking(Technique):
+def region_fails(puzzle,hyp_mask,check_funcs,results):
+  # whether the region with the cells of hyp_mask fails one of the checks
+  # (results: see path_check_results)
+  hyp_reg = None
+  for func in check_funcs:
+    key = (hyp_mask,func)
+    invalid = results.get(key)
+    if invalid is None:
+      # (the cells are only made when a check has to run: most of the
+      # answers are kept from before)
+      if hyp_reg is None:
+        hyp_reg = mask_to_cells(hyp_mask)
+      invalid = results[key] = bool(func(puzzle,hyp_reg))
+    if invalid:
+      return True
+  return False
+
+
+def valid_paths(puzzle,reg_id,naive_paths,check_funcs):
+  # The paths (bitmasks, see GrowthPathQueries) that pass all the checks. A
+  # path fails a check if the region with the path's cells is invalid.
+  results = path_check_results(puzzle)
+  reg_mask = cells_to_mask(puzzle.get_region_coords(reg_id))
+  return [path for path in naive_paths if not region_fails(puzzle,path | reg_mask,check_funcs,results)]
+
+
+# PATH TECHNIQUES ##############################################################
+#
+# Issue #60: these used to be one technique, Path Checking, that ran all the
+# checks at once. One step disconnected up to hundreds of pairs of regions for
+# all kinds of reasons, and didn't tell which. Now there is one technique per
+# reason, the simplest one first.
+
+class RegionOutOfReach(Technique):
   # issue #120: nothing to do once all regions are found
   builds_regions = True
 
-  def __init__(self,difficulty):
+  def __init__(self):
     super().__init__(
-      message="Path Checking: Check if two regions must (not) be combined",
-      difficulty=difficulty
+      message="Region Out of Reach: two regions can't be joined without the region getting too large => disconnect them",
+      difficulty=3
     )
-    if self.difficulty==3:
-      self.max_naive_paths = 5
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45]
-    elif self.difficulty==5:
-      self.max_naive_paths = 10
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
-    elif self.difficulty==7:
-      self.max_naive_paths = 15
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid,cages_clash_in_line]
-    elif self.difficulty==9:
-      self.max_naive_paths = 50
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid,cages_clash_in_line]
-    else:
-      raise ValueError("bad!")
-    
-  def apply_path_checks(self,puzzle,coords):
-    
-    for func in self.check_funcs:
-      if func(puzzle,coords):
-        return True
-      
-    return False
-  
-  def get_valid_paths(self,puzzle,reg_id,naive_paths):
-    return valid_paths(puzzle,reg_id,naive_paths,self.check_funcs)
-    
+
   def check_tech(self,puzzle):
-    flag = False
-    
+    # no growth path of one region (see GrowthPathQueries) contains the other
     # (the paths as they are now, also after this changes the puzzle below)
     queries = puzzle.path_queries()
-    limit = self.max_naive_paths + 1
-    
+    flag = False
     for reg1 in puzzle.get_regions():
-      if 0<len(puzzle.get_region_coords(reg1)) < puzzle.puzzle_size:
-        # see if same cells appear in all paths
-        naive_paths = queries.paths(reg1,limit)
-        if len(naive_paths) <= self.max_naive_paths:
-          all_valid_paths = self.get_valid_paths(puzzle,reg1,naive_paths)
-          shared_cells = all_valid_paths[0]
-          for path in all_valid_paths:
-            shared_cells = shared_cells & path
-            if not shared_cells:
-              break
-          if shared_cells:
-            for cell in shared_cells:
-              if puzzle.region_grid[cell]!=reg1:
-                self.post_combine_regions(reg1,puzzle.region_grid[cell])
-                puzzle.combine_regions([reg1,puzzle.region_grid[cell]])
+      if len(puzzle.get_region_coords(reg1)) >= puzzle.puzzle_size:
+        continue
+      disconnected = set(puzzle.get_disconnected_regions(reg1))
+      for reg2 in puzzle.get_regions():
+        if reg2 > reg1 and reg2 not in disconnected:
+          if not queries.has_paths(reg1,reg2,1):
+            puzzle.disconnect_regions(reg1,reg2)
+            self.post_disconnect_regions(reg1,reg2)
             flag = True
-            continue
-        
-        # see if regions connected
-        # (the regions disconnected from reg1 before this loop: a pair that
-        # gets disconnected below is one reg2 that the loop is already past)
-        disconnected = set(puzzle.get_disconnected_regions(reg1))
-        for reg2 in puzzle.get_regions():
-          if (reg2>reg1) and reg2 not in disconnected:
-            # paths that merge with reg2 (its cells when the paths were looked at)
-            naive_paths = queries.paths(reg1,limit,must=queries.region_mask.get(reg2,0))
-            if not naive_paths:
-              puzzle.disconnect_regions(reg1,reg2)
-              self.post_disconnect_regions(reg1,reg2)
-              flag = True
-            else:
-              if len(naive_paths) <= self.max_naive_paths:
-                all_valid_paths = self.get_valid_paths(puzzle,reg1,naive_paths)
-                if len(all_valid_paths)==0:
-                  puzzle.disconnect_regions(reg1,reg2)
-                  self.post_disconnect_regions(reg1,reg2)
-                  flag = True
-            
     return flag
- 
 
- 
- 
- 
+
+# difficulty -> how many growth paths a human would have to think through
+MAX_NAIVE_PATHS = {3: 5, 5: 10, 7: 15, 9: 50}
+
+
+def regions_with_few_paths(puzzle,max_paths):
+  # Where there are at most max_paths growth paths to look at:
+  #   [(reg1, None, all paths of reg1)]
+  #   [(reg1, reg2, the paths of reg1 that contain reg2)] for the pairs of
+  #   regions that aren't disconnected (the paths of reg2 that contain reg1
+  #   give the same complete regions, so each pair is listed once)
+  # Kept with the queries, i.e. until a region or connection changes: all path
+  # techniques of one difficulty look at the same paths.
+  queries = puzzle.path_queries()
+  entry = queries.few_paths.get(max_paths)
+  if entry is None:
+    single,pairs = [],[]
+    for reg1 in puzzle.get_regions():
+      if len(puzzle.get_region_coords(reg1)) >= puzzle.puzzle_size:
+        continue
+      found = queries.paths(reg1,max_paths+1)
+      if len(found) <= max_paths:
+        single.append((reg1,None,found))
+      disconnected = set(puzzle.get_disconnected_regions(reg1))
+      for reg2 in puzzle.get_regions():
+        if reg2 > reg1 and reg2 not in disconnected:
+          if not queries.has_paths(reg1,reg2,max_paths+1):
+            pairs.append((reg1,reg2,queries.paths(reg1,max_paths+1,must=queries.region_mask.get(reg2,0))))
+    entry = queries.few_paths[max_paths] = (single,pairs)
+  return entry
+
+
+class PathTechnique(Technique):
+  # Looks at the ways a region can grow to 9 cells (its growth paths), and
+  # rules out those where the complete region is impossible for one reason:
+  # check_funcs. If the paths left all contain another region, the two are
+  # combined. If no path to another region is left, they are disconnected.
+  # The difficulty depends on the number of paths, see MAX_NAIVE_PATHS.
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+  # see the subclasses
+  message_text = None
+  check_funcs = ()
+  difficulties = (3,5,7,9)
+
+  def __init__(self,difficulty):
+    if difficulty not in self.difficulties:
+      raise ValueError(type(self).__name__+"(): difficulty is one of "+str(self.difficulties))
+    super().__init__(message=self.message_text,difficulty=difficulty)
+    self.max_naive_paths = MAX_NAIVE_PATHS[difficulty]
+
+  def check_tech(self,puzzle):
+    # Everything is found on the grid as it is now, and only then changed.
+    # Regions are remembered by one of their cells, since combining changes
+    # region ids.
+    results = path_check_results(puzzle)
+    region_mask = puzzle.path_queries().region_mask
+    single,pairs = regions_with_few_paths(puzzle,self.max_naive_paths)
+    a_cell = lambda reg_id: next(iter(puzzle.get_region_coords(reg_id)))
+
+    combine = []
+    for reg1,_,found in single:
+      left = [path for path in found if not region_fails(puzzle,path | region_mask[reg1],self.check_funcs,results)]
+      if not left:
+        raise PuzzleContradiction("region "+str(reg1)+" can't grow to "+str(puzzle.puzzle_size)+" cells")
+      if len(left) < len(found):
+        shared = left[0]
+        for path in left:
+          shared &= path
+        combine.extend((a_cell(reg1),cell) for cell in sorted(mask_to_cells(shared)))
+    disconnect = [
+      (a_cell(reg1),a_cell(reg2))
+      for reg1,reg2,found in pairs
+      if all(region_fails(puzzle,path | region_mask[reg1],self.check_funcs,results) for path in found)
+    ]
+
+    flag = False
+    for cell1,cell2 in combine:
+      reg1,reg2 = puzzle.region_grid[cell1],puzzle.region_grid[cell2]
+      if reg1 != reg2:
+        self.post_combine_regions(reg1,reg2)
+        puzzle.combine_regions([reg1,reg2])
+        flag = True
+    for cell1,cell2 in disconnect:
+      reg1,reg2 = puzzle.region_grid[cell1],puzzle.region_grid[cell2]
+      if reg1 == reg2:
+        raise PuzzleContradiction("region "+str(reg1)+" has cells that can't be in one region")
+      if reg2 not in puzzle.get_disconnected_regions(reg1):
+        puzzle.disconnect_regions(reg1,reg2)
+        self.post_disconnect_regions(reg1,reg2)
+        flag = True
+    return flag
+
+
+class PathCutsOffCells(PathTechnique):
+  message_text = "Path Cuts Off Cells: the region would cut off a group of cells that can't be divided into complete regions"
+
+
+class PathSmothersRegion(PathTechnique):
+  message_text = "Path Smothers Region: another region couldn't be completed any more"
+
+
+class PathBreaksClues(PathTechnique):
+  message_text = "Path Breaks Clues: a spire would be too tall, or the region couldn't have the sum of a complete region"
+
+
+class PathLosesDigit(PathTechnique):
+  message_text = "Path Loses Digit: the region, or a row/column next to it, would have no place for a digit"
+  difficulties = (5,7,9)
+
+
+class PathBreaksBlindSpots(PathTechnique):
+  message_text = "Path Breaks Blind Spots: the cells of the region outside its spires couldn't have the sum left for them"
+  difficulties = (5,7,9)
+
+
+class PathCagesClash(PathTechnique):
+  message_text = "Path Cages Clash: sums in the region would need the same digits of a row/column as a complete region"
+  difficulties = (7,9)
+
+
+class PathsAllFail(PathTechnique):
+  # The rare rest: each path is impossible, but not all for the same reason.
+  # Keeping several reasons in mind is harder, so it starts at difficulty 5.
+  message_text = "Paths All Fail: every way to join two regions (or to leave one out) is impossible, for different reasons"
+  difficulties = (5,7,9)
+
+  def __init__(self,difficulty):
+    super().__init__(difficulty)
+    self.check_funcs = tuple(
+      func
+      for tech in (PathCutsOffCells,PathSmothersRegion,PathBreaksClues,PathLosesDigit,PathBreaksBlindSpots,PathCagesClash)
+      if tech.difficulties[0] <= difficulty
+      for func in tech.check_funcs
+    )
+
+
 class HeightChecking(Technique):
   # issue #120: nothing to do once all regions are found
   builds_regions = True
@@ -944,6 +1033,15 @@ def spire_too_tall(puzzle,hyp_reg):
 
 
 
+# (the checks are defined below their techniques)
+PathCutsOffCells.check_funcs = (region_causes_isolated_cells,)
+PathSmothersRegion.check_funcs = (smother_regions,cuts_off_subregions)
+PathBreaksClues.check_funcs = (spire_too_tall,min_sum_exceeds_45,max_sum_lessthan_45)
+PathLosesDigit.check_funcs = (region_missing_digits,region_clears_digit)
+PathBreaksBlindSpots.check_funcs = (blind_spot_sum_invalid,)
+PathCagesClash.check_funcs = (cages_clash_in_line,)
+
+
 ### ENCLOSED AREAS #############################################################
 
 def disconnected_cell_masks(puzzle):
@@ -989,7 +1087,7 @@ class EnclosedAreas(Technique):
     elif difficulty==5:
       # Issue #101: the cells the region would have to take can make it
       # complete. Its digits and sums are then known to be checked like
-      # those of a growth path (see PathChecking(5)), e.g. the 10 at the top
+      # those of a growth path (see PathTechnique), e.g. the 10 at the top
       # of C7 taking R3C7 of the 20 on the right of R3 cuts off R1-2C8-9, so
       # the region would be the whole box, but its blind spots R1-3C8 can't
       # sum to 45-10-10 = 25.

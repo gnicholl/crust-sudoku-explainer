@@ -81,7 +81,10 @@ def build_techniques(puzzle_size=9):
     spires.SmotheredFives(), # 3
     paths.AllPathsLead(), # 3
     basic.OnePossibleGrowthPath(), # 3
-    paths.PathChecking(3), # 3
+    paths.RegionOutOfReach(), # 3
+    paths.PathCutsOffCells(3), # 3
+    paths.PathSmothersRegion(3), # 3
+    paths.PathBreaksClues(3), # 3
     paths.HeightChecking(3), # 3
     paths.EnclosedAreas(), # 3
     paths.ClosedPatch(), # 3
@@ -121,7 +124,12 @@ def build_techniques(puzzle_size=9):
     spires.KillerComboCombos2(5), # 5
     spires.KillerForcing(5), # 5
     spires.KillerInteractions(5), # 5
-    paths.PathChecking(5), # 5
+    paths.PathCutsOffCells(5), # 5
+    paths.PathSmothersRegion(5), # 5
+    paths.PathBreaksClues(5), # 5
+    paths.PathLosesDigit(5), # 5
+    paths.PathBreaksBlindSpots(5), # 5
+    paths.PathsAllFail(5), # 5
     paths.HeightChecking(5), # 5
     paths.EnclosedAreas(5), # 5
     misc.GeometricForcing(difficulty=5,puzzle_size=puzzle_size), #5
@@ -142,7 +150,13 @@ def build_techniques(puzzle_size=9):
     spires.KillerComboCombos2(7), # 7
     spires.KillerForcing(7), # 7
     spires.KillerInteractions(7), # 7
-    paths.PathChecking(7), # 7
+    paths.PathCutsOffCells(7), # 7
+    paths.PathSmothersRegion(7), # 7
+    paths.PathBreaksClues(7), # 7
+    paths.PathLosesDigit(7), # 7
+    paths.PathBreaksBlindSpots(7), # 7
+    paths.PathCagesClash(7), # 7
+    paths.PathsAllFail(7), # 7
     misc.GeometricForcing(difficulty=7,puzzle_size=puzzle_size), #7
     spires.KillerCombosInSpire(9), # 9
     spires.KillerCombosInBetweenSpires(9), # 9
@@ -153,11 +167,17 @@ def build_techniques(puzzle_size=9):
     spires.KillerComboCombos2(9), # 9
     spires.KillerForcing(9), # 9
     spires.KillerInteractions(9), # 9
+    paths.PathCutsOffCells(9), # 9
+    paths.PathSmothersRegion(9), # 9
+    paths.PathBreaksClues(9), # 9
+    paths.PathLosesDigit(9), # 9
+    paths.PathBreaksBlindSpots(9), # 9
+    paths.PathCagesClash(9), # 9
+    paths.PathsAllFail(9), # 9
     misc.TryCombiningRegions(), #9
     misc.TryDisconnectingRegions(), #9
     misc.TryExtendingRegion(), #9
     misc.Bifurcation(), #9
-    paths.PathChecking(9), # 9
     misc.GeometricForcing(difficulty=9,puzzle_size=puzzle_size), #9
     # last resort, after everything else: they try a lot of assumptions
     misc.TrySpireHeight(), #9
