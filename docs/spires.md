@@ -145,6 +145,7 @@ There are a few different ways we use killer combos:
 	* two spires from the same side whose first cells are in the same region: all their cells are in that region, so they can't share a digit. A combo of one spire that shares a digit with every combo of the other is removed.
 	* the difficulty is based on the number of pairs of combos (combos of the first spire times combos of the second).
 	* the pairs that fit also tell how many cells the two spires take at least. If that would fill the region to 9 cells, it can't take anything else, so it is disconnected from every region that isn't part of the two spires.
+	* a digit that is in every pair that fits is in one of the two spires, so it is removed from the other cells of the region. E.g. (h4nv) in Crust of Void IV, the 17 at the bottom of C4 is 179, 359 or 368, and the 10 at the bottom of C6 is 19 or 28. Together they always have both the 8 and the 9, so R8C7 and R9C7 in the same region can't be 8 or 9.
 * Killer Combos Crossing (5)
 	* a row spire and a column spire headed in the same region: all their cells are in the region, so they share a digit only in the cell where they cross. A pair of combos fits only if it shares exactly one digit (a candidate of the crossing cell) when both spires reach that cell, and no digit when they don't. Combos (of any height) without a fitting combo of the other spire are removed.
 	* e.g. in Crust of Void III, the 20 at the bottom of C8 is 569 or 578 (3 long) or 1469, 1478, 2369 or 2378 (4 long), and crosses the 20 on the right of R9 at R9C8 (6-9). If R9 were 4 long (1469, 1478, 2369 or 2378), it would share two digits (6 and 9 or 7 and 8) or none with every combo of C8. So R9 is 3 long and the bottom right region can't take R9C6.
@@ -156,6 +157,7 @@ There are a few different ways we use killer combos:
 * Killer Forcing (3/5/7/9)
 	* Checks to see if any killer combos would cause a contradiction in the rest of the row or column.
 	* E.g. a spire with clue 4 can't be two cells of 1-3 if there is another cell in the row which can only be 1-3.
+	* from difficulty 5 on, also in the rows and columns that cross the spire's region: the other cells of the region can't have the combo's digits either. E.g. (h4nv) in Crust of Void IV, if the 17 at the bottom of C4 were 3+6+8, R8C5 and R9C5 (same region) could only be 2 or 4. R7C5 is 2 or 4 as well, so C5 would have three cells for two digits.
 * Killer Interactions (5/7/9)
 	* a generalization of Killer Combo Combos, looking at 3 or more spires in the same region.
 	* three or more spires from the same side whose first cells are in the same region: no two of them can share a digit. A combo is kept only if the other spires have combos that, together with it, use different digits throughout.
