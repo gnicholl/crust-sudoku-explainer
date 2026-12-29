@@ -1507,14 +1507,28 @@ class GrowthPathQueries:
     self._steps = None
     # see regions_with_few_paths() in src/techniques/regionbuilding/paths.py
     self.few_paths = {}
-    # reg_id -> the complete regions (bitmasks) found so far that contain it,
-    # see has_paths
-    self._known = {}
-    self._n_known = 0
+    # the complete regions (bitmasks) found so far, see has_paths
+    self._known = []
+    self._known_set = set()
+    # reg_id -> bitmask of the indices in _known of those that contain it
+    self._containing = {}
+    # bit of a cell -> (its region, the region's cells, the cells that are
+    # disconnected from one of them), the cells as bitmasks
+    disconnected_mask, region_of, region_cells = self.tables[1:4]
+    self._region_by_bit = {}
+    for R,cells in region_cells.items():
+      blocked = 0
+      for cell in cells:
+        blocked |= disconnected_mask[cell]
+      entry = (R,self.region_mask[R],blocked)
+      for cell in cells:
+        self._region_by_bit[CELL_BIT[cell]] = entry
+    for cell in ALL_CELLS:
+      if region_of[cell] == 0:
+        self._region_by_bit[CELL_BIT[cell]] = (0,CELL_BIT[cell],disconnected_mask[cell])
     if previous is not None:
-      for mask in {mask for masks in previous._known.values() for mask in masks}:
-        if self._still_possible(mask):
-          self._remember(mask)
+      for mask in previous._known:
+        self._remember(mask)
 
   def regions_of(self,path):
     # the regions whose cells are in the path, in ascending order
@@ -1562,24 +1576,29 @@ class GrowthPathQueries:
           gc.enable()
     return found[:limit]
 
-  def _still_possible(self,mask):
-    # A complete region found before the puzzle changed: still possible if it
-    # has only whole regions, and no two of its cells are disconnected.
-    # (Regions only merge, so its regions are still next to each other.)
-    disconnected_mask, region_of = self.tables[1], self.tables[2]
-    for cell in mask_to_cells(mask):
-      if disconnected_mask[cell] & mask:
-        return False
-      R = region_of[cell]
-      if R != 0 and self.region_mask[R] & ~mask:
-        return False
-    return True
-
   def _remember(self,mask):
-    if self._n_known < self.MAX_KNOWN:
-      self._n_known += 1
-      for R in self.regions_of(mask):
-        self._known.setdefault(R,[]).append(mask)
+    # Keeps a complete region for has_paths, if it is possible: it has only
+    # whole regions, and no two of its cells are disconnected. (One found
+    # before the puzzle changed may not be any more. Regions only merge, so
+    # its regions are still next to each other.)
+    # Performance: looked at region by region instead of cell by cell
+    if len(self._known) >= self.MAX_KNOWN or mask in self._known_set:
+      return
+    region_by_bit = self._region_by_bit
+    regions = []
+    rest = mask
+    while rest:
+      R, cells, blocked = region_by_bit[rest & -rest]
+      if cells & ~mask or blocked & mask:
+        return
+      regions.append(R)
+      rest ^= cells
+    bit = 1 << len(self._known)
+    self._known.append(mask)
+    self._known_set.add(mask)
+    containing = self._containing
+    for R in regions:
+      containing[R] = containing.get(R,0) | bit
 
   def has_paths(self,reg1,reg2,n):
     # Whether reg1 has at least n growth paths that contain reg2.
@@ -1587,20 +1606,27 @@ class GrowthPathQueries:
     # in it, and mostly stays possible when the puzzle changes. So the ones
     # found are kept (also for the next GrowthPathQueries), and only pairs
     # that aren't in n of them need a search.
-    must = self.region_mask.get(reg2,0)
-    count = 0
-    for mask in self._known.get(reg1,()):
-      if mask & must == must:
-        count += 1
-        if count >= n:
-          return True
-    found = self.paths(reg1,n,must=must)
+    if (self._containing.get(reg1,0) & self._containing.get(reg2,0)).bit_count() >= n:
+      return True
+    found = self.paths(reg1,n,must=self.region_mask.get(reg2,0))
     start_mask = self.region_mask[reg1]
-    known = set(self._known.get(reg1,()))
     for path in found:
-      if path | start_mask not in known:
-        self._remember(path | start_mask)
+      self._remember(path | start_mask)
     return len(found) >= n
+
+  def paths_if_few(self,reg_id,max_paths):
+    # all growth paths of reg_id, or None if there are more than max_paths
+    # (Performance: known without a search if enough of the complete regions
+    # kept for has_paths contain it)
+    if self._containing.get(reg_id,0).bit_count() > max_paths:
+      return None
+    found = self.paths(reg_id,max_paths+1)
+    if len(found) <= max_paths:
+      return found
+    start_mask = self.region_mask[reg_id]
+    for path in found:
+      self._remember(path | start_mask)
+    return None
 
   def paths_all_or_none(self,reg_id,limit,cells):
     # Up to `limit` growth paths of reg_id that contain either all of the
@@ -1621,19 +1647,35 @@ class GrowthPathQueries:
     # (none if it has no paths). Each region of the first path found is
     # checked by looking for one path without it; a path that is found also
     # rules out every other region it doesn't contain.
-    first = self.paths(reg_id,1)
-    if not first:
-      return []
-    candidates = self.regions_of(first[0])
+    # Performance: the complete regions kept for has_paths answer most of
+    # this without a search
+    containing = self._containing
+    start_mask = self.region_mask[reg_id]
+    known = containing.get(reg_id,0)
+    if known:
+      first = self._known[(known & -known).bit_length() - 1] & ~start_mask
+    else:
+      found = self.paths(reg_id,1)
+      if not found:
+        return []
+      first = found[0]
+      self._remember(first | start_mask)
+    candidates = self.regions_of(first)
     in_every_path = []
     for R in list(candidates):
       if R not in candidates:
         continue
-      other = self.paths(reg_id,1,avoid=self.region_mask[R])
-      if other:
-        candidates = [S for S in candidates if other[0] & self.region_mask[S]]
+      without = containing.get(reg_id,0) & ~containing.get(R,0)
+      if without:
+        other = self._known[(without & -without).bit_length() - 1]
       else:
-        in_every_path.append(R)
+        found = self.paths(reg_id,1,avoid=self.region_mask[R])
+        if not found:
+          in_every_path.append(R)
+          continue
+        other = found[0] | start_mask
+        self._remember(other)
+      candidates = [S for S in candidates if other & self.region_mask[S]]
     return in_every_path
 
   def _step_tables(self):
