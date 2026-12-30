@@ -242,6 +242,7 @@ class CrustPuzzle:
     self._disc_masks_owner = None
                 
     # "solve" given digits
+    self.given_digits = givens
     givens = [[int(givens[i+puzzle_size*j]) for i in range(puzzle_size)] for j in range(puzzle_size)]
     for i in range(puzzle_size):
       for j in range(puzzle_size):

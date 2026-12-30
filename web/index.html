@@ -197,6 +197,7 @@
       <div class="loader">
         <div class="tabs" role="tablist" aria-label="Load a puzzle">
           <button class="tab" role="tab" id="tab-stored" aria-controls="panel-stored" aria-selected="true">Stored</button>
+          <button class="tab" role="tab" id="tab-random" aria-controls="panel-random" aria-selected="false" tabindex="-1">Random</button>
           <button class="tab" role="tab" id="tab-recent" aria-controls="panel-recent" aria-selected="false" tabindex="-1">Recent</button>
         </div>
         <div role="tabpanel" id="panel-stored" aria-labelledby="tab-stored">
@@ -208,6 +209,22 @@
           <ul class="puzzle-list" id="stored-list"></ul>
           <p class="hint" id="stored-hint">Loading the list…</p>
         </div>
+        
+        <div role="tabpanel" id="panel-random" aria-labelledby="tab-random" hidden>
+          <label class="option">
+            Size
+            <select id="random-size">
+              <option value="4">4×4</option>
+              <option value="5">5×5</option>
+              <option value="6">6×6</option>
+              <option value="7">7×7</option>
+              <option value="8">8×8</option>
+              <option value="9" selected>9×9</option>
+            </select>
+          </label>
+          <p class="hint">Used when you click Random puzzle.</p>
+        </div>
+        
         <div role="tabpanel" id="panel-recent" aria-labelledby="tab-recent" hidden>
           <div class="tag-filter" id="recent-filter" role="group" aria-label="Show only puzzles with these tags" hidden></div>
           <ul class="puzzle-list" id="recent-list"></ul>
@@ -268,6 +285,7 @@
         <button id="step-back" disabled title="Take back the last &quot;One step&quot;">Step back</button>
         <button id="stop" disabled>Stop</button>
         <button id="reset" type="button" title="Empty input and start over">Reset</button>
+        <button id="random" type="button" disabled>Random puzzle</button>
       </div>
       <label class="option">
         <input type="checkbox" id="live-grid" checked>
@@ -340,6 +358,8 @@
   const stopButton = el("stop");
   const stepBackButton = el("step-back");
   const resetButton = el("reset");
+  const randomButton = el("random");
+
 
   // the input the page starts with and "Reset" goes back to: an empty puzzle of size 9
   // (example puzzles are in the "Stored" tab)
@@ -377,7 +397,9 @@
   // loader: tabs with puzzles that can be put into the input field ##########
 
   const TAB_KEY = "crust-solver-loader-tab";
-  const availableTabs = [el("tab-stored"), el("tab-recent")];
+  const availableTabs = [el("tab-stored"), el("tab-random"), el("tab-recent")];
+
+  
 
   function selectTab(tab, focus = false) {
     for (const other of availableTabs) {
@@ -516,8 +538,26 @@
 
   function putIntoInput(text, name) {
     puzzleInput.value = text;
-    setStatus("“" + name + "” is in the input field, press Solve or One step.");
+  
+    if (!isReady || isBusy) {
+      afterLoad = null;
+      loadedText = null;
+      canStepBack = false;
+      clearOutput();
+      showGridPlaceholder();
+      showMetadata("");
+      setStatus("“" + name + "” is in the input field, press Solve or One step.");
+      return;
+    }
+  
+    setBusy(true);
+    setStatus("Drawing grid…");
+    withPuzzle(() => {
+      setBusy(false);
+      setStatus("“" + name + "” loaded, press Solve or One step.");
+    }, true);
   }
+
 
   // Stored: the example puzzles, listed in examples/index.json by build_site.py
   // (on the website examples/ is next to this page, served from the repository it is one folder up)
@@ -665,6 +705,7 @@
     // the choice is passed when "Solve" starts, so changing it while solving would have no effect
     liveGridInput.disabled = isBusy;
     bruteForceInput.disabled = isBusy;
+    randomButton.disabled = !isReady || isBusy;
   }
 
   function setBusy(busy) {
@@ -801,6 +842,10 @@
           next();
         }
         break;
+      case "random-ready":
+        isBusy = false;
+        putIntoInput(msg.text, "Random puzzle");
+        break;
       case "progress":
         // intermediate state while "Solve" is running (no image if grid updates are off)
         if (msg.image) showImage(msg.image);
@@ -935,6 +980,24 @@
     // while the worker (re)starts, it reports its own status
     if (isReady) setStatus("Ready.");
   });
+  
+  const randomSizeInput = el("random-size");
+  randomButton.addEventListener("click", () => {
+    const options = {
+      puzzle_size: Number(randomSizeInput.value),
+    };
+    
+    afterLoad = null;
+    loadedText = null;
+    canStepBack = false;
+    clearOutput();
+    showGridPlaceholder();
+    showMetadata("");
+      
+    setBusy(true);
+    worker.postMessage({ action: "random", options });
+  });
+  
 
   startWorker();
 </script>

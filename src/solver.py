@@ -24,7 +24,11 @@ import src.techniques.misc as misc
 
 LAST_RESORT_METHODS = set([
   "TrySpireHeight",
-  "TryDigit"
+  "TryDigit",
+  "TryCombiningRegions",
+  "TryDisconnectingRegions",
+  "TryExtendingRegion",
+  "Bifurcation"
 ])
 
 

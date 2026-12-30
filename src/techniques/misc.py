@@ -319,7 +319,7 @@ def run_until_contradiction(puzzle_copy,list_of_techniques,max_iter):
       break
     progress = False
     m += 1
-    print("------- trying iter "+str(m),flush=True)
+    #print("------- trying iter "+str(m),flush=True)
     try:
       for tech in list_of_techniques:
         if tech.apply(puzzle_copy):
@@ -420,9 +420,9 @@ class ExtendRegionForcing(Technique):
       # a complete region can't grow (issue #120)
       if puzzle.is_complete_region(reg_id):
         continue
-      print(self.label+" --- trying region "+str(reg_id),flush=True)
+      #print(self.label+" --- trying region "+str(reg_id),flush=True)
       for coord in get_cells_n_steps_away(puzzle,reg_id,1):
-        print("--- trying coord "+str(coord),flush=True)
+        #print("--- trying coord "+str(coord),flush=True)
         puzzle_copy = self.copy_puzzle(puzzle)
         if puzzle.region_grid[coord] == 0:
           puzzle_copy.add_to_region(reg_id,coord)
@@ -575,7 +575,7 @@ class RegionPairForcing(Technique):
     for reg1 in puzzle.get_big_regions():
       if not (2 <= len(puzzle.get_region_coords(reg1)) < puzzle.puzzle_size):
         continue
-      print(self.label+" --- trying region "+str(reg1),flush=True)
+      #print(self.label+" --- trying region "+str(reg1),flush=True)
       for reg2 in puzzle.get_big_regions():
         if reg1==reg2:
           continue
@@ -604,7 +604,7 @@ class TryCombiningRegions(RegionPairForcing):
     )
 
   def assume(self,puzzle_copy,reg1,reg2):
-    print("--- trying to combine with "+str(reg2),flush=True)
+    #print("--- trying to combine with "+str(reg2),flush=True)
     puzzle_copy.combine_regions([reg1,reg2])
 
   def conclude(self,puzzle,reg1,reg2):
@@ -622,7 +622,7 @@ class TryDisconnectingRegions(RegionPairForcing):
     )
 
   def assume(self,puzzle_copy,reg1,reg2):
-    print("--- trying to disconnect from "+str(reg2),flush=True)
+    #print("--- trying to disconnect from "+str(reg2),flush=True)
     puzzle_copy.disconnect_regions(reg1,reg2)
 
   def conclude(self,puzzle,reg1,reg2):
@@ -653,13 +653,13 @@ class TryExtendingRegion(Technique):
     for reg_id in puzzle.get_big_regions():
       if len(puzzle.get_region_coords(reg_id)) >= puzzle.puzzle_size:
         continue
-      print("TryExtendingRegion --- trying region "+str(reg_id),flush=True)
+      #print("TryExtendingRegion --- trying region "+str(reg_id),flush=True)
       for coord in sorted(get_cells_n_steps_away(puzzle,reg_id,1)):
         other = puzzle.region_grid[coord]
         if len(puzzle.get_region_coords(other)) != 1:
           # two big regions: TryCombiningRegions
           continue
-        print("--- trying coord "+str(coord),flush=True)
+        #print("--- trying coord "+str(coord),flush=True)
         puzzle_copy = quick_copy(puzzle)
         puzzle_copy.combine_regions([reg_id,other])
         contradiction, m = run_until_contradiction(puzzle_copy,trial_techs(),self.max_iter)
@@ -692,9 +692,9 @@ class Bifurcation(Technique):
       for j in range(puzzle.puzzle_size):
         cands = set(puzzle.get_candidate_digits(i,j))
         if len(cands)==2:
-          print("Bifurcation --- trying cell "+str((i,j)),flush=True)
+          #print("Bifurcation --- trying cell "+str((i,j)),flush=True)
           for d in cands:
-            print("--- trying digit "+str(d),flush=True)
+            #print("--- trying digit "+str(d),flush=True)
             puzzle_copy = quick_copy(puzzle)
             puzzle_copy.solve_digit(i,j,d)
             contradiction, m = run_until_contradiction(puzzle_copy,trial_techs(),self.max_iter)
@@ -734,7 +734,7 @@ class TrySpireHeight(Technique):
       if puzzle.is_known_length(side,i):
         continue
       for h in sorted(puzzle.spires[(side,i)].get_cur_lengths()):
-        print("TrySpireHeight --- trying spire "+str((side,i))+" with height "+str(h),flush=True)
+        #print("TrySpireHeight --- trying spire "+str((side,i))+" with height "+str(h),flush=True)
         def assume(puzzle_copy):
           if h > puzzle_copy.get_min(side,i):
             puzzle_copy.set_min(side,i,h)
@@ -789,9 +789,9 @@ class TryDigit(Technique):
       # (cells with two candidates were already tried by Bifurcation)
       if puzzle.is_solved(i,j) or len(cands) <= 2:
         continue
-      print("TryDigit --- trying cell "+str((i,j)),flush=True)
+      #print("TryDigit --- trying cell "+str((i,j)),flush=True)
       for d in cands:
-        print("--- trying digit "+str(d),flush=True)
+        #print("--- trying digit "+str(d),flush=True)
         contradiction, m = assume_until_contradiction(
           quick_copy(puzzle), lambda puzzle_copy: puzzle_copy.solve_digit(i,j,d), self.max_iter
         )

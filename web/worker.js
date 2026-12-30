@@ -18,6 +18,7 @@ const SOURCE_FILES = [
   "src/techniques/regionbuilding/basic.py",
   "src/techniques/regionbuilding/finalregions.py",
   "src/techniques/regionbuilding/paths.py",
+  "src/generate_puzzle.py"
 ];
 
 // where the src/ folder is, seen from this worker file:
@@ -44,6 +45,7 @@ import matplotlib
 matplotlib.use("Agg")  # no screen in a web worker, draw to images instead
 
 from src import solver
+from src import generate_puzzle
 
 import copy
 
@@ -135,6 +137,10 @@ def web_result(solved):
         "summary": [list(row) for row in solver.technique_summary(techniques)],
         "image": solver.puzzle_png_base64(puzzle),
     }
+    
+def make_random_crust(options=None):
+    opts = options.to_py() if options is not None else {}
+    return generate_puzzle.generate_puzzle(**opts)
 `;
 
 let pyodide = null;
@@ -205,7 +211,7 @@ const ready = init().catch((error) => {
 
 self.onmessage = async (event) => {
   await ready;
-  const { action, text, liveGrid, bruteForce } = event.data;
+  const { action, text, liveGrid, bruteForce, options } = event.data;
   try {
     if (action === "load") {
       post("loaded", call("web_load", text));
@@ -216,7 +222,10 @@ self.onmessage = async (event) => {
     } else if (action === "solve") {
       post("status", { text: "Solving…" });
       post("finished", call("web_solve", Boolean(liveGrid), Boolean(bruteForce)));
-    }
+    } else if (action === "random") {
+      post("status", { text: "Generating…" });
+      post("random-ready", { text: call("make_random_crust",options) });
+}
   } catch (error) {
     // python errors (e.g. a badly formatted puzzle) end up here,
     // the action tells the page whether the input could not be read ("load")

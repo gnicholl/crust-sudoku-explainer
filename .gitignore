@@ -7,7 +7,7 @@
 /examples/hanson/_*
 /examples/vica*
 /examples/_*
-_crust_solver.py
+_*.py
 
 .idea
 
