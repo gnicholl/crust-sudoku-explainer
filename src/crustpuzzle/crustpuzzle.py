@@ -437,11 +437,8 @@ class CrustPuzzle:
     return len(self.get_region_coords(reg_id))==self.puzzle_size
   
   def get_completed_regions(self):
-    return [
-      R
-      for R in self.get_regions()
-      if self.is_complete_region(R)
-    ]    
+    n = self.puzzle_size
+    return [k+1 for k,coords in enumerate(self.regions) if len(coords)==n]
 
   def all_digits_solved(self):
     # every cell has its digit: only the regions can still be missing
@@ -817,7 +814,13 @@ class CrustPuzzle:
     others = ~cells_to_mask(cells)
     self.n_region_changes += len(idx)**2
     # (a view of the array, not a copy)
-    self.cell_connections.reshape(n*n,n*n)[np.ix_(idx,idx)] = 1
+    connections = self.cell_connections.reshape(n*n,n*n)
+    pairs = np.ix_(idx,idx)
+    if (connections[pairs] == 1).all():
+      # nothing new (the starting spires in a trial copy): the tables of the
+      # neighbours are still right
+      return
+    connections[pairs] = 1
     self._neigh_cache_owner = None
     for k in idx:
       masks[k] &= others
@@ -938,15 +941,38 @@ class CrustPuzzle:
     # reg_id's cells. disconnect_regions() only adds pairs between reg_id and
     # the region it disconnects, so it doesn't change the answer for the
     # regions after it.
-    n = self.puzzle_size
     masks = self.disconnected_masks()
-    reg_mask = cells_to_mask(self.regions[reg_id-1])
-    for other_reg in self.get_regions():
-      if other_reg != skip:
-        for i,j in self.regions[other_reg-1]:
-          if masks[n*i + j] & reg_mask:
-            self.disconnect_regions(reg_id,other_reg)
-            break
+    from_some = 0
+    for i,j in self.regions[reg_id-1]:
+      from_some |= masks[self.puzzle_size*i + j]
+    self._disconnect_from_regions(reg_id,[
+      other_reg for other_reg in self.get_regions()
+      if other_reg != skip and from_some & cells_to_mask(self.regions[other_reg-1])
+    ])
+
+  def _disconnect_from_regions(self,reg_id,others):
+    # disconnect_regions(reg_id,other) for each of the others
+    # Performance: mostly they are disconnected already, with all their cells.
+    # Then only the counters and flags are set, as disconnect_regions() would
+    # (for a final region it also changes the region candidates).
+    masks = self.disconnected_masks()
+    coords = self.regions[reg_id-1]
+    from_all = -1
+    for i,j in coords:
+      from_all &= masks[self.puzzle_size*i + j]
+    known = set(self._disregion_index_for().get(reg_id,()))
+    final = self.final_regions
+    for other in others:
+      other_coords = self.regions[other-1]
+      if (
+        other in known and not final
+        and not cells_to_mask(other_coords) & ~from_all
+      ):
+        self.n_region_changes += 1 + len(coords)*len(other_coords)
+        self.need_to_update_paths = True
+        self.need_to_run_geoforcing = True
+      else:
+        self.disconnect_regions(reg_id,other)
     
   def del_last_reg(self):
     self.n_region_changes += 1
@@ -1047,9 +1073,7 @@ class CrustPuzzle:
     self.connect_cells(self.get_region_coords(reglist[0]))
     # make sure new house disconnected to same houses as the old ones
     for r in reglist:
-      for R in self.get_disconnected_regions(r):
-        if self.regions[R-1]:
-          self.disconnect_regions(reglist[0],R)
+      self._disconnect_from_regions(reglist[0],[R for R in self.get_disconnected_regions(r) if self.regions[R-1]])
     # make sure cells disconnected from all cells in the region
     # Performance: a cell that is disconnected from all of them already is left
     # out (for a final region, disconnect_from_reg() also changes the region
@@ -1287,11 +1311,23 @@ class CrustPuzzle:
         return False
       
     # check if regions have < n cells but no available ways to grow   
+    # Performance: can_grow are the cells with an available neighbour (see
+    # get_avail_neighs), read off cell_connections for all cells at once: the
+    # connections to the neighbours in one direction are a diagonal of the
+    # table of all pairs of cells
+    n = self.puzzle_size
+    connections = self.cell_connections.reshape(n*n,n*n)
+    can_grow = np.zeros(n*n,dtype=bool)
+    in_row = np.arange(1,n*n) % n != 0
+    can_grow[:-1] |= (connections.diagonal(1) == 0) & in_row
+    can_grow[1:] |= (connections.diagonal(-1) == 0) & in_row
+    can_grow[:-n] |= connections.diagonal(n) == 0
+    can_grow[n:] |= connections.diagonal(-n) == 0
+    can_grow = can_grow.tolist()
     for reg_id in self.get_regions():
-      if len(self.get_region_coords(reg_id)) < self.puzzle_size:
-        # (Performance: one cell that can grow is enough)
-        if not any(self.get_avail_neighs(*cell) for cell in self.get_region_coords(reg_id)):
-          return False
+      coords = self.get_region_coords(reg_id)
+      if len(coords) < n and not any(can_grow[n*i + j] for i,j in coords):
+        return False
     return True
 
   def _valid_candidates(self):

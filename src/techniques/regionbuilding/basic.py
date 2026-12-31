@@ -1,7 +1,7 @@
 
 import numpy as np
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_n_steps_away, cells_within_n_steps_mask, get_disconnected_groups, reach_layer_masks, candidate_tables
+from src.techniques.helpers import get_cells_n_steps_away, cells_within_n_steps_mask, get_disconnected_groups, reach_layer_masks, reach_shift_masks, avail_shift_masks, spread_mask, only_region, candidate_tables
 from src.crustpuzzle.crustpuzzle import cells_to_mask, mask_to_cells, ALL_CELLS
 
 ### HELPERS ####################################################################
@@ -56,11 +56,9 @@ class RegionIsComplete(Technique):
 ### ONE WAY OUT ################################################################
 def only_way_out(puzzle,cells):
   # the only cell next to these cells that could still join them, or None
-  neighbours = set()
-  for cell in cells:
-    neighbours = neighbours.union(puzzle.get_avail_neighs(*cell))
-  if len(neighbours)==1:
-    return list(neighbours)[0]
+  neighbours = spread_mask(cells_to_mask(cells),avail_shift_masks(puzzle))
+  if neighbours.bit_count()==1:
+    return ALL_CELLS[neighbours.bit_length() - 1]
   return None
 
 def grow_through(tech,puzzle,reg_id,neigh):
@@ -483,11 +481,7 @@ class Surrounded(Technique):
     # (a complete region can't be combined with another one, issue #120)
     if puzzle.is_complete_region(reg_id):
       return None
-    grow1_cells = mask_to_cells(reach_layer_masks(puzzle,reg_id,1)[0])
-    all_regs = set([puzzle.region_grid[cell] for cell in grow1_cells])
-    if len(all_regs)==1 and 0 not in all_regs:
-      return list(all_regs)[0]
-    return None
+    return only_region(puzzle,reach_layer_masks(puzzle,reg_id,1)[0])
 
   def check_tech(self,puzzle):
     found = [reg_id for reg_id in puzzle.get_regions() if self.surrounding_region(puzzle,reg_id) is not None]
@@ -531,17 +525,12 @@ class Surrounded2(Technique):
           if puzzle.get_min(*spire_id) == puzzle.get_max(*spire_id) < puzzle.puzzle_size:
             exclude_cells.add(puzzle.get_side_coords(*spire_id)[puzzle.get_max(*spire_id)])
         if len(hyp_reg) < puzzle.puzzle_size:
-          neighbour_cells = set()
-          for cell in hyp_reg:
-            neighbour_cells = neighbour_cells.union(puzzle.get_avail_neighs(*cell))
-            neighbour_cells = neighbour_cells.union(puzzle.get_connected_neighs(*cell))
-          neighbour_cells = neighbour_cells - exclude_cells - hyp_reg
-          neighbour_regs = set()
-          for cell in neighbour_cells:
-            neighbour_regs.add(puzzle.region_grid[cell])
-          if len(neighbour_regs)==1 and 0 not in neighbour_regs:
-            self.post_combine_regions(reg_id,list(neighbour_regs)[0])
-            puzzle.combine_regions([reg_id,list(neighbour_regs)[0]])
+          hyp_mask = cells_to_mask(hyp_reg)
+          neighbours = spread_mask(hyp_mask,reach_shift_masks(puzzle)) & ~cells_to_mask(exclude_cells) & ~hyp_mask
+          neighbour_reg = only_region(puzzle,neighbours)
+          if neighbour_reg is not None:
+            self.post_combine_regions(reg_id,neighbour_reg)
+            puzzle.combine_regions([reg_id,neighbour_reg])
             return True
             
     return False 

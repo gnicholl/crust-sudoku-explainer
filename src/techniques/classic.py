@@ -1490,6 +1490,9 @@ class FinnedXWing(Technique):
 
   def check_tech(self,puzzle):
     n = puzzle.puzzle_size
+    places = candidate_tables(puzzle)[0]
+    row = (1 << n) - 1
+    col = sum(1 << (n*i) for i in range(n))
     
     for by_row in (True, False):
       line_name = "rows" if by_row else "columns"
@@ -1497,9 +1500,17 @@ class FinnedXWing(Technique):
         return (line,pos) if by_row else (pos,line)
 
       for d in range(1,n+1):
+        # (read as bitmasks, see candidate_tables; nothing changes before
+        # returning)
+        if by_row:
+          lines = [places[d] >> (n*line) & row for line in range(n)]
+        else:
+          lines = [places[d] >> line & col for line in range(n)]
+        if not any(mask.bit_count() == 2 for mask in lines):
+          continue
         positions = {
-          line: {pos for pos in range(n) if puzzle.is_candidate(*cell(line,pos),d)}
-          for line in range(n)
+          line: {pos for pos in range(n) if mask >> (pos if by_row else n*pos) & 1}
+          for line,mask in enumerate(lines)
         }
         for a in range(n):
           if len(positions[a]) != 2:

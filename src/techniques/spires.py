@@ -7,7 +7,7 @@ import builtins
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import PuzzleContradiction, CELL_BIT, LINE_PICKER, cell_picker, cells_to_mask
 from src.techniques.helpers import puzzle_clue_key, spire_lengths_in_region, region_sum_cages, n_weighted_digit_combos, cage_assignments
-from src.techniques.helpers import region_min_sum_cages, min_sum_assignments, get_cells_within_n_steps, combo_fits_cage
+from src.techniques.helpers import region_min_sum_cages, min_sum_assignments, get_cells_within_n_steps, combo_fits_cage, candidate_tables
 
 # helpers ######################################################################
 
@@ -1606,7 +1606,7 @@ class KillerCombosInBetweenSpires(Technique):
         cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
         
         cand_masks = {cell: digit_mask(digits) for cell,digits in cands.items()}
-        
+
         # the sandwich and its killer combos for each possible pair of heights
         # (as the spires can't reach each other, every sandwich contains sure_cells)
         sandwiches = []
@@ -2524,10 +2524,7 @@ class BlindSpotMax(Technique):
       
       for side in ["top","bottom","left","right"]:
         # spires of this side starting in the region
-        spire_sum = 0
-        for i in range(n):
-          if puzzle.get_clue(side,i) > 0 and puzzle.side_coords(side,i)[0] in coords:
-            spire_sum += puzzle.get_clue(side,i)
+        spire_sum = sum(puzzle.get_clue(*key) for key in puzzle.get_region_spire_ids(reg_id,side))
         if spire_sum == 0:
           continue
         max_sum = puzzle.house_sum - spire_sum
@@ -2723,7 +2720,8 @@ class CalculatedClue(Technique):
       outside -= set(puzzle.side_coords(*key)[:lengths.get(key,puzzle.get_max(*key))])
 
     line = puzzle.side_coords(side,i)
-    cands = {cell: digit_mask(puzzle.get_candidate_digits(*cell)) for cell in outside | set(line)}
+    digits_of = candidate_tables(puzzle)[1]
+    cands = {(r,c): digits_of[n*r + c] for r,c in outside | set(line)}
     disconnected = puzzle.get_disconnected_regions(reg_id)
     options = set()
     for L in range(1,n+1):
@@ -2857,18 +2855,25 @@ class CalculatedClue(Technique):
           return True
 
       # a cell of the region can only be a digit that some pair allows there
+      # (position in the two lines -> these digits as a bitmask)
+      possible_at = {}
       for cell in sorted(puzzle.get_region_coords(reg_id)):
         if puzzle.is_solved(*cell):
           continue
         pos1 = coords1.index(cell) if cell in coords1 else puzzle.puzzle_size
         pos2 = coords2.index(cell) if cell in coords2 else puzzle.puzzle_size
+        # (in a spire: a digit of its combo, in neither: a digit of neither combo)
+        possible = possible_at.get((pos1,pos2))
+        if possible is None:
+          possible = 0
+          for L1,digits1,L2,digits2 in pairs:
+            if pos1 < L1 or pos2 < L2:
+              possible |= (digits1 if pos1 < L1 else -1) & (digits2 if pos2 < L2 else -1)
+            else:
+              possible |= ~(digits1 | digits2)
+          possible_at[(pos1,pos2)] = possible
         for d in puzzle.get_candidate_digits(*cell):
-          # (in a spire: a digit of its combo, in neither: a digit of neither combo)
-          if not any(
-            (pos1 >= L1 or digits1 >> d & 1) and (pos2 >= L2 or digits2 >> d & 1)
-            if pos1 < L1 or pos2 < L2 else not (digits1 | digits2) >> d & 1
-            for L1,digits1,L2,digits2 in pairs
-          ):
+          if not possible >> d & 1:
             flag = self.unset(puzzle,cell,d) or flag
       if flag:
         self.mark_step(puzzle,own_key,spires[own_key],key1,key2)

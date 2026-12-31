@@ -5,7 +5,7 @@ from operator import itemgetter
 from src.techniques.headclasses import *
 from src.crustpuzzle.crustpuzzle import PuzzleContradiction, cells_to_mask, mask_to_cells, ALL_CELLS, CELL_BIT
 from src.techniques.regionbuilding.basic import grow_through
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments, reach_shift_masks, spread_mask, candidate_tables
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments, reach_shift_masks, grid_shifts, spread_mask, candidate_tables
 
 # helpers ######################################################################
 
@@ -775,25 +775,13 @@ class AllPathsLead(Technique):
 ###############################################
 
 # region would cause isolated cells ###########
-def grid_shifts(n):
-  # like reach_shift_masks, for all neighbours in the grid
-  every = (1 << (n*n)) - 1
-  first_col = sum(1 << (n*i) for i in range(n))
-  return (every & ~(first_col << (n-1)),every & ~first_col,every >> n,every & ~((1 << n) - 1),n)
-
-# puzzle size -> grid_shifts
-GRID_SHIFTS = {}
-
 def region_causes_isolated_cells(puzzle,blocked):
   # True if a group of cells next to the region (blocked), that is cut off by
   # the region, can't be split into full regions (its size isn't a multiple of 9)
   #
   # Performance: this runs for every path that is checked, so the groups are
   # grown with bitmasks (see reach_shift_masks)
-  shifts = GRID_SHIFTS.get(puzzle.puzzle_size)
-  if shifts is None:
-    shifts = GRID_SHIFTS[puzzle.puzzle_size] = grid_shifts(puzzle.puzzle_size)
-  starts = spread_mask(blocked,shifts) & ~blocked
+  starts = spread_mask(blocked,grid_shifts(puzzle.puzzle_size)) & ~blocked
   right,left,down,up,n = reach_shift_masks(puzzle)
   while starts:
     group = layer = starts & -starts

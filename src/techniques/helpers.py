@@ -3,7 +3,7 @@ import itertools
 import numpy as np
 import functools
 from collections import deque
-from src.crustpuzzle.crustpuzzle import CELL_BIT, cells_to_mask
+from src.crustpuzzle.crustpuzzle import ALL_CELLS, CELL_BIT, cells_to_mask
 
 
 def disconnected_from_reg(puzzle,reg_id):
@@ -21,68 +21,66 @@ def disconnected_from_reg(puzzle,reg_id):
   return mask
 
 
-def reach_neighbour_masks(puzzle):
-  # bitmask of the neighbours each cell (by bit index) could still be
-  # connected to, as in get_avail_neighs() + get_connected_neighs().
-  # Kept with the puzzle's neighbour cache, which is cleared whenever a
-  # connection changes.
-  return _reach_tables(puzzle)[0]
+def grid_shifts(n):
+  # (right, left, down, up, n): the cells that have a neighbour to the right
+  # (left, below, above) in the grid, as bitmasks (see spread_mask)
+  shifts = _grid_shifts.get(n)
+  if shifts is None:
+    every = (1 << (n*n)) - 1
+    first_col = sum(1 << (n*i) for i in range(n))
+    shifts = _grid_shifts[n] = (every & ~(first_col << (n-1)),every & ~first_col,every >> n,every & ~((1 << n) - 1),n)
+  return shifts
+
+_grid_shifts = {}
 
 
 def reach_shift_masks(puzzle):
-  # (right, left, down, up, n): the cells whose neighbour to the right
-  # (left, below, above) is in their reach_neighbour_masks, as bitmasks.
-  # Performance: the neighbours of all cells of a mask together are then
+  # (right, left, down, up, n): the cells whose neighbour to the right (left,
+  # below, above) they could still be connected to, as in get_avail_neighs() +
+  # get_connected_neighs(), as bitmasks.
+  # Performance: these neighbours of all cells of a mask together are then
   #   ((mask & right) << 1) | ((mask & left) >> 1)
   #   | ((mask & down) << n) | ((mask & up) >> n)
-  # (see spread_mask), the same cells as the union of reach_neighbour_masks
-  # of each cell, with a few operations on the whole mask instead of one
-  # lookup per cell. Kept with the neighbour cache like those.
-  return _reach_tables(puzzle)[1]
-
-
-def _reach_tables(puzzle):
-  # (reach_neighbour_masks, reach_shift_masks), built together.
-  # Performance: the neighbour cache is cleared thousands of times while
-  # solving, so they are read off cell_connections with numpy in one go
-  # instead of from the neighbour sets of each cell. A neighbour is
-  # available (connection 0) or connected (1) unless it is disconnected
-  # (-1, the only other value).
+  # (see spread_mask), a few operations on the whole mask instead of one
+  # lookup per cell. Kept with the puzzle's neighbour cache, which is cleared
+  # whenever a connection changes. A neighbour is available (connection 0) or
+  # connected (1) unless it is disconnected (-1, the only other value).
   cache = puzzle._neigh_cache_for()
-  tables = cache.get("reach_tables")
-  if tables is None:
-    n = puzzle.puzzle_size
-    conn = puzzle.cell_connections
-    I,J = np.indices((n,n))
-    # open_to[direction][i][j]: the neighbour of (i,j) in that direction can be reached
-    right = np.zeros((n,n),dtype=bool)
-    left = np.zeros((n,n),dtype=bool)
-    down = np.zeros((n,n),dtype=bool)
-    up = np.zeros((n,n),dtype=bool)
-    right[:,:-1] = conn[I[:,:-1],J[:,:-1],I[:,:-1],J[:,:-1]+1] != -1
-    left[:,1:] = conn[I[:,1:],J[:,1:],I[:,1:],J[:,1:]-1] != -1
-    down[:-1,:] = conn[I[:-1,:],J[:-1,:],I[:-1,:]+1,J[:-1,:]] != -1
-    up[1:,:] = conn[I[1:,:],J[1:,:],I[1:,:]-1,J[1:,:]] != -1
-    masks = []
-    shift_masks = [0,0,0,0]
-    for k,(r,l,d,u) in enumerate(zip(right.ravel().tolist(),left.ravel().tolist(),down.ravel().tolist(),up.ravel().tolist())):
-      mask = 0
-      bit = 1 << k
-      if r:
-        mask |= bit << 1
-        shift_masks[0] |= bit
-      if l:
-        mask |= bit >> 1
-        shift_masks[1] |= bit
-      if d:
-        mask |= bit << n
-        shift_masks[2] |= bit
-      if u:
-        mask |= bit >> n
-        shift_masks[3] |= bit
-      masks.append(mask)
-    tables = cache["reach_tables"] = (masks,tuple(shift_masks) + (n,))
-  return tables
+  shifts = cache.get("reach_shift_masks")
+  if shifts is None:
+    shifts = cache["reach_shift_masks"] = _connection_shifts(puzzle,lambda connections: connections != -1)
+  return shifts
+
+
+def avail_shift_masks(puzzle):
+  # the same for the neighbours in get_avail_neighs() only
+  cache = puzzle._neigh_cache_for()
+  shifts = cache.get("avail_shift_masks")
+  if shifts is None:
+    shifts = cache["avail_shift_masks"] = _connection_shifts(puzzle,lambda connections: connections == 0)
+  return shifts
+
+
+def _connection_shifts(puzzle,fits):
+  # Performance: the connections of all cells to the neighbour in one
+  # direction are a diagonal of the table of all pairs of cells
+  n = puzzle.puzzle_size
+  connections = puzzle.cell_connections.reshape(n*n,n*n)
+  def cells(offset):
+    packed = np.packbits(fits(connections.diagonal(offset)),bitorder="little")
+    return int.from_bytes(packed.tobytes(),"little")
+  right,left,down,up,_ = grid_shifts(n)
+  return (cells(1) & right,(cells(-1) << 1) & left,cells(n) & down,(cells(-n) << n) & up,n)
+
+
+def only_region(puzzle,mask):
+  # the region that all cells of mask are in, or None
+  if not mask:
+    return None
+  reg_id = puzzle.region_grid[ALL_CELLS[(mask & -mask).bit_length() - 1]]
+  if reg_id == 0 or mask & ~cells_to_mask(puzzle.get_region_coords(reg_id)):
+    return None
+  return reg_id
 
 
 def spread_mask(mask,shifts):
