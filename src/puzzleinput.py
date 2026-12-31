@@ -5,6 +5,7 @@
 # puzzles on the website) with the same rules as the solver.
 
 import ast
+import re
 
 
 PUZZLE_KEYS = ("top", "bottom", "left", "right", "givens", "given_borders", "two_cell")
@@ -26,6 +27,7 @@ NO_AUTHOR = "unknown author"
 #   - small o is the documented symbol, O and 0 just to protect probable typos
 # - '*','.': kropki black dot (cells ratio is 2)
 #   - '*' is documented symbol, '.' is to protect typos
+# - a dot can be followed by a digit (issue #153): 'o3' differ by 3, '*3' ratio is 3
 ROMAN_NUMS = {
   "III","IV","V","VI","VII","VIII","IX","X",
   "XI","XII","XIII","XIV","XV","XVI","XVII"
@@ -34,6 +36,19 @@ SUPPORTED_TWOCELL = {'<','>','o','O','0','.','*'}
 for s in ROMAN_NUMS:
   SUPPORTED_TWOCELL.add(s)
   SUPPORTED_TWOCELL.add(s.lower())
+
+# the difference/ratio of a dot without a digit
+DEFAULT_DOT_VALUES = {'o': 1, '*': 2}
+
+
+def parse_dot(op):
+  # a kropki dot as (symbol, value): 'o' -> ('o',1), 'o3' -> ('o',3), '*' -> ('*',2),
+  # '*3' -> ('*',3). None if op is no dot
+  match = re.fullmatch(r"([oO0*.])([0-9]?)", op)
+  if match is None:
+    return None
+  symbol = 'o' if match[1] in 'oO0' else '*'
+  return symbol, int(match[2] or DEFAULT_DOT_VALUES[symbol])
 
 # issue #137: given_borders=1 stands for the boxes of a classic sudoku:
 # (rows, columns) of one box for each size that has them
@@ -153,14 +168,24 @@ def parse_puzzle_text(text):
   values["given_borders"] = given_borders
   
   two_cell = values.get("two_cell",[])
-  two_cell_error = "'two_cell' must be a list of lists; each sublist is [op,cell1,cell2] where op is one of '<','>','o','*', or roman numeral; each cell is (i,j)"
+  two_cell_error = "'two_cell' must be a list of lists; each sublist is [op,cell1,cell2] where op is one of '<','>','o','*' (the dots optionally with a digit, e.g. 'o3','*3'), or roman numeral; each cell is (i,j)"
   if not isinstance(two_cell,list):
     raise ValueError(two_cell_error)
   for item in two_cell:
     if (not isinstance(item,list)) or len(item)!=3:
       raise ValueError(two_cell_error)
-    if item[0] not in SUPPORTED_TWOCELL:
+    if not isinstance(item[0],str):
       raise ValueError(two_cell_error)
+    dot = parse_dot(item[0])
+    if dot is None and item[0] not in SUPPORTED_TWOCELL:
+      raise ValueError(two_cell_error)
+    if dot is not None:
+      # neighbouring digits are never equal, so a difference of 0 or a ratio of 1 is impossible
+      symbol, value = dot
+      if symbol == 'o' and not 1 <= value <= size-1:
+        raise ValueError("two_cell: the difference of a white dot must be between 1 and " + str(size-1) + ", not " + repr(item[0]))
+      if symbol == '*' and not 2 <= value <= size:
+        raise ValueError("two_cell: the ratio of a black dot must be between 2 and " + str(size) + ", not " + repr(item[0]))
     for cell in [item[1],item[2]]:
       if (not isinstance(cell,tuple)) or len(cell)!=2:
         raise ValueError(two_cell_error)
@@ -187,7 +212,7 @@ def puzzle_tags(values):
   ops = {item[0] for item in values["two_cell"]}
   if ops & {"<", ">"}:
     tags.append("gt")
-  if ops & {"o", "O", "0", '.', '*'}:
+  if any(parse_dot(op) for op in ops):
     tags.append("kropki")
   if ops & ROMAN_NUMS:
     tags.append("XV")

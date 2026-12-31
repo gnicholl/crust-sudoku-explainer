@@ -17,11 +17,17 @@ def _build_cnf_model(
     disjoint_clusters: list[tuple[list[tuple[int, int]], list[tuple[int, int]]]] | None = None,
     candidate_digits: list[list[set[int] | list[int] | None]] | None = None,
     greater_than: list[list[tuple[int, int]]] | None = None,
-    kropki_white: list[list[tuple[int, int]]] | None = None,
+    kropki_white: list[tuple[tuple[int, int], tuple[int, int], int]] | None = None,
+    kropki_black: list[tuple[tuple[int, int], tuple[int, int], int]] | None = None,
+    two_cell_sums: list[tuple[tuple[int, int], tuple[int, int], int]] | None = None,
 ):
     """
     Shared helper that builds the CNF clauses and variable lookup helpers
     for an NxN Chaos Construction Border-Sum puzzle.
+
+    Two-cell constraints: greater_than has chains of cells with falling digits, the others
+    have (cell1, cell2, value) with the difference (kropki_white), the ratio (kropki_black)
+    or the sum (two_cell_sums) of the two digits.
     """
     N = len(givens)
     if N == 0 or any(len(row) != N for row in givens):
@@ -72,36 +78,30 @@ def _build_cnf_model(
             return None
         cell_domains[(r, c)] = allowed
 
-    gt_pairs = [
-        ((int(chain[i][0]), int(chain[i][1])), (int(chain[i + 1][0]), int(chain[i + 1][1])))
+    # Two-cell constraints as (cell1, cell2, which pairs of digits are allowed)
+    pair_rules = [
+        (chain[i], chain[i + 1], lambda d1, d2: d1 > d2)
         for chain in (greater_than or [])
         for i in range(len(chain) - 1)
     ]
-    kw_pairs = [
-        ((int(chain[i][0]), int(chain[i][1])), (int(chain[i + 1][0]), int(chain[i + 1][1])))
-        for chain in (kropki_white or [])
-        for i in range(len(chain) - 1)
+    for c1, c2, diff in (kropki_white or []):
+        pair_rules.append((c1, c2, lambda d1, d2, diff=diff: abs(d1 - d2) == diff))
+    for c1, c2, ratio in (kropki_black or []):
+        pair_rules.append((c1, c2, lambda d1, d2, ratio=ratio: d1 == ratio * d2 or d2 == ratio * d1))
+    for c1, c2, total in (two_cell_sums or []):
+        pair_rules.append((c1, c2, lambda d1, d2, total=total: d1 + d2 == total))
+    pair_rules = [
+        ((int(c1[0]), int(c1[1])), (int(c2[0]), int(c2[1])), allowed_pair)
+        for c1, c2, allowed_pair in pair_rules
     ]
 
     # Pre-prune domains from two-cell constraints (arc-consistency pass)
     changed = True
     while changed:
         changed = False
-        for c1, c2 in gt_pairs:
-            new_d1 = {d1 for d1 in cell_domains[c1] if any(d1 > d2 for d2 in cell_domains[c2])}
-            new_d2 = {d2 for d2 in cell_domains[c2] if any(d1 > d2 for d1 in new_d1)}
-            if not new_d1 or not new_d2:
-                return None
-            if len(new_d1) < len(cell_domains[c1]):
-                cell_domains[c1] = new_d1
-                changed = True
-            if len(new_d2) < len(cell_domains[c2]):
-                cell_domains[c2] = new_d2
-                changed = True
-
-        for c1, c2 in kw_pairs:
-            new_d1 = {d1 for d1 in cell_domains[c1] if any(abs(d1 - d2) == 1 for d2 in cell_domains[c2])}
-            new_d2 = {d2 for d2 in cell_domains[c2] if any(abs(d1 - d2) == 1 for d1 in new_d1)}
+        for c1, c2, allowed_pair in pair_rules:
+            new_d1 = {d1 for d1 in cell_domains[c1] if any(allowed_pair(d1, d2) for d2 in cell_domains[c2])}
+            new_d2 = {d2 for d2 in cell_domains[c2] if any(allowed_pair(d1, d2) for d1 in new_d1)}
             if not new_d1 or not new_d2:
                 return None
             if len(new_d1) < len(cell_domains[c1]):
@@ -134,16 +134,10 @@ def _build_cnf_model(
             ).clauses
         )
 
-    for (r1, c1), (r2, c2) in gt_pairs:
+    for (r1, c1), (r2, c2), allowed_pair in pair_rules:
         for d1 in cell_domains[(r1, c1)]:
             for d2 in cell_domains[(r2, c2)]:
-                if d1 <= d2:
-                    clauses.append([-v_dig(r1, c1, d1), -v_dig(r2, c2, d2)])
-
-    for (r1, c1), (r2, c2) in kw_pairs:
-        for d1 in cell_domains[(r1, c1)]:
-            for d2 in cell_domains[(r2, c2)]:
-                if abs(d1 - d2) != 1:
+                if not allowed_pair(d1, d2):
                     clauses.append([-v_dig(r1, c1, d1), -v_dig(r2, c2, d2)])
 
     # 2. Known Regions, Clusters, Pre-Specified Borders & Canonical Symmetry Breaking
@@ -428,7 +422,9 @@ def solve_chaos_border_sum(
     disjoint_clusters: list[tuple[list[tuple[int, int]], list[tuple[int, int]]]] | None = None,
     candidate_digits: list[list[set[int] | list[int] | None]] | None = None,
     greater_than: list[list[tuple[int, int]]] | None = None,
-    kropki_white: list[list[tuple[int, int]]] | None = None,
+    kropki_white: list[tuple[tuple[int, int], tuple[int, int], int]] | None = None,
+    kropki_black: list[tuple[tuple[int, int], tuple[int, int], int]] | None = None,
+    two_cell_sums: list[tuple[tuple[int, int], tuple[int, int], int]] | None = None,
     max_region_solutions: int = 100,
 ) -> tuple[
     list[list[int]],
@@ -453,7 +449,7 @@ def solve_chaos_border_sum(
     built = _build_cnf_model(
         givens, top_clues, bottom_clues, left_clues, right_clues,
         known_regions, known_clusters, disjoint_cells, disjoint_clusters,
-        candidate_digits, greater_than, kropki_white,
+        candidate_digits, greater_than, kropki_white, kropki_black, two_cell_sums,
     )
     if built is None:
         return None
@@ -551,7 +547,9 @@ def check_uniqueness(
     disjoint_cells: list[tuple[tuple[int, int], tuple[int, int]]] | None = None,
     disjoint_clusters: list[tuple[list[tuple[int, int]], list[tuple[int, int]]]] | None = None,
     greater_than: list[list[tuple[int, int]]] | None = None,
-    kropki_white: list[list[tuple[int, int]]] | None = None,
+    kropki_white: list[tuple[tuple[int, int], tuple[int, int], int]] | None = None,
+    kropki_black: list[tuple[tuple[int, int], tuple[int, int], int]] | None = None,
+    two_cell_sums: list[tuple[tuple[int, int], tuple[int, int], int]] | None = None,
 ) -> dict:
     """
     Separately checks whether the digits are unique and whether the region
@@ -565,6 +563,8 @@ def check_uniqueness(
         disjoint_clusters=disjoint_clusters,
         greater_than=greater_than,
         kropki_white=kropki_white,
+        kropki_black=kropki_black,
+        two_cell_sums=two_cell_sums,
     )
     if built is None:
         return {

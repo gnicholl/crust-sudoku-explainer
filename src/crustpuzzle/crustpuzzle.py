@@ -8,7 +8,7 @@ from matplotlib.patches import Rectangle
 from collections import deque
 from operator import itemgetter
 
-from src.puzzleinput import standard_boxes as standard_box_cells
+from src.puzzleinput import DEFAULT_DOT_VALUES, parse_dot, standard_boxes as standard_box_cells
 
 
 # helpers ######################################################################
@@ -338,11 +338,10 @@ class CrustPuzzle:
       elif item[0]=='<':
         self.two_cell_constraints['>'].append([item[2],item[1]])
         
-      elif item[0] in ['o','O','0']:
-        self.two_cell_constraints['o'].append([item[1],item[2]])
-        
-      elif item[0] in ['*','.']:
-        self.two_cell_constraints['*'].append([item[1],item[2]])
+      elif parse_dot(item[0]):
+        # kropki dots, with their difference ('o') or ratio ('*')
+        symbol, value = parse_dot(item[0])
+        self.two_cell_constraints[symbol].append([item[1],item[2],value])
         
       elif item[0].upper() in ROMAN_TO_INT.keys():
         if ROMAN_TO_INT[item[0].upper()] > (2*puzzle_size - 1):
@@ -1625,25 +1624,26 @@ class CrustPuzzle:
         zorder=3
       )    
       
-    # draw white circles for kropki dots
-    for pair in self.two_cell_constraints['o']:
-      fig.axes.scatter(
-        (pair[0][1]+pair[1][1])/2,
-        (pair[0][0]+pair[1][0])/2,
-        facecolors="white",
-        edgecolors="black",
-        zorder=3
-      )
-      
-    # draw black circles for ratio dots
-    for pair in self.two_cell_constraints['*']:
-      fig.axes.scatter(
-        (pair[0][1]+pair[1][1])/2,
-        (pair[0][0]+pair[1][0])/2,
-        facecolors="black",
-        edgecolors="black",
-        zorder=3
-      )    
+    # draw kropki dots: white for a difference, black for a ratio
+    # (larger and with the value inside if it isn't the usual one)
+    for symbol,fill,text_color in (('o',"white","black"),('*',"black","white")):
+      for cell1,cell2,value in self.two_cell_constraints[symbol]:
+        x = (cell1[1]+cell2[1])/2
+        y = (cell1[0]+cell2[0])/2
+        show_value = value != DEFAULT_DOT_VALUES[symbol]
+        fig.axes.scatter(
+          x, y,
+          s=130 if show_value else None,
+          facecolors=fill,
+          edgecolors="black",
+          zorder=3
+        )
+        if show_value:
+          fig.axes.text(
+            x, y, str(value),
+            ha="center", va="center_baseline", color=text_color, fontsize=9,
+            zorder=4
+          )
     
     if show:
       plt.show()
