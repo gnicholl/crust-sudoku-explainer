@@ -6,6 +6,7 @@ import builtins
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 from collections import deque
+from operator import itemgetter
 
 from src.puzzleinput import standard_boxes as standard_box_cells
 
@@ -64,6 +65,9 @@ def cage_outline(cells,inset=0.12):
   return lines
 
 SIDE_COORDS = {}
+# (side,i) -> picks the entries of the row's/column's cells from
+# CrustPuzzle.cell_changes, see CrustPuzzle.found_nothing
+LINE_PICKER = {}
 ALL_CELLS = []
 CELL_BIT = {}
 
@@ -83,11 +87,18 @@ def set_globals(n):
     SIDE_COORDS[("left",_i)] = tuple((_i,j) for j in range(n))
     SIDE_COORDS[("right",_i)] = tuple((_i,n-1-j) for j in range(n))
   
+  LINE_PICKER.clear()
+  LINE_PICKER.update({key: cell_picker(cells,n) for key,cells in SIDE_COORDS.items()})
+
   # cells as bits of an int (cell (i,j) -> bit n*i+j), used to store sets of
   # cells compactly where performance matters
   ALL_CELLS[:] = [(i,j) for i in range(n) for j in range(n)]
   CELL_BIT.clear()
   CELL_BIT.update({cell: 1 << (n*cell[0] + cell[1]) for cell in ALL_CELLS})
+
+def cell_picker(cells,n):
+  # picks the entries of the cells (at least two) from CrustPuzzle.cell_changes
+  return itemgetter(*(n*i + j for i,j in cells))
 
 def cells_to_mask(cells):
   mask = 0
@@ -150,6 +161,11 @@ class CrustPuzzle:
     # counts in n_region_changes too): most changes of n_region_changes only
     # disconnect regions, which doesn't matter to the digits in a region
     self.n_region_cell_changes = 0
+    # cell (n*i+j) -> n_candidate_changes when its candidates or its
+    # solution changed last
+    self.cell_changes = [0]*(puzzle_size*puzzle_size)
+    # see found_nothing
+    self._without_finds = {}
 
     # puzzle states
     self.candidates = np.ones((puzzle_size,puzzle_size,puzzle_size),dtype=int)
@@ -335,7 +351,14 @@ class CrustPuzzle:
     n_removed = len(self.disregions) - len(kept)
     if n_removed:
       self.disregions[:] = kept
-      self._disregion_index = None
+      # Performance: the empty regions are taken out of the index instead of
+      # building it again (the other regions stay in their order)
+      index = self._disregion_index
+      if index is not None and self._disregion_index_owner is self.disregions:
+        for R in empty:
+          for S in index.pop(R,()):
+            if S not in empty:
+              index[S].remove(R)
       self.n_region_changes += n_removed
             
   # change counter of the spires (issue #94): every change of a spire's
@@ -379,11 +402,21 @@ class CrustPuzzle:
 
   def all_digits_solved(self):
     # every cell has its digit: only the regions can still be missing
-    return bool((self.solution > 0).all())
+    # (Performance: asked before every technique, so the answer is kept until
+    # a digit is solved)
+    kept = self.__dict__.get("_all_digits_solved")
+    if kept is None or kept[0] != self.n_solution_changes:
+      kept = self._all_digits_solved = (self.n_solution_changes, bool((self.solution > 0).all()))
+    return kept[1]
 
   def all_regions_complete(self):
     # every cell is in a region of n cells: all regions are found (issue #120)
-    return all(len(coords) in (0,self.puzzle_size) for coords in self.regions) and bool(self.region_grid.all())
+    # (Performance: kept like all_digits_solved(), until the cells of a region change)
+    kept = self.__dict__.get("_all_regions_complete")
+    if kept is None or kept[0] != self.n_region_cell_changes:
+      complete = all(len(coords) in (0,self.puzzle_size) for coords in self.regions) and bool(self.region_grid.all())
+      kept = self._all_regions_complete = (self.n_region_cell_changes, complete)
+    return kept[1]
   
   def get_clue(self,side,i):
     if not (0<=i<self.puzzle_size):
@@ -429,12 +462,20 @@ class CrustPuzzle:
     return head_regions
   
   def get_region_spire_ids(self,reg_id,side):
-    return [
-      (side,i)
-      for i in range(self.puzzle_size)
-      if self.region_grid[self.side_coords(side,i)[0]]==reg_id
-      and self.get_clue(side,i)>0
-    ]
+    # Performance: the spires of all regions are looked up at once and kept
+    # until the cells of a region change
+    kept = self.__dict__.get("_region_spire_ids")
+    if kept is None or kept[0] != self.n_region_cell_changes:
+      kept = self._region_spire_ids = (self.n_region_cell_changes,{})
+    by_region = kept[1].get(side)
+    if by_region is None:
+      grid = self.region_grid.tolist()
+      by_region = kept[1][side] = {}
+      for i in range(self.puzzle_size):
+        if self.get_clue(side,i)>0:
+          r,c = self.side_coords(side,i)[0]
+          by_region.setdefault(grid[r][c],[]).append((side,i))
+    return list(by_region.get(reg_id,()))
     
   def get_minmax(self, side,i):
     if side=="bottom":
@@ -515,6 +556,11 @@ class CrustPuzzle:
     flag = False
     if self.get_clue(side,i)>0:
       thespire = self.spires[(side,i)]
+      # Performance: nothing to do if no cell of the line changed since the
+      # last time (set_min() and set_max() change the heights of both)
+      if max(LINE_PICKER[(side,i)](self.cell_changes)) <= thespire.updated_at:
+        return False
+      thespire.updated_at = self.n_candidate_changes
       thecoords = self.side_coords(side,i)
       if thespire.min_len != self.get_min(side,i):
         thespire.set_min(self.get_min(side,i))
@@ -561,9 +607,28 @@ class CrustPuzzle:
     return self.candidates[i,j][d-1]==1
   
   def unset_candidate(self,i,j,d):
-    self.candidates[i,j][d-1] = 0
-    self.n_candidate_changes += 1
-    self._cand_cache.pop((i,j),None)
+    # (solve_digit() unsets many that aren't candidates any more: no change)
+    if self.candidates[i,j,d-1]:
+      self.candidates[i,j,d-1] = 0
+      self.n_candidate_changes += 1
+      self.cell_changes[self.puzzle_size*i + j] = self.n_candidate_changes
+      self._cand_cache.pop((i,j),None)
+
+  # Performance: a technique that goes through the rows, columns, regions or
+  # spires one by one mostly finds nothing in them, and until the next step
+  # only a few of them change. It remembers where it found nothing:
+  #   key:   the technique's name and what it looked at, e.g. ("NakedDoubles","row",3)
+  #   state: what it read besides candidates and solved digits, e.g. the
+  #          spire's n_changes or the cells of a region
+  #   pick:  the cells whose candidates and digits it read (see cell_picker)
+  # found_nothing() is true as long as none of that changed. These are kept on
+  # the puzzle, not on the technique, so that trial & error copies start with them.
+  def found_nothing(self,key,state):
+    entry = self._without_finds.get(key)
+    return entry is not None and entry[0] == state and max(entry[1](self.cell_changes)) <= entry[2]
+
+  def remember_nothing_found(self,key,state,pick):
+    self._without_finds[key] = (state,pick,self.n_candidate_changes)
 
   def get_candidate_digits(self,i,j):
     # Performance: called millions of times, and reading the numpy array is
@@ -597,6 +662,7 @@ class CrustPuzzle:
     if self._solution_owner is self.solution:
       self._solution_list[i][j] = int(d)
     self.n_candidate_changes += 1
+    self.cell_changes[n*i + j] = self.n_candidate_changes
     self.n_solution_changes += 1
     for k in range(1,n+1):
       if k!=d:
@@ -844,9 +910,10 @@ class CrustPuzzle:
         
   def _disregion_index_for(self):
     # Performance: get_disconnected_regions() is called very often, and
-    # searching all pairs each time is slow. The index is rebuilt after
-    # disregions changed (or was replaced, e.g. in quick_copy()), and lists the
-    # regions in the same order as the pairs.
+    # searching all pairs each time is slow. The index is kept up to date
+    # by disconnect_regions() and cleanup_disregions(), the only places
+    # disregions changes, and built again if disregions was replaced. It
+    # lists the regions in the same order as the pairs.
     if self._disregion_index is None or self._disregion_index_owner is not self.disregions:
       index = {}
       for pair in self.disregions:
@@ -1171,7 +1238,8 @@ class CrustPuzzle:
     # check if regions have < n cells but no available ways to grow   
     for reg_id in self.get_regions():
       if len(self.get_region_coords(reg_id)) < self.puzzle_size:
-        if not self.get_reg_avail_neighs(reg_id):
+        # (Performance: one cell that can grow is enough)
+        if not any(self.get_avail_neighs(*cell) for cell in self.get_region_coords(reg_id)):
           return False
     return True
 
@@ -1301,6 +1369,8 @@ class CrustPuzzle:
     state["_path_queries"] = None
     # (the states of the jigsaw fish are found again when needed)
     state["_jigsaw_cache"] = None
+    # (and so is where the techniques found nothing)
+    state["_without_finds"] = {}
     return state
 
   def region_colors(self):
@@ -2094,6 +2164,8 @@ class Spire:
     # counts every change of the heights and the killer combos (issue #94,
     # see CrustPuzzle.n_spire_changes)
     self.n_changes = 0
+    # n_candidate_changes at the last CrustPuzzle.update_spire()
+    self.updated_at = -1
     
     self.allowed_digits = set()
     for digs in self.cell_candidates:

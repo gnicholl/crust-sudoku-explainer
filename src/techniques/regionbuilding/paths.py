@@ -1086,22 +1086,6 @@ PathCagesClash.check_funcs = (cages_clash_in_line,)
 
 ### ENCLOSED AREAS #############################################################
 
-def disconnected_cell_masks(puzzle):
-  # bitmask of the cells each cell (by bit index) is disconnected from.
-  # Kept with the puzzle's neighbour cache, which is cleared whenever a
-  # connection changes.
-  cache = puzzle._neigh_cache_for()
-  masks = cache.get("disconnected_cell_masks")
-  if masks is None:
-    is_disconnected = puzzle.cell_connections == -1
-    masks = [
-      cells_to_mask((int(i),int(j)) for i,j in np.argwhere(is_disconnected[cell]))
-      for cell in ALL_CELLS
-    ]
-    cache["disconnected_cell_masks"] = masks
-  return masks
-
-
 def grow_mask(start,allowed,shifts):
   # the cells of allowed connected to start (cells within allowed only),
   # shifts: see reach_shift_masks
@@ -1188,7 +1172,7 @@ class EnclosedAreas(Technique):
     if region_mask is None:
       return True
     # two of its cells are disconnected
-    disconnected_masks = disconnected_cell_masks(puzzle)
+    disconnected_masks = puzzle.disconnected_masks()
     rest = region_mask
     while rest:
       low = rest & -rest

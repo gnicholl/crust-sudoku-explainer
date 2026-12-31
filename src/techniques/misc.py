@@ -487,8 +487,6 @@ def quick_copy(puzzle):
   puzzle_copy._solution_owner = None
   puzzle_copy._disc_masks = None
   puzzle_copy._disc_masks_owner = None
-  puzzle_copy._disregion_index = None
-  puzzle_copy._disregion_index_owner = None
   puzzle_copy._path_queries = None
   puzzle_copy.need_to_update_paths = True
   puzzle_copy.need_to_run_geoforcing = True
@@ -496,6 +494,9 @@ def quick_copy(puzzle):
   puzzle_copy.n_solution_changes = puzzle.n_solution_changes
   puzzle_copy.n_region_changes = puzzle.n_region_changes
   puzzle_copy.n_region_cell_changes = puzzle.n_region_cell_changes
+  puzzle_copy.cell_changes = puzzle.cell_changes.copy()
+  # (still right for the copy: it starts with the same state and counters)
+  puzzle_copy._without_finds = puzzle._without_finds.copy()
   puzzle_copy.candidates = puzzle.candidates.copy()
   puzzle_copy.solution = puzzle.solution.copy()
   puzzle_copy.regions = puzzle.regions.copy()
@@ -504,6 +505,10 @@ def quick_copy(puzzle):
   puzzle_copy.region_candidates = puzzle.region_candidates.copy()
   puzzle_copy.cell_connections = puzzle.cell_connections.copy()
   puzzle_copy.disregions = puzzle.disregions.copy()
+  # (the index of the disconnected regions is copied too: nearly every trial
+  # needs it right away, and building it from the pairs takes longer)
+  puzzle_copy._disregion_index = {R: list(others) for R,others in puzzle._disregion_index_for().items()}
+  puzzle_copy._disregion_index_owner = puzzle_copy.disregions
   puzzle_copy.top_min = puzzle.top_min.copy()
   puzzle_copy.left_min = puzzle.left_min.copy()
   puzzle_copy.right_min = puzzle.right_min.copy()
