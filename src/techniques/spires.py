@@ -1952,27 +1952,31 @@ class RegionEntersSandwich(Technique):
         line = puzzle.get_side_coords(side,i)
         line_set = set(line)
         line_mask = cells_to_mask(line)
-        remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
-        cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
-
-        # the sandwich and its killer combos for each possible pair of heights
-        sandwiches = []
-        for L1 in spire_lengths(this_spire):
-          for L2 in spire_lengths(that_spire):
-            cells = line[L1:n-L2] if L1 + L2 <= n else []
-            allowed_digits = set().union(*(cands[cell] for cell in cells))
-            combos = [
-              combo for combo in killer_combos2(len(cells),remain_sum,allowed_digits)
-              if is_valid_combo(combo,[cands[cell] for cell in cells])
-            ]
-            sandwiches.append((L1,L2,cells,combos))
+        # (found once a region enters the line, which is rare)
+        sandwiches = None
 
         for reg_id in regions:
           coords = puzzle.get_region_coords(reg_id)
           if not line_set.isdisjoint(coords):
             continue
-          if not queries.paths(reg_id,1) or queries.paths(reg_id,1,avoid=line_mask):
+          if queries.has_paths_avoiding(reg_id,line_mask) or not queries.paths(reg_id,1):
             continue
+
+          if sandwiches is None:
+            remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
+            cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
+
+            # the sandwich and its killer combos for each possible pair of heights
+            sandwiches = []
+            for L1 in spire_lengths(this_spire):
+              for L2 in spire_lengths(that_spire):
+                cells = line[L1:n-L2] if L1 + L2 <= n else []
+                allowed_digits = set().union(*(cands[cell] for cell in cells))
+                combos = [
+                  combo for combo in killer_combos2(len(cells),remain_sum,allowed_digits)
+                  if is_valid_combo(combo,[cands[cell] for cell in cells])
+                ]
+                sandwiches.append((L1,L2,cells,combos))
 
           # the digits a new cell of the region can be: the region's cells
           # still get digits of their own without it (also the cells of its

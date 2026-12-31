@@ -1742,6 +1742,23 @@ class GrowthPathQueries:
       self._remember(path | start_mask)
     return len(found) >= n
 
+  def has_paths_avoiding(self,reg_id,cells):
+    # Whether reg_id has a growth path that contains none of the cells
+    # (bitmask, none of them in the region).
+    # Performance: mostly known from the complete regions kept for has_paths
+    touching = 0
+    rest = cells
+    while rest:
+      R,region,_ = self._region_by_bit[rest & -rest]
+      rest &= ~region
+      touching |= self._containing.get(R,0)
+    if self._containing.get(reg_id,0) & ~touching:
+      return True
+    found = self.paths(reg_id,1,avoid=cells)
+    for path in found:
+      self._remember(path | self.region_mask[reg_id])
+    return bool(found)
+
   def paths_if_few(self,reg_id,max_paths):
     # all growth paths of reg_id, or None if there are more than max_paths
     # (Performance: known without a search if enough of the complete regions
