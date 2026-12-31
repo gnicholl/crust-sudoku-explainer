@@ -691,6 +691,20 @@ class CrustPuzzle:
       self._disc_masks[self.puzzle_size*i2 + j2] &= ~CELL_BIT[i,j]
       self._disc_masks[self.puzzle_size*i + j] &= ~CELL_BIT[i2,j2]
     
+  def connect_cells(self,cells):
+    # set_connected for every pair of the cells
+    # Performance: all pairs at once (every trial copy combines regions)
+    n = self.puzzle_size
+    masks = self.disconnected_masks()
+    idx = [n*i + j for i,j in cells]
+    others = ~cells_to_mask(cells)
+    self.n_region_changes += len(idx)**2
+    # (a view of the array, not a copy)
+    self.cell_connections.reshape(n*n,n*n)[np.ix_(idx,idx)] = 1
+    self._neigh_cache_owner = None
+    for k in idx:
+      masks[k] &= others
+
   def set_disconnected(self,i,j,i2,j2):
     self.n_region_changes += 1
     self.cell_connections[i,j,i2,j2] = -1
@@ -717,8 +731,22 @@ class CrustPuzzle:
       if masks[n*c1[0] + c1[1]] & mask2 == mask2:
         self.n_region_changes += len(cells2)
         continue
-      for c2 in cells2:
-        self.set_disconnected(*c1,*c2)
+      if len(cells2) < 4:
+        for c2 in cells2:
+          self.set_disconnected(*c1,*c2)
+        continue
+      # (all of cells2 at once)
+      k1 = n*c1[0] + c1[1]
+      idx2 = [n*i + j for i,j in cells2]
+      self.n_region_changes += len(cells2)
+      connections = self.cell_connections.reshape(n*n,n*n)
+      connections[k1,idx2] = -1
+      connections[idx2,k1] = -1
+      self._neigh_cache_owner = None
+      masks[k1] |= mask2
+      bit1 = CELL_BIT[c1[0],c1[1]]
+      for k2 in idx2:
+        masks[k2] |= bit1
     
   def disconnect_from_reg(self,coord,reg_id):
     self.n_region_changes += 1
@@ -761,9 +789,7 @@ class CrustPuzzle:
           #self.growth_paths[reglist[i]] = []
         for coord in self.regions[head_reg]:
           self.region_grid[coord] = head_reg+1
-        for c1 in self.regions[head_reg]:
-          for c2 in self.regions[head_reg]:
-            self.set_connected(*c1,*c2)
+        self.connect_cells(self.regions[head_reg])
         # (head_reg is an index here, not the id head_reg+1: this skips the
         # region with id head_reg and checks the region itself; kept as it was)
         self._disconnect_like_its_cells(head_reg+1,skip=head_reg)
@@ -781,9 +807,7 @@ class CrustPuzzle:
     self.regions.append(coords)
     for c in coords:
       self.region_grid[c] = len(self.regions)
-    for c1 in coords:
-      for c2 in coords:
-        self.set_connected(*c1,*c2)
+    self.connect_cells(coords)
     self._disconnect_like_its_cells(len(self.regions),skip=len(self.regions))
     #self.growth_paths.append(self.get_growth_paths(len(self.regions)))
     
@@ -902,19 +926,27 @@ class CrustPuzzle:
     for coord in self.get_region_coords(reglist[0]):
       self.region_grid[coord] = reglist[0]
     # make sure all coordinates in new house are connected
-    for c1 in self.get_region_coords(reglist[0]):
-      for c2 in self.get_region_coords(reglist[0]):
-        self.set_connected(*c1,*c2)
+    self.connect_cells(self.get_region_coords(reglist[0]))
     # make sure new house disconnected to same houses as the old ones
     for r in reglist:
       for R in self.get_disconnected_regions(r):
         if self.regions[R-1]:
           self.disconnect_regions(reglist[0],R)
     # make sure cells disconnected from all cells in the region
-    for i in range(self.puzzle_size):
-      for j in range(self.puzzle_size):
-        if self.is_disconnected_from_reg((i,j),reglist[0]):
-          self.disconnect_from_reg((i,j),reglist[0])
+    # Performance: a cell that is disconnected from all of them already is left
+    # out (for a final region, disconnect_from_reg() also changes the region
+    # candidates of the cell)
+    masks = self.disconnected_masks()
+    from_some, from_all = 0, -1
+    for i,j in self.get_region_coords(reglist[0]):
+      mask = masks[self.puzzle_size*i + j]
+      from_some |= mask
+      from_all &= mask
+    rest = from_some if reglist[0] in self.final_regions else from_some & ~from_all
+    while rest:
+      low = rest & -rest
+      rest ^= low
+      self.disconnect_from_reg(ALL_CELLS[low.bit_length() - 1],reglist[0])
     # remove empty regions from disregions
     self.cleanup_disregions()
     
