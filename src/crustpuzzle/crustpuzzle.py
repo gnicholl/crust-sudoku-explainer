@@ -386,11 +386,21 @@ class CrustPuzzle:
 
   def all_digits_solved(self):
     # every cell has its digit: only the regions can still be missing
-    return bool((self.solution > 0).all())
+    # (Performance: asked before every technique, so the answer is kept until
+    # a digit is solved)
+    kept = self.__dict__.get("_all_digits_solved")
+    if kept is None or kept[0] != self.n_solution_changes:
+      kept = self._all_digits_solved = (self.n_solution_changes, bool((self.solution > 0).all()))
+    return kept[1]
 
   def all_regions_complete(self):
     # every cell is in a region of n cells: all regions are found (issue #120)
-    return all(len(coords) in (0,self.puzzle_size) for coords in self.regions) and bool(self.region_grid.all())
+    # (Performance: kept like all_digits_solved(), until the cells of a region change)
+    kept = self.__dict__.get("_all_regions_complete")
+    if kept is None or kept[0] != self.n_region_cell_changes:
+      complete = all(len(coords) in (0,self.puzzle_size) for coords in self.regions) and bool(self.region_grid.all())
+      kept = self._all_regions_complete = (self.n_region_cell_changes, complete)
+    return kept[1]
   
   def get_clue(self,side,i):
     if not (0<=i<self.puzzle_size):
@@ -436,12 +446,20 @@ class CrustPuzzle:
     return head_regions
   
   def get_region_spire_ids(self,reg_id,side):
-    return [
-      (side,i)
-      for i in range(self.puzzle_size)
-      if self.region_grid[self.side_coords(side,i)[0]]==reg_id
-      and self.get_clue(side,i)>0
-    ]
+    # Performance: the spires of all regions are looked up at once and kept
+    # until the cells of a region change
+    kept = self.__dict__.get("_region_spire_ids")
+    if kept is None or kept[0] != self.n_region_cell_changes:
+      kept = self._region_spire_ids = (self.n_region_cell_changes,{})
+    by_region = kept[1].get(side)
+    if by_region is None:
+      grid = self.region_grid.tolist()
+      by_region = kept[1][side] = {}
+      for i in range(self.puzzle_size):
+        if self.get_clue(side,i)>0:
+          r,c = self.side_coords(side,i)[0]
+          by_region.setdefault(grid[r][c],[]).append((side,i))
+    return list(by_region.get(reg_id,()))
     
   def get_minmax(self, side,i):
     if side=="bottom":
@@ -1179,7 +1197,8 @@ class CrustPuzzle:
     # check if regions have < n cells but no available ways to grow   
     for reg_id in self.get_regions():
       if len(self.get_region_coords(reg_id)) < self.puzzle_size:
-        if not self.get_reg_avail_neighs(reg_id):
+        # (Performance: one cell that can grow is enough)
+        if not any(self.get_avail_neighs(*cell) for cell in self.get_region_coords(reg_id)):
           return False
     return True
 
