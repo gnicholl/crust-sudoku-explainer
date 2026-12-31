@@ -494,6 +494,9 @@ def quick_copy(puzzle):
   puzzle_copy.n_solution_changes = puzzle.n_solution_changes
   puzzle_copy.n_region_changes = puzzle.n_region_changes
   puzzle_copy.n_region_cell_changes = puzzle.n_region_cell_changes
+  puzzle_copy.cell_changes = puzzle.cell_changes.copy()
+  # (still right for the copy: it starts with the same state and counters)
+  puzzle_copy._without_finds = puzzle._without_finds.copy()
   puzzle_copy.candidates = puzzle.candidates.copy()
   puzzle_copy.solution = puzzle.solution.copy()
   puzzle_copy.regions = puzzle.regions.copy()

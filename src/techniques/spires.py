@@ -5,7 +5,7 @@ import numpy as np
 import itertools
 import builtins
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import PuzzleContradiction, CELL_BIT, cells_to_mask
+from src.crustpuzzle.crustpuzzle import PuzzleContradiction, CELL_BIT, LINE_PICKER, cell_picker, cells_to_mask
 from src.techniques.helpers import puzzle_clue_key, spire_lengths_in_region, region_sum_cages, n_weighted_digit_combos, cage_assignments
 from src.techniques.helpers import region_min_sum_cages, min_sum_assignments, get_cells_within_n_steps, combo_fits_cage
 
@@ -591,6 +591,17 @@ def spire_region_cells(puzzle, spire_cells):
   return cells
 
 
+def spire_region_sets(puzzle, grid, side, i):
+  # the cells of the region of each cell up to the maximum height of the spire
+  # (what spire_region_cells() reads of the regions), as the state for
+  # CrustPuzzle.found_nothing. grid: puzzle.region_grid as a list
+  regions = puzzle.regions
+  return tuple(
+    regions[grid[r][c]-1] if grid[r][c] else None
+    for r,c in puzzle.side_coords(side,i)[:puzzle.get_max(side,i)]
+  )
+
+
 def is_valid_combo(combo, cell_cands):
   # True if the cells can take distinct digits of combo, each cell one of its
   # candidates (cell_cands: one set of digits per cell)
@@ -741,14 +752,22 @@ class KillerCombosInSpire(Technique):
 
   def check_tech(self,puzzle):
     flag = False
+    # (only candidates and combos change in here, not the regions)
+    grid = puzzle.region_grid.tolist()
     for side,i in puzzle.spires.keys():
+      thespire = puzzle.spires[(side,i)]
+      # Performance: skipped until the spire, its line, or a region it is in changes
+      key = ("KillerCombosInSpire",self.difficulty,side,i)
+      region_sets = spire_region_sets(puzzle,grid,side,i)
+      if puzzle.found_nothing(key,(thespire.n_changes,region_sets)):
+        continue
+
       # a solved spire has nothing left to remove (a wrong sum is a
       # contradiction that KillerCombosAdjustHeight finds)
       if puzzle.is_spire_solved(side,i):
         continue
       
       puzzle.update_spire(side,i)
-      thespire = puzzle.spires[(side,i)]
       n_changes = len(self.last_changes)
       
       if thespire.get_n_combos() <= self.max_n_combos:
@@ -843,6 +862,10 @@ class KillerCombosInSpire(Technique):
           self.unset(puzzle,thecoords[k],d)
           flag = True
 
+      if len(self.last_changes) == n_changes:
+        cells = set(puzzle.side_coords(side,i)).union(*(cells for cells in region_sets if cells))
+        puzzle.remember_nothing_found(key,(thespire.n_changes,region_sets),cell_picker(cells,puzzle.puzzle_size))
+
       # issue #120: circle the clue of every spire this step changed
       if self.visible_since(n_changes):
         mark_spire_clue(self,puzzle,side,i)
@@ -933,6 +956,9 @@ class KillerForcing(Technique):
     
   def check_tech(self,puzzle):
     flag = False
+    n = puzzle.puzzle_size
+    # (the puzzle only changes right before returning)
+    grid = puzzle.region_grid.tolist()
     
     for side,i in puzzle.spires.keys():
       
@@ -940,6 +966,20 @@ class KillerForcing(Technique):
       thecoords = puzzle.side_coords(side,i)
       
       if 1 < thespire.get_n_combos() <= self.max_n_combos:
+
+        # Performance: a spire is skipped until what the checks read changes:
+        # its combos and its line, and for the crossing lines also the regions
+        # it is in and the rows and columns of their cells
+        line_key = ("KillerForcing",side,i)
+        line_checked = puzzle.found_nothing(line_key,thespire.n_changes)
+        crossing_key = ("KillerForcing crossing",side,i)
+        crossing_state = None
+        crossing_checked = True
+        if self.difficulty >= 5:
+          crossing_state = (thespire.n_changes,spire_region_sets(puzzle,grid,side,i))
+          crossing_checked = puzzle.found_nothing(crossing_key,crossing_state)
+        if line_checked and crossing_checked:
+          continue
         
         for combo in thespire.get_all_combos():
           
@@ -951,7 +991,7 @@ class KillerForcing(Technique):
             if not puzzle.is_solved(*cell)
           ]
           
-          if free_cells:
+          if free_cells and not line_checked:
             # if num candidates in k cells < k => contradiction
             # Performance: that is the case exactly when the cells can't all
             # take different digits (Hall's theorem), which masks_fit_combo
@@ -965,9 +1005,18 @@ class KillerForcing(Technique):
               self.remove_combo(puzzle,side,i,combo)
               return True
 
-          if self.difficulty >= 5 and self.breaks_crossing_line(puzzle,thecoords[:height],combo):
+          if not crossing_checked and self.breaks_crossing_line(puzzle,thecoords[:height],combo):
             self.remove_combo(puzzle,side,i,combo)
             return True
+
+        if not line_checked:
+          puzzle.remember_nothing_found(line_key,thespire.n_changes,LINE_PICKER[(side,i)])
+        if not crossing_checked:
+          cells = set(thecoords).union(*(cells for cells in crossing_state[1] if cells))
+          rows,cols = {r for r,_ in cells},{c for _,c in cells}
+          puzzle.remember_nothing_found(crossing_key,crossing_state,cell_picker(
+            [(r,c) for r in range(n) for c in range(n) if r in rows or c in cols],n
+          ))
         
     return False  
 
@@ -1127,9 +1176,9 @@ class KillerComboCombos(Technique):
               if k > j:
                 spire1 = puzzle.spires[region_spires[j]]
                 spire2 = puzzle.spires[region_spires[k]]
-                killers1 = spire1.get_all_combos()
-                killers2 = spire2.get_all_combos()
-                if len(killers1) * len(killers2) <= self.max_n_combos:
+                if spire1.get_n_combos() * spire2.get_n_combos() <= self.max_n_combos:
+                  killers1 = spire1.get_all_combos()
+                  killers2 = spire2.get_all_combos()
                   n_changes = len(self.last_changes)
                   combined_combos = set()
                   uncombined_combos_1 = set()
@@ -1554,6 +1603,11 @@ class KillerCombosInBetweenSpires(Technique):
         that_spire = puzzle.spires.get((opp_side,i))
         if this_spire is None and that_spire is None:
           continue
+        # Performance: a line is skipped until one of its cells or spires changes
+        key = ("KillerCombosInBetweenSpires",self.difficulty,side,i)
+        spire_changes = lambda: tuple(spire.n_changes if spire is not None else None for spire in (this_spire,that_spire))
+        if puzzle.found_nothing(key,spire_changes()):
+          continue
         line = puzzle.side_coords(side,i)
         
         # cells in between the spires whatever their heights
@@ -1643,6 +1697,9 @@ class KillerCombosInBetweenSpires(Technique):
               puzzle.unset_candidate(*cell,d)
               self.post_unset_candidate(*cell,d)
               flag = True
+
+        if len(self.last_changes) == n_changes:
+          puzzle.remember_nothing_found(key,spire_changes(),LINE_PICKER[(side,i)])
 
         # issue #120: the clues of the line, and the sandwich as a cage when
         # the heights are known (only one sandwich)

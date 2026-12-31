@@ -4,7 +4,7 @@ import numpy as np
 import builtins
 from src.techniques.headclasses import *
 from src.techniques.helpers import cells_within_n_steps_mask, digit_masks
-from src.crustpuzzle.crustpuzzle import CELL_BIT, cells_to_mask, mask_to_cells
+from src.crustpuzzle.crustpuzzle import CELL_BIT, LINE_PICKER, cell_picker, cells_to_mask, mask_to_cells
 from itertools import combinations
 
 
@@ -73,12 +73,17 @@ class NakedDoubles(Technique):
     )
     
   def check_tech(self,puzzle):
+    # Performance: a row, column or region is skipped until one of its cells changes
     flag = False
     n = puzzle.puzzle_size
     
     # by row
     for i in range(n):
       row_cells = [(i,j) for j in range(n)]
+      key = ("NakedDoubles","row",i)
+      if puzzle.found_nothing(key,None):
+        continue
+      n_changes = len(self.last_changes)
       doubs = get_naked_doubles(puzzle,row_cells)
       for pair in doubs:
         # the two cells of the pair (issue #120: their candidates are marked)
@@ -93,10 +98,16 @@ class NakedDoubles(Technique):
               flag=True
               for d in pair:
                 self.mark_candidates(puzzle,pair_cells,d)
+      if len(self.last_changes) == n_changes:
+        puzzle.remember_nothing_found(key,None,LINE_PICKER[("left",i)])
     
     # by column
     for j in range(n):
       col_cells = [(i,j) for i in range(n)]
+      key = ("NakedDoubles","column",j)
+      if puzzle.found_nothing(key,None):
+        continue
+      n_changes = len(self.last_changes)
       doubs = get_naked_doubles(puzzle,col_cells)
       for pair in doubs:
         # the two cells of the pair (issue #120: their candidates are marked)
@@ -111,11 +122,17 @@ class NakedDoubles(Technique):
               flag=True
               for d in pair:
                 self.mark_candidates(puzzle,pair_cells,d)
+      if len(self.last_changes) == n_changes:
+        puzzle.remember_nothing_found(key,None,LINE_PICKER[("top",j)])
 
     
     # by region
     for reg_id in puzzle.get_regions():
       reg_cells = puzzle.get_region_coords(reg_id)
+      key = ("NakedDoubles","region",reg_id)
+      if len(reg_cells) < 2 or puzzle.found_nothing(key,reg_cells):
+        continue
+      n_changes = len(self.last_changes)
       doubs = get_naked_doubles(puzzle,reg_cells)
       for pair in doubs:
         # the two cells of the pair (issue #120: their candidates are marked)
@@ -130,6 +147,8 @@ class NakedDoubles(Technique):
               flag=True
               for d in pair:
                 self.mark_candidates(puzzle,pair_cells,d)
+      if len(self.last_changes) == n_changes:
+        puzzle.remember_nothing_found(key,reg_cells,cell_picker(reg_cells,n))
     
     return flag
 
@@ -178,12 +197,17 @@ class NakedTriples(Technique):
     )
     
   def check_tech(self,puzzle):
+    # Performance: a row, column or region is skipped until one of its cells changes
     flag = False
     n = puzzle.puzzle_size
     
     # by row
     for i in range(n):
       row_cells = [(i,j) for j in range(n)]
+      key = ("NakedTriples","row",i)
+      if puzzle.found_nothing(key,None):
+        continue
+      n_changes = len(self.last_changes)
       doubs = get_naked_triples(puzzle,row_cells)
       for pair in doubs:
         # the three cells of the triple (issue #120: their candidates are marked)
@@ -202,10 +226,16 @@ class NakedTriples(Technique):
               flag=True
               for d in pair:
                 self.mark_candidates(puzzle,triple_cells,d)
+      if len(self.last_changes) == n_changes:
+        puzzle.remember_nothing_found(key,None,LINE_PICKER[("left",i)])
     
     # by column
     for j in range(n):
       col_cells = [(i,j) for i in range(n)]
+      key = ("NakedTriples","column",j)
+      if puzzle.found_nothing(key,None):
+        continue
+      n_changes = len(self.last_changes)
       doubs = get_naked_triples(puzzle,col_cells)
       for pair in doubs:
         # the three cells of the triple (issue #120: their candidates are marked)
@@ -224,11 +254,17 @@ class NakedTriples(Technique):
               flag=True
               for d in pair:
                 self.mark_candidates(puzzle,triple_cells,d)
+      if len(self.last_changes) == n_changes:
+        puzzle.remember_nothing_found(key,None,LINE_PICKER[("top",j)])
 
     
     # by region
     for reg_id in puzzle.get_regions():
       reg_cells = puzzle.get_region_coords(reg_id)
+      key = ("NakedTriples","region",reg_id)
+      if len(reg_cells) < 3 or puzzle.found_nothing(key,reg_cells):
+        continue
+      n_changes = len(self.last_changes)
       doubs = get_naked_triples(puzzle,reg_cells)
       for pair in doubs:
         # the three cells of the triple (issue #120: their candidates are marked)
@@ -247,6 +283,8 @@ class NakedTriples(Technique):
               flag=True
               for d in pair:
                 self.mark_candidates(puzzle,triple_cells,d)
+      if len(self.last_changes) == n_changes:
+        puzzle.remember_nothing_found(key,reg_cells,cell_picker(reg_cells,n))
     
     return flag
 
