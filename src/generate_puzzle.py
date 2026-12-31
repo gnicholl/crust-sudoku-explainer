@@ -1,10 +1,5 @@
 import random
-from src.solver import (
-  build_techniques,
-  solve,
-  difficulty_rating
-)
-from src.crustpuzzle.crustpuzzle import CrustPuzzle
+from src.satsolver import add_givens_until_unique
 
 def get_neighbors(r, c, size):
     for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
@@ -12,19 +7,18 @@ def get_neighbors(r, c, size):
         if 0 <= nr < size and 0 <= nc < size:
             yield nr, nc
 
-def is_connected(cells, size):
-    if not cells:
-        return True
-    start = next(iter(cells))
-    visited = {start}
-    stack = [start]
-    while stack:
-        r, c = stack.pop()
-        for nr, nc in get_neighbors(r, c, size):
-            if (nr, nc) in cells and (nr, nc) not in visited:
-                visited.add((nr, nc))
-                stack.append((nr, nc))
-    return len(visited) == len(cells)
+def is_connected(cells, neighbors):
+    """cells: bitmask of cells, neighbors: bitmask of the neighbours of each cell."""
+    reached = new = cells & -cells
+    while new:
+        grown = 0
+        while new:
+            bit = new & -new
+            new ^= bit
+            grown |= neighbors[bit.bit_length() - 1]
+        new = grown & cells & ~reached
+        reached |= new
+    return reached == cells
 
 def generate_random_regions(size=9, swaps=None):
     if swaps is None:
@@ -34,45 +28,51 @@ def generate_random_regions(size=9, swaps=None):
     box_h = next((d for d in range(int(size**0.5), 0, -1) if size % d == 0), 1)
     box_w = size // box_h
     if box_h > 1:
-        grid = [[(r // box_h) * box_h + (c // box_w) for c in range(size)] for r in range(size)]
+        region_of = [(r // box_h) * box_h + (c // box_w) for r in range(size) for c in range(size)]
     else:
-        grid = [[r for _ in range(size)] for r in range(size)]
+        region_of = [r for r in range(size) for _ in range(size)]
 
-    regions = {i: set() for i in range(size)}
-    for r in range(size):
-        for c in range(size):
-            regions[grid[r][c]].add((r, c))
+    # cells are numbered row by row, a set of cells is a bitmask (thousands of swaps
+    # are tried for every grid)
+    n_cells = size * size
+    neighbor_lists = [
+        [nr * size + nc for nr, nc in get_neighbors(cell // size, cell % size, size)]
+        for cell in range(n_cells)
+    ]
+    neighbors = [sum(1 << nbr for nbr in nbrs) for nbrs in neighbor_lists]
+    regions = [0] * size
+    for cell, reg in enumerate(region_of):
+        regions[reg] |= 1 << cell
 
     successful_swaps = 0
     attempts = 0
     while successful_swaps < swaps and attempts < swaps * 10:
         attempts += 1
-        r1, c1 = random.randint(0, size - 1), random.randint(0, size - 1)
-        r2, c2 = random.choice(list(get_neighbors(r1, c1, size)))
-
-        reg_a, reg_b = grid[r1][c1], grid[r2][c2]
+        # cell1 goes from region a to region b, in exchange for a cell3 of region b
+        cell1 = random.randrange(n_cells)
+        cell2 = random.choice(neighbor_lists[cell1])
+        reg_a, reg_b = region_of[cell1], region_of[cell2]
         if reg_a == reg_b:
             continue
 
+        rest_a = regions[reg_a] & ~(1 << cell1)
         candidates_b = [
-            cell for cell in regions[reg_b]
-            if cell != (r2, c2) and any(
-                n in regions[reg_a] and n != (r1, c1) for n in get_neighbors(*cell, size)
-            )
+            cell for cell in range(n_cells)
+            if regions[reg_b] >> cell & 1 and cell != cell2 and neighbors[cell] & rest_a
         ]
         if not candidates_b:
             continue
 
-        r3, c3 = random.choice(candidates_b)
-        new_reg_a = (regions[reg_a] - {(r1, c1)}) | {(r3, c3)}
-        new_reg_b = (regions[reg_b] - {(r3, c3)}) | {(r1, c1)}
+        cell3 = random.choice(candidates_b)
+        new_reg_a = rest_a | 1 << cell3
+        new_reg_b = regions[reg_b] & ~(1 << cell3) | 1 << cell1
 
-        if is_connected(new_reg_a, size) and is_connected(new_reg_b, size):
+        if is_connected(new_reg_a, neighbors) and is_connected(new_reg_b, neighbors):
             regions[reg_a], regions[reg_b] = new_reg_a, new_reg_b
-            grid[r1][c1], grid[r3][c3] = reg_b, reg_a
+            region_of[cell1], region_of[cell3] = reg_b, reg_a
             successful_swaps += 1
 
-    return grid
+    return [region_of[r * size:(r + 1) * size] for r in range(size)]
 
 def fill_digits_fast(region_grid, max_steps=1500):
     """Bitmask MRV solver with a step limit to immediately abandon unsolvable layouts."""
@@ -219,48 +219,11 @@ def generate_puzzle(puzzle_size=9):
   print("Generating a " + str(puzzle_size) + "x" + str(puzzle_size) + " puzzle....",flush=True)
   digits, regions = generate_solved_chaos_grid(size=puzzle_size)
   top, bottom, left, right = extract_crust_clues(digits,regions)
-  thepuzzle = CrustPuzzle(
-    top=top,
-    bottom=bottom,
-    left=left,
-    right=right,
-    puzzle_size=puzzle_size,
-    max_last_resorts=2
-  )
-  print("Attempting to solve generated puzzle...",flush=True)
-  solved = solve(thepuzzle, build_techniques(puzzle_size), verbose=False)
-  given_digits = [[0 for _ in range(puzzle_size)] for _ in range(puzzle_size)]
+  print("Looking for givens that make the digits unique...",flush=True)
+  # checked with the SAT solver only: whether the digits are unique doesn't depend on
+  # the techniques, and they take many times longer where they get stuck
+  given_digits = add_givens_until_unique(digits, top, bottom, left, right)
   given_str = "".join(str(cell) for row in given_digits for cell in row)
-  while not solved:
-    print("No unique solution. Adding digit and trying again...",flush=True)
-    unsolved_cells = []
-    for i in range(puzzle_size):
-      for j in range(puzzle_size):
-        if not thepuzzle.is_solved(i,j):
-          unsolved_cells.append((i,j))
-    ri,rj = random.choice(unsolved_cells)
-    given_digits[ri][rj] = digits[ri][rj]
-    given_str = "".join(str(cell) for row in given_digits for cell in row)
-    thepuzzle = CrustPuzzle(
-      top=top,
-      bottom=bottom,
-      left=left,
-      right=right,
-      givens=given_str,
-      puzzle_size=puzzle_size,
-      max_last_resorts=2
-    )
-    solved = solve(thepuzzle, build_techniques(puzzle_size), verbose=False)
-    
-  # final_puzzle = CrustPuzzle(
-  #   top=top,
-  #   bottom=bottom,
-  #   left=left,
-  #   right=right,
-  #   givens=given_str,
-  #   puzzle_size=puzzle_size
-  # )
-  # return final_puzzle
   print("Unique solution found. Returning generated puzzle.",flush=True)
   return_string = 'author = "' + AUTHOR + '"\n'
   return_string += "top = " + str(top).replace(" ","") + "\n"
@@ -270,12 +233,3 @@ def generate_puzzle(puzzle_size=9):
   return_string += "givens = " + '"' + given_str + '"'
   
   return return_string
-
-
-
-
-
-
-
-
-

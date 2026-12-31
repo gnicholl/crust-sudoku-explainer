@@ -1,4 +1,5 @@
 import itertools
+import random
 from pysat.card import CardEnc, EncType
 from pysat.formula import IDPool
 from pysat.solvers import Solver
@@ -298,6 +299,24 @@ def _build_cnf_model(
             CardEnc.equals(rk_lits, bound=1, vpool=vpool, encoding=EncType.seqcounter).clauses
         )
 
+    # The root of a region is its first cell (row by row). Without this every region has
+    # N equivalent roots, and the solver has to rule out each of them on its own.
+    for k in range(N):
+        for idx, (r, c) in enumerate(ALL_CELLS):
+            # some cell up to this one is in region k
+            seen = vpool.id(("seen", idx, k))
+            clauses.append([-v_reg(r, c, k), seen])
+            if idx > 0:
+                seen_before = vpool.id(("seen", idx - 1, k))
+                clauses.append([-seen_before, seen])
+                clauses.append([-v_root(r, c), -v_reg(r, c, k), -seen_before])
+
+    # Follows from the above, but the solver is faster when told:
+    # every cell has a neighbour in its region
+    if N > 1:
+        for r, c in ALL_CELLS:
+            clauses.append([link_same_region((r, c), nbr) for nbr in neighbors(r, c)])
+
     # 6. Border-Sum Clues
     def add_border_sum_clue(line_coords: list[tuple[int, int]], target_sum: int | None, tag: str) -> None:
         if target_sum is None:
@@ -313,14 +332,18 @@ def _build_cnf_model(
                 continue
 
             prefix_cells = line_coords[:k]
-            prefix_doms = [sorted(cell_domains[cell]) for cell in prefix_cells]
+            prefix_doms = [cell_domains[cell] for cell in prefix_cells]
 
-            valid_tuples = [
-                tup
-                for tup in itertools.product(*prefix_doms)
-                if len(set(tup)) == k and sum(tup) == target_sum
+            # the sets of digits the run can have. Their order needs no clauses of its own:
+            # the cells are in one row or column, so their digits differ anyway
+            # (all orders of a run of 9 would be 9! options instead of one)
+            digit_sets = [
+                digits
+                for digits in itertools.combinations(range(1, N + 1), k)
+                if sum(digits) == target_sum
+                and all(not dom.isdisjoint(digits) for dom in prefix_doms)
             ]
-            if not valid_tuples:
+            if not digit_sets:
                 continue
 
             rk = vpool.id(("run", tag, k))
@@ -329,12 +352,12 @@ def _build_cnf_model(
             if k < N:
                 clauses.append([-rk, -link_same_region(c0, line_coords[k])])
 
-            for t_idx, tup in enumerate(valid_tuples):
-                opt = vpool.id(("opt", tag, k, t_idx))
+            for s_idx, digits in enumerate(digit_sets):
+                opt = vpool.id(("opt", tag, k, s_idx))
                 option_lits.append(opt)
                 clauses.append([-opt, rk])
-                for cell, digit in zip(prefix_cells, tup):
-                    clauses.append([-opt, v_dig(cell[0], cell[1], digit)])
+                for cell, dom in zip(prefix_cells, prefix_doms):
+                    clauses.append([-opt] + [v_dig(cell[0], cell[1], d) for d in digits if d in dom])
 
         if not option_lits:
             clauses.append([])
@@ -476,6 +499,44 @@ def solve_chaos_border_sum(
                               border_edges.append(((r, c), (nr, nc)))
 
         return digits1, same_region_edges, border_edges, (len(all_region_layouts) == 1)
+
+
+def add_givens_until_unique(
+    solution: list[list[int]],
+    top_clues: list[int | None],
+    bottom_clues: list[int | None],
+    left_clues: list[int | None],
+    right_clues: list[int | None],
+    choose=random.choice,
+) -> list[list[int]]:
+    """
+    Finds given digits that make the digits of a puzzle with this solution unique.
+
+    As long as there is another digit grid, one of the cells where it differs from
+    the solution becomes a given (picked with choose), which rules that grid out.
+    One solver is kept for all of it, so it doesn't start over after every given.
+    Only the digits have to be unique, not the region borders (as in BruteForce).
+
+    Returns the NxN grid of the givens (0 = not given).
+    """
+    N = len(solution)
+    givens = [[0] * N for _ in range(N)]
+    built = _build_cnf_model(givens, top_clues, bottom_clues, left_clues, right_clues)
+    if built is None:
+        raise ValueError("the clues don't allow any solution")
+    clauses, _, extract_solution, build_digit_blocking, _ = built
+
+    # "not the solution": one literal per cell, row by row, that says the cell has another digit
+    differs = build_digit_blocking(solution)
+    with Solver(name="cadical153", bootstrap_with=clauses + [differs]) as solver:
+        while solver.solve():
+            other, _ = extract_solution(set(solver.get_model()))
+            r, c = choose([
+                (r, c) for r in range(N) for c in range(N) if other[r][c] != solution[r][c]
+            ])
+            givens[r][c] = solution[r][c]
+            solver.add_clause([-differs[r * N + c]])
+    return givens
 
 
 def check_uniqueness(
