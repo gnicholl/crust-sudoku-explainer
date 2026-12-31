@@ -142,6 +142,25 @@ def digit_masks(puzzle):
   return cache[1]
 
 
+def candidate_tables(puzzle):
+  # What the candidates array says, as bitmasks (solved cells count with their
+  # digit), read with numpy in one go and kept until a candidate changes:
+  #   places[d]: the cells that can be d (index 0 is unused)
+  #   digits[k]: the digits of cell k (bit d for digit d), k = n*i + j
+  #   smallest[k], largest[k]: its smallest and largest digit (0 without any)
+  cache = puzzle.__dict__.get("_candidate_tables_cache")
+  if cache is None or cache[0] != puzzle.n_candidate_changes:
+    n = puzzle.puzzle_size
+    is_cand = puzzle.candidates.reshape(n*n,n) == 1
+    rows = np.packbits(is_cand.T,axis=1,bitorder="little")
+    places = [0] + [int.from_bytes(row.tobytes(),"little") for row in rows]
+    digits = (is_cand @ (2 << np.arange(n))).tolist()
+    smallest = [(mask & -mask).bit_length() - 1 if mask else 0 for mask in digits]
+    largest = [mask.bit_length() - 1 if mask else 0 for mask in digits]
+    cache = puzzle._candidate_tables_cache = (puzzle.n_candidate_changes,(places,digits,smallest,largest))
+  return cache[1]
+
+
 def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
   # cells exactly n steps away from region reg_id, walking through cells
   # that could still join the region (and not through blockcells)
