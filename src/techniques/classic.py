@@ -64,7 +64,7 @@ class NakedDoubles(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -169,7 +169,7 @@ class NakedTriples(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -257,7 +257,7 @@ class SolvedInRegion(Technique):
   only_digits = True
 
   # reads the candidates, the solution and the regions (issue #91)
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -292,7 +292,7 @@ class LockedSets(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -495,7 +495,7 @@ class HiddenSingles(Technique):
   only_digits = True
 
   # reads the regions too: complete regions are houses (issue #91)
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -817,7 +817,10 @@ def jigsaw_fish_state(puzzle, d, by_row):
   # in rows and in columns). They are kept on the puzzle until it changes:
   # every change of the candidates, digits, regions and region candidates
   # counts in these counters, setting the final regions in none.
-  key = (puzzle.n_candidate_changes, puzzle.n_region_changes, tuple(puzzle.final_regions))
+  # (the region candidates are only read once there are final regions: until
+  # then only the cells of the regions matter)
+  region_changes = puzzle.n_region_changes if puzzle.final_regions else puzzle.n_region_cell_changes
+  key = (puzzle.n_candidate_changes, region_changes, tuple(puzzle.final_regions))
   cache = getattr(puzzle, "_jigsaw_cache", None)
   if cache is None or cache[0] != key:
     if cache is not None and cache[0][1:] == key[1:]:
@@ -871,7 +874,9 @@ class JigsawFish(Technique):
   watches = ("n_candidate_changes","n_region_changes")
 
   def _watched_counts(self,puzzle):
-    return super()._watched_counts(puzzle) + (tuple(puzzle.final_regions),)
+    # (as the key in jigsaw_fish_state)
+    region_changes = puzzle.n_region_changes if puzzle.final_regions else puzzle.n_region_cell_changes
+    return (puzzle.n_candidate_changes, region_changes, tuple(puzzle.final_regions))
 
   def check_tech(self,puzzle):
     # (the puzzle only changes right before returning)
@@ -1523,7 +1528,7 @@ class NakedQuads(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -1573,7 +1578,7 @@ class NakedSubsets(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self,size,difficulty):
     # size: 5 or more cells (pairs to quads are NakedDoubles, NakedTriples, NakedQuads)
@@ -1637,7 +1642,7 @@ class HiddenSubsets(Technique):
   only_digits = True
 
   # reads the regions too: complete regions are houses, as for hidden singles (issue #91)
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self,size,difficulty):
     # size: 2 (pairs), 3 (triples) or 4 (quads)

@@ -146,6 +146,10 @@ class CrustPuzzle:
     self.n_candidate_changes = 0
     self.n_solution_changes = 0
     self.n_region_changes = 0
+    # counts only the changes of which cells a region has (every one of them
+    # counts in n_region_changes too): most changes of n_region_changes only
+    # disconnect regions, which doesn't matter to the digits in a region
+    self.n_region_cell_changes = 0
 
     # puzzle states
     self.candidates = np.ones((puzzle_size,puzzle_size,puzzle_size),dtype=int)
@@ -740,6 +744,7 @@ class CrustPuzzle:
   # --> If overlap with pre-existing regions, they are combined
   def add_region(self,coords):
     self.n_region_changes += 1
+    self.n_region_cell_changes += 1
     coords = set(coords)
     if self.regions:
       reglist = []
@@ -804,6 +809,7 @@ class CrustPuzzle:
     
   def del_last_reg(self):
     self.n_region_changes += 1
+    self.n_region_cell_changes += 1
     coords = self.regions[len(self.regions)-1]
     for c in coords:
       self.region_grid[c] = 0
@@ -871,6 +877,7 @@ class CrustPuzzle:
   # combine two pre-existing regions
   def combine_regions(self,reglist):
     self.n_region_changes += 1
+    self.n_region_cell_changes += 1
     # If a final region is involved, make sure it is the head region.
     # If more than one final region, throw an error.
     if self.final_regions:
@@ -940,6 +947,7 @@ class CrustPuzzle:
     if new_coord in self.get_region_coords(reg_id):
       return
     self.n_region_changes += 1
+    self.n_region_cell_changes += 1
     
     for coord in self.get_region_coords(reg_id):
       # new cell connected to rest of region

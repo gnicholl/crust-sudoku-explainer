@@ -2116,7 +2116,7 @@ class BlindSpotSums(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the complete regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self,difficulty):
     super().__init__(
@@ -2207,7 +2207,7 @@ class SpireOverlapSums(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the complete regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self,difficulty):
     super().__init__(
