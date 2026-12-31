@@ -125,13 +125,28 @@ thousands per region). Each question is answered by a search that stops as soon 
 known: e.g. "are there at most 5 naive paths between these two regions?" stops at the 6th path,
 and only paths through the other region are looked at.
 
-## Height Checking
+## Spires at their maximum height
 
-Height checking looks at growth paths as well, with all the checks above at once.
-The difference is that for each spire, we try to extend it to its maximum possible
-height to see if this results in 0 valid paths. If so, then the maximum height is not possible.
-Difficulty levels and the types of validity checks are all the same (only difficulties 3 and 5 are used).
-* e.g. a spire whose maximum height would take it into a cell that leaves another region with no valid way to grow to 9 cells: the spire is at least one cell shorter.
+These look at growth paths as well. The difference is that they take a spire at its maximum possible height,
+so all regions on the way are one region. If that is impossible, or if it leaves another region without a
+possible growth path, the spire is at least one cell shorter.
+
+This used to be one technique, Height Checking, that ran all checks at once. Now there is one technique
+per reason, as for the growth paths:
+
+* Height Overfills Region (3)
+	* the regions that the spire would join have more than 9 cells together.
+* Height Cuts Off Cells (3/5)
+	* the spire's region would be complete and cut off a group of cells that can't be divided into complete regions. Or every path left for another region would do so.
+* Height Smothers Region (3/5)
+	* another region would have no way left to grow to 9 cells, or only ways that leave a third region without enough cells.
+	* e.g. a spire whose maximum height would take it into the only cell through which another region can grow.
+* Height Breaks Clues (3/5)
+	* the spire's region would be complete, or another region could only be completed, in a way that makes a spire taller than its killer combos allow, or that can't sum to the house total (45).
+* Heights All Fail (5)
+	* the rare rest: every way left for a region is impossible, but not all of them for the same reason, or because of its digits or blind spots. It uses the checks of Paths All Fail (5).
+
+The difficulty depends on the number of naive paths, as above.
 
 ## Enclosed Areas
 

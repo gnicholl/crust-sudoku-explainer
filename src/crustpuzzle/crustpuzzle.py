@@ -1631,7 +1631,7 @@ class GrowthPathQueries:
 
   def paths_all_or_none(self,reg_id,limit,cells):
     # Up to `limit` growth paths of reg_id that contain either all of the
-    # cells or none of them (HeightChecking)
+    # cells or none of them (few_paths_at_max_height)
     start_mask = self.region_mask[reg_id]
     rest = cells & ~start_mask
     if not rest:
