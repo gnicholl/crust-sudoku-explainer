@@ -146,6 +146,10 @@ class CrustPuzzle:
     self.n_candidate_changes = 0
     self.n_solution_changes = 0
     self.n_region_changes = 0
+    # counts only the changes of which cells a region has (every one of them
+    # counts in n_region_changes too): most changes of n_region_changes only
+    # disconnect regions, which doesn't matter to the digits in a region
+    self.n_region_cell_changes = 0
 
     # puzzle states
     self.candidates = np.ones((puzzle_size,puzzle_size,puzzle_size),dtype=int)
@@ -687,6 +691,20 @@ class CrustPuzzle:
       self._disc_masks[self.puzzle_size*i2 + j2] &= ~CELL_BIT[i,j]
       self._disc_masks[self.puzzle_size*i + j] &= ~CELL_BIT[i2,j2]
     
+  def connect_cells(self,cells):
+    # set_connected for every pair of the cells
+    # Performance: all pairs at once (every trial copy combines regions)
+    n = self.puzzle_size
+    masks = self.disconnected_masks()
+    idx = [n*i + j for i,j in cells]
+    others = ~cells_to_mask(cells)
+    self.n_region_changes += len(idx)**2
+    # (a view of the array, not a copy)
+    self.cell_connections.reshape(n*n,n*n)[np.ix_(idx,idx)] = 1
+    self._neigh_cache_owner = None
+    for k in idx:
+      masks[k] &= others
+
   def set_disconnected(self,i,j,i2,j2):
     self.n_region_changes += 1
     self.cell_connections[i,j,i2,j2] = -1
@@ -713,8 +731,22 @@ class CrustPuzzle:
       if masks[n*c1[0] + c1[1]] & mask2 == mask2:
         self.n_region_changes += len(cells2)
         continue
-      for c2 in cells2:
-        self.set_disconnected(*c1,*c2)
+      if len(cells2) < 4:
+        for c2 in cells2:
+          self.set_disconnected(*c1,*c2)
+        continue
+      # (all of cells2 at once)
+      k1 = n*c1[0] + c1[1]
+      idx2 = [n*i + j for i,j in cells2]
+      self.n_region_changes += len(cells2)
+      connections = self.cell_connections.reshape(n*n,n*n)
+      connections[k1,idx2] = -1
+      connections[idx2,k1] = -1
+      self._neigh_cache_owner = None
+      masks[k1] |= mask2
+      bit1 = CELL_BIT[c1[0],c1[1]]
+      for k2 in idx2:
+        masks[k2] |= bit1
     
   def disconnect_from_reg(self,coord,reg_id):
     self.n_region_changes += 1
@@ -740,6 +772,7 @@ class CrustPuzzle:
   # --> If overlap with pre-existing regions, they are combined
   def add_region(self,coords):
     self.n_region_changes += 1
+    self.n_region_cell_changes += 1
     coords = set(coords)
     if self.regions:
       reglist = []
@@ -756,9 +789,7 @@ class CrustPuzzle:
           #self.growth_paths[reglist[i]] = []
         for coord in self.regions[head_reg]:
           self.region_grid[coord] = head_reg+1
-        for c1 in self.regions[head_reg]:
-          for c2 in self.regions[head_reg]:
-            self.set_connected(*c1,*c2)
+        self.connect_cells(self.regions[head_reg])
         # (head_reg is an index here, not the id head_reg+1: this skips the
         # region with id head_reg and checks the region itself; kept as it was)
         self._disconnect_like_its_cells(head_reg+1,skip=head_reg)
@@ -776,9 +807,7 @@ class CrustPuzzle:
     self.regions.append(coords)
     for c in coords:
       self.region_grid[c] = len(self.regions)
-    for c1 in coords:
-      for c2 in coords:
-        self.set_connected(*c1,*c2)
+    self.connect_cells(coords)
     self._disconnect_like_its_cells(len(self.regions),skip=len(self.regions))
     #self.growth_paths.append(self.get_growth_paths(len(self.regions)))
     
@@ -804,6 +833,7 @@ class CrustPuzzle:
     
   def del_last_reg(self):
     self.n_region_changes += 1
+    self.n_region_cell_changes += 1
     coords = self.regions[len(self.regions)-1]
     for c in coords:
       self.region_grid[c] = 0
@@ -871,6 +901,7 @@ class CrustPuzzle:
   # combine two pre-existing regions
   def combine_regions(self,reglist):
     self.n_region_changes += 1
+    self.n_region_cell_changes += 1
     # If a final region is involved, make sure it is the head region.
     # If more than one final region, throw an error.
     if self.final_regions:
@@ -895,19 +926,27 @@ class CrustPuzzle:
     for coord in self.get_region_coords(reglist[0]):
       self.region_grid[coord] = reglist[0]
     # make sure all coordinates in new house are connected
-    for c1 in self.get_region_coords(reglist[0]):
-      for c2 in self.get_region_coords(reglist[0]):
-        self.set_connected(*c1,*c2)
+    self.connect_cells(self.get_region_coords(reglist[0]))
     # make sure new house disconnected to same houses as the old ones
     for r in reglist:
       for R in self.get_disconnected_regions(r):
         if self.regions[R-1]:
           self.disconnect_regions(reglist[0],R)
     # make sure cells disconnected from all cells in the region
-    for i in range(self.puzzle_size):
-      for j in range(self.puzzle_size):
-        if self.is_disconnected_from_reg((i,j),reglist[0]):
-          self.disconnect_from_reg((i,j),reglist[0])
+    # Performance: a cell that is disconnected from all of them already is left
+    # out (for a final region, disconnect_from_reg() also changes the region
+    # candidates of the cell)
+    masks = self.disconnected_masks()
+    from_some, from_all = 0, -1
+    for i,j in self.get_region_coords(reglist[0]):
+      mask = masks[self.puzzle_size*i + j]
+      from_some |= mask
+      from_all &= mask
+    rest = from_some if reglist[0] in self.final_regions else from_some & ~from_all
+    while rest:
+      low = rest & -rest
+      rest ^= low
+      self.disconnect_from_reg(ALL_CELLS[low.bit_length() - 1],reglist[0])
     # remove empty regions from disregions
     self.cleanup_disregions()
     
@@ -940,6 +979,7 @@ class CrustPuzzle:
     if new_coord in self.get_region_coords(reg_id):
       return
     self.n_region_changes += 1
+    self.n_region_cell_changes += 1
     
     for coord in self.get_region_coords(reg_id):
       # new cell connected to rest of region
@@ -1527,9 +1567,98 @@ class GrowthPathQueries:
     for cell in ALL_CELLS:
       if region_of[cell] == 0:
         self._region_by_bit[CELL_BIT[cell]] = (0,CELL_BIT[cell],disconnected_mask[cell])
+    # (reg1, reg2) -> all complete regions (bitmasks) that contain both, for
+    # the pairs where a search found all of them; reg2 = 0: all of reg1
+    self._complete = {}
+    # the same for the puzzle before, see _paths_with
+    self._complete_before = {}
     if previous is not None:
+      self._take_over(previous)
+
+  def _take_over(self,previous):
+    # Keeps what is known from before the last change of the puzzle: regions
+    # only merge and get disconnected, so complete regions become impossible,
+    # but there are no new ones.
+    # Performance: only what changed is looked at, for all complete regions
+    # kept at once (a bit per complete region, see _containing).
+    region_of_before = previous.tables[2]
+    blocked_before = previous._region_by_bit
+    if 0 in region_of_before.values() or 0 in self.tables[2].values():
+      # (cells without a region don't occur in the solver)
       for mask in previous._known:
         self._remember(mask)
+      return
+    containing = {}
+    impossible = 0
+    only_fewer = True
+    newly_blocked = []
+    for R,cells in self.tables[3].items():
+      mask = self.region_mask[R]
+      if previous.region_mask.get(R) == mask:
+        parts = (R,)
+        containing[R] = previous._containing.get(R,0)
+      else:
+        # the region merged: it is in the complete regions that have all its parts
+        parts = {region_of_before[cell] for cell in cells}
+        every, some = -1, 0
+        for part in parts:
+          known = previous._containing.get(part,0)
+          every &= known
+          some |= known
+        containing[R] = every
+        impossible |= some & ~every
+        if only_fewer and not (R in parts and self._was_connected(previous,parts,mask)):
+          only_fewer = False
+      before = 0
+      for part in parts:
+        before |= blocked_before[previous.region_mask[part] & -previous.region_mask[part]][2]
+      blocked = self._region_by_bit[mask & -mask][2]
+      if before & ~blocked:
+        # (a trial can combine regions that were disconnected)
+        only_fewer = False
+      if blocked & ~before:
+        newly_blocked.append((R,blocked & ~before))
+    for R,rest in newly_blocked:
+      known = containing[R]
+      while rest:
+        S,cells,_ = self._region_by_bit[rest & -rest]
+        rest &= ~cells
+        impossible |= known & containing[S]
+    if impossible:
+      containing = {R: known & ~impossible for R,known in containing.items()}
+    n_known = 0
+    for known in containing.values():
+      n_known |= known
+    n_known = n_known.bit_count()
+    if len(previous._known) > 500 and 2*n_known < len(previous._known):
+      # most of them are impossible by now: only keep the others
+      for mask in previous._known:
+        self._remember(mask)
+    else:
+      self._known = list(previous._known)
+      self._known_set = set(previous._known_set)
+      self._containing = containing
+    if only_fewer:
+      self._complete_before = {**previous._complete_before,**previous._complete}
+
+  def _was_connected(self,previous,parts,mask):
+    # Whether the parts that merged into the region with the cells of mask
+    # were next to each other. If not (e.g. two cells of a spire that don't
+    # touch), the region can be in complete regions that no search before
+    # could find.
+    neighbours = previous.tables[0]
+    parts = set(parts)
+    if any(previous.region_mask[part] & ~mask for part in parts):
+      return False
+    todo = [parts.pop()]
+    while todo and parts:
+      for cell in previous.tables[3][todo.pop()]:
+        for nb in neighbours[cell]:
+          part = previous.tables[2][nb]
+          if part in parts:
+            parts.remove(part)
+            todo.append(part)
+    return not parts
 
   def regions_of(self,path):
     # the regions whose cells are in the path, in ascending order
@@ -1585,21 +1714,51 @@ class GrowthPathQueries:
     # Performance: looked at region by region instead of cell by cell
     if len(self._known) >= self.MAX_KNOWN or mask in self._known_set:
       return
-    region_by_bit = self._region_by_bit
-    regions = []
-    rest = mask
-    while rest:
-      R, cells, blocked = region_by_bit[rest & -rest]
-      if cells & ~mask or blocked & mask:
-        return
-      regions.append(R)
-      rest ^= cells
+    regions = self._regions_if_possible(mask)
+    if regions is None:
+      return
     bit = 1 << len(self._known)
     self._known.append(mask)
     self._known_set.add(mask)
     containing = self._containing
     for R in regions:
       containing[R] = containing.get(R,0) | bit
+
+  def _regions_if_possible(self,mask):
+    # the regions of a complete region, or None if it isn't possible (see _remember)
+    region_by_bit = self._region_by_bit
+    regions = []
+    rest = mask
+    while rest:
+      R, cells, blocked = region_by_bit[rest & -rest]
+      if cells & ~mask or blocked & mask:
+        return None
+      regions.append(R)
+      rest ^= cells
+    return regions
+
+  def paths_with(self,reg1,reg2,limit):
+    # Up to `limit` growth paths of reg1 that contain reg2 (0: all of reg1).
+    # Performance: if all of them were known before the puzzle changed, the
+    # ones that are still possible are all there are now, without a search.
+    # (In another order than a search would find them, see paths().)
+    must = self.region_mask.get(reg2,0)
+    key = (reg1,0,must)
+    start_mask = self.region_mask[reg1]
+    entry = self._found.get(key)
+    if entry is None:
+      before = self._complete_before.get((reg1,reg2))
+      if before is not None:
+        entry = self._found[key] = [
+          [mask & ~start_mask for mask in before if self._regions_if_possible(mask) is not None],
+          None,
+        ]
+    found = self.paths(reg1,limit,must=must)
+    if (reg1,reg2) not in self._complete:
+      entry = self._found[key]
+      if entry[1] is None:
+        self._complete[(reg1,reg2)] = [path | start_mask for path in entry[0]]
+    return found
 
   def has_paths(self,reg1,reg2,n):
     # Whether reg1 has at least n growth paths that contain reg2.
@@ -1609,11 +1768,28 @@ class GrowthPathQueries:
     # that aren't in n of them need a search.
     if (self._containing.get(reg1,0) & self._containing.get(reg2,0)).bit_count() >= n:
       return True
-    found = self.paths(reg1,n,must=self.region_mask.get(reg2,0))
+    found = self.paths_with(reg1,reg2,n)
     start_mask = self.region_mask[reg1]
     for path in found:
       self._remember(path | start_mask)
     return len(found) >= n
+
+  def has_paths_avoiding(self,reg_id,cells):
+    # Whether reg_id has a growth path that contains none of the cells
+    # (bitmask, none of them in the region).
+    # Performance: mostly known from the complete regions kept for has_paths
+    touching = 0
+    rest = cells
+    while rest:
+      R,region,_ = self._region_by_bit[rest & -rest]
+      rest &= ~region
+      touching |= self._containing.get(R,0)
+    if self._containing.get(reg_id,0) & ~touching:
+      return True
+    found = self.paths(reg_id,1,avoid=cells)
+    for path in found:
+      self._remember(path | self.region_mask[reg_id])
+    return bool(found)
 
   def paths_if_few(self,reg_id,max_paths):
     # all growth paths of reg_id, or None if there are more than max_paths
@@ -1621,7 +1797,7 @@ class GrowthPathQueries:
     # kept for has_paths contain it)
     if self._containing.get(reg_id,0).bit_count() > max_paths:
       return None
-    found = self.paths(reg_id,max_paths+1)
+    found = self.paths_with(reg_id,0,max_paths+1)
     if len(found) <= max_paths:
       return found
     start_mask = self.region_mask[reg_id]

@@ -3,7 +3,7 @@ import itertools
 import numpy as np
 import builtins
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_within_n_steps
+from src.techniques.helpers import cells_within_n_steps_mask, digit_masks
 from src.crustpuzzle.crustpuzzle import CELL_BIT, cells_to_mask, mask_to_cells
 from itertools import combinations
 
@@ -64,7 +64,7 @@ class NakedDoubles(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -169,7 +169,7 @@ class NakedTriples(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -257,7 +257,7 @@ class SolvedInRegion(Technique):
   only_digits = True
 
   # reads the candidates, the solution and the regions (issue #91)
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -292,7 +292,7 @@ class LockedSets(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -426,8 +426,7 @@ class SeenByAllPlaces(Technique):
     # house). The cells are bitmasks (bit n*i+j, so their order is the order
     # of sorted cells): the cells all places see are one AND per place
     # instead of an intersection of sets.
-    solution = puzzle.solution.tolist()
-    candidates = puzzle.candidates.tolist()
+    places_by_digit, solved_by_digit = digit_masks(puzzle)
     grid = puzzle.region_grid.tolist()
     all_cells = [(i,j) for i in range(n) for j in range(n)]
     house_masks = [cells_to_mask(house) for _,house,_ in houses]
@@ -447,13 +446,7 @@ class SeenByAllPlaces(Technique):
     for d in range(1,n+1):
       # the cells that are d, and the unsolved cells that can still be d
       # (as is_solved and is_candidate)
-      solved_d = 0
-      d_mask = 0
-      for i,j in all_cells:
-        if solution[i][j] == d:
-          solved_d |= CELL_BIT[(i,j)]
-        elif not solution[i][j] > 0 and candidates[i][j][d-1] == 1:
-          d_mask |= CELL_BIT[(i,j)]
+      d_mask, solved_d = places_by_digit[d], solved_by_digit[d]
       for (name, house, reg_id), house_mask in zip(houses, house_masks):
         if house_mask & solved_d:
           continue
@@ -495,7 +488,7 @@ class HiddenSingles(Technique):
   only_digits = True
 
   # reads the regions too: complete regions are houses (issue #91)
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -817,7 +810,10 @@ def jigsaw_fish_state(puzzle, d, by_row):
   # in rows and in columns). They are kept on the puzzle until it changes:
   # every change of the candidates, digits, regions and region candidates
   # counts in these counters, setting the final regions in none.
-  key = (puzzle.n_candidate_changes, puzzle.n_region_changes, tuple(puzzle.final_regions))
+  # (the region candidates are only read once there are final regions: until
+  # then only the cells of the regions matter)
+  region_changes = puzzle.n_region_changes if puzzle.final_regions else puzzle.n_region_cell_changes
+  key = (puzzle.n_candidate_changes, region_changes, tuple(puzzle.final_regions))
   cache = getattr(puzzle, "_jigsaw_cache", None)
   if cache is None or cache[0] != key:
     if cache is not None and cache[0][1:] == key[1:]:
@@ -871,7 +867,9 @@ class JigsawFish(Technique):
   watches = ("n_candidate_changes","n_region_changes")
 
   def _watched_counts(self,puzzle):
-    return super()._watched_counts(puzzle) + (tuple(puzzle.final_regions),)
+    # (as the key in jigsaw_fish_state)
+    region_changes = puzzle.n_region_changes if puzzle.final_regions else puzzle.n_region_cell_changes
+    return (puzzle.n_candidate_changes, region_changes, tuple(puzzle.final_regions))
 
   def check_tech(self,puzzle):
     # (the puzzle only changes right before returning)
@@ -1283,9 +1281,11 @@ def region_is_complete_for_digit(puzzle, reg_id, d):
   region = puzzle.get_region_coords(reg_id)
   if puzzle.is_complete_region(reg_id):
     return True
-  # (the cells 1 to puzzle_size-len(region) steps away, found with one search)
-  reachable = get_cells_within_n_steps(puzzle, reg_id, puzzle.puzzle_size-len(region))
-  return not any(can_be_d(puzzle, cell, d) for cell in reachable - set(region))
+  # (the cells 1 to puzzle_size-len(region) steps away, and the cells that
+  # can_be_d(), as bitmasks)
+  reachable = cells_within_n_steps_mask(puzzle, reg_id, puzzle.puzzle_size-len(region))
+  places, solved = digit_masks(puzzle)
+  return not reachable & (places[d] | solved[d])
 
 
 def strong_link_houses(puzzle, d):
@@ -1295,23 +1295,20 @@ def strong_link_houses(puzzle, d):
   # Regions count once they are complete or pseudo complete for d (see
   # region_is_complete_for_digit), otherwise d could still be in a cell
   # that isn't known to belong to the region yet.
-  houses = [[(i,j) for j in range(n)] for i in range(n)]
-  houses += [[(i,j) for i in range(n)] for j in range(n)]
+  # Performance: a bitmask of cells per house and digit instead of looking at
+  # each cell of each house
+  places, solved = (masks[d] for masks in digit_masks(puzzle))
+  row = (1 << n) - 1
+  column = sum(1 << n*i for i in range(n))
+  houses = [row << n*i for i in range(n)] + [column << j for j in range(n)]
+  found = [house & places for house in houses if not house & solved]
   for reg_id in puzzle.get_regions():
-    region = puzzle.get_region_coords(reg_id)
+    region = cells_to_mask(puzzle.get_region_coords(reg_id))
     # cheap checks first: the reach search is only needed for a possible strong link
-    d_cells = [cell for cell in region if can_be_d(puzzle, cell, d)]
-    if len(d_cells) == 2 and all(puzzle.solution[cell] != d for cell in d_cells):
+    if (region & places).bit_count() == 2 and not region & solved:
       if region_is_complete_for_digit(puzzle, reg_id, d):
-        houses.append(region)
-  pairs = []
-  for house in houses:
-    if any(puzzle.solution[cell] == d for cell in house):
-      continue
-    cells = [cell for cell in house if not puzzle.is_solved(*cell) and puzzle.is_candidate(*cell,d)]
-    if len(cells) == 2:
-      pairs.append(tuple(cells))
-  return pairs
+        found.append(region & places)
+  return [tuple(sorted(mask_to_cells(cells))) for cells in found if cells.bit_count() == 2]
 
 
 def format_chain(chain):
@@ -1523,7 +1520,7 @@ class NakedQuads(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self):
     super().__init__(
@@ -1573,7 +1570,7 @@ class NakedSubsets(Technique):
   only_digits = True
 
   # (issue #91) reads the candidates and the regions only
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self,size,difficulty):
     # size: 5 or more cells (pairs to quads are NakedDoubles, NakedTriples, NakedQuads)
@@ -1637,7 +1634,7 @@ class HiddenSubsets(Technique):
   only_digits = True
 
   # reads the regions too: complete regions are houses, as for hidden singles (issue #91)
-  watches = ("n_candidate_changes","n_region_changes")
+  watches = ("n_candidate_changes","n_region_cell_changes")
 
   def __init__(self,size,difficulty):
     # size: 2 (pairs), 3 (triples) or 4 (quads)
