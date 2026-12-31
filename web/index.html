@@ -130,7 +130,7 @@
       background: var(--surface);
       color: var(--text);
     }
-    .random-controls { display: flex; align-items: center; gap: 8px; }
+    .random-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .random-controls label { margin: 0; font-weight: normal; }
     .link-button { border: none; background: none; padding: 0; color: var(--accent); font-size: 0.85rem; margin-top: 6px; }
     .option { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-weight: normal; cursor: pointer; }
@@ -223,8 +223,25 @@
               <option value="8">8×8</option>
               <option value="9" selected>9×9</option>
             </select>
+            <label for="random-difficulty">Difficulty</label>
+            <select id="random-difficulty">
+              <option value="" selected>any</option>
+              <option value="3">3</option>
+              <option value="5">5</option>
+              <option value="7">7</option>
+              <option value="9">9</option>
+            </select>
             <button id="random" type="button" disabled>Generate</button>
           </div>
+          <label class="option">
+            <input type="checkbox" id="random-unique-regions">
+            Unique regions
+          </label>
+          <p class="hint">
+            The digits are always unique. For unique regions, some borders are given where needed.
+            With a difficulty the regions are always unique, and generating takes longer:
+            for 9×9 with difficulty 7 or 9 it can take several minutes.
+          </p>
         </div>
         
         <div role="tabpanel" id="panel-recent" aria-labelledby="tab-recent" hidden>
@@ -986,10 +1003,29 @@
   });
   
   const randomSizeInput = el("random-size");
+  const randomDifficultyInput = el("random-difficulty");
+  const randomUniqueInput = el("random-unique-regions");
+  // with a difficulty the regions are always unique (see src/generate_puzzle.py),
+  // the choice of the user comes back with "any"
+  let uniqueRegions = false;
+  randomUniqueInput.addEventListener("change", () => { uniqueRegions = randomUniqueInput.checked; });
+  function updateUniqueRegions() {
+    const hasDifficulty = randomDifficultyInput.value !== "";
+    randomUniqueInput.disabled = hasDifficulty;
+    randomUniqueInput.checked = hasDifficulty || uniqueRegions;
+  }
+  randomDifficultyInput.addEventListener("change", updateUniqueRegions);
+  // (some browsers keep the inputs of a reloaded page)
+  uniqueRegions = randomUniqueInput.checked && randomDifficultyInput.value === "";
+  updateUniqueRegions();
+
   randomButton.addEventListener("click", () => {
+    // the options of generate_puzzle() in src/generate_puzzle.py
     const options = {
       puzzle_size: Number(randomSizeInput.value),
+      unique_regions: randomUniqueInput.checked,
     };
+    if (randomDifficultyInput.value) options.difficulty = Number(randomDifficultyInput.value);
     
     afterLoad = null;
     loadedText = null;
