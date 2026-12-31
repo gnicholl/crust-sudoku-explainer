@@ -211,6 +211,10 @@ def extract_crust_clues(digit_grid,region_grid):
     return top, bottom, left, right
 
 
+# shown as the author of the generated puzzles, e.g. in the list of recent puzzles
+AUTHOR = "Gnicholl's random puzzle generator"
+
+
 def generate_puzzle(puzzle_size=9):
   print("Generating a " + str(puzzle_size) + "x" + str(puzzle_size) + " puzzle....",flush=True)
   digits, regions = generate_solved_chaos_grid(size=puzzle_size)
@@ -258,7 +262,7 @@ def generate_puzzle(puzzle_size=9):
   # )
   # return final_puzzle
   print("Unique solution found. Returning generated puzzle.",flush=True)
-  return_string = ""
+  return_string = 'author = "' + AUTHOR + '"\n'
   return_string += "top = " + str(top).replace(" ","") + "\n"
   return_string += "bottom = " + str(bottom).replace(" ","") + "\n"
   return_string += "left = " + str(left).replace(" ","") + "\n"

@@ -130,6 +130,8 @@
       background: var(--surface);
       color: var(--text);
     }
+    .random-controls { display: flex; align-items: center; gap: 8px; }
+    .random-controls label { margin: 0; font-weight: normal; }
     .link-button { border: none; background: none; padding: 0; color: var(--accent); font-size: 0.85rem; margin-top: 6px; }
     .option { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-weight: normal; cursor: pointer; }
     .option input { margin: 0; accent-color: var(--accent); }
@@ -211,8 +213,8 @@
         </div>
         
         <div role="tabpanel" id="panel-random" aria-labelledby="tab-random" hidden>
-          <label class="option">
-            Size
+          <div class="random-controls">
+            <label for="random-size">Size</label>
             <select id="random-size">
               <option value="4">4×4</option>
               <option value="5">5×5</option>
@@ -221,8 +223,8 @@
               <option value="8">8×8</option>
               <option value="9" selected>9×9</option>
             </select>
-          </label>
-          <p class="hint">Used when you click Random puzzle.</p>
+            <button id="random" type="button" disabled>Generate</button>
+          </div>
         </div>
         
         <div role="tabpanel" id="panel-recent" aria-labelledby="tab-recent" hidden>
@@ -285,7 +287,6 @@
         <button id="step-back" disabled title="Take back the last &quot;One step&quot;">Step back</button>
         <button id="stop" disabled>Stop</button>
         <button id="reset" type="button" title="Empty input and start over">Reset</button>
-        <button id="random" type="button" disabled>Random puzzle</button>
       </div>
       <label class="option">
         <input type="checkbox" id="live-grid" checked>
