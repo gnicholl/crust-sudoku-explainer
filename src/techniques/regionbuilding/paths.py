@@ -307,8 +307,8 @@ def blind_spot_sum_invalid(puzzle,hyp_reg):
 
 # The results of the path checks for one puzzle state, by (cells of the
 # region with the path, check).
-# Performance: the path techniques (see PathTechnique) and HeightChecking, each
-# with several difficulties, run on the same
+# Performance: the path and height techniques (see PathTechnique and
+# HeightPathTechnique), each with several difficulties, run on the same
 # puzzle state one after the other, and check many of the same paths again
 # (the higher levels look at the paths of the lower ones too): more than
 # half of all checks were repeats. The results are kept until the state
@@ -356,14 +356,6 @@ def region_fails(puzzle,hyp_mask,check_funcs,results):
     if invalid:
       return True
   return False
-
-
-def valid_paths(puzzle,reg_id,naive_paths,check_funcs):
-  # The paths (bitmasks, see GrowthPathQueries) that pass all the checks. A
-  # path fails a check if the region with the path's cells is invalid.
-  results = path_check_results(puzzle)
-  reg_mask = cells_to_mask(puzzle.get_region_coords(reg_id))
-  return [path for path in naive_paths if not region_fails(puzzle,path | reg_mask,check_funcs,results)]
 
 
 # PATH TECHNIQUES ##############################################################
@@ -537,100 +529,150 @@ class PathsAllFail(PathTechnique):
     )
 
 
-class HeightChecking(Technique):
+# HEIGHT TECHNIQUES ############################################################
+#
+# These used to be one technique, Height Checking, that ran all the checks at
+# once. As for the paths above, there is now one technique per reason.
+# All of them take a spire at its maximum height: the regions of its cells are
+# then one region. If that is impossible, the spire is at least one cell shorter.
+
+def regions_at_max_height(puzzle):
+  # [(side, i, cells, reg_ids)] for each spire whose height isn't known: the
+  # cells (bitmask) of the region it would be in at its maximum height, and
+  # the regions that would be joined in it
+  found = []
+  for side,i in puzzle.spires.keys():
+    if not puzzle.is_known_length(side,i):
+      spire = puzzle.get_side_coords(side,i)[:puzzle.get_max(side,i)]
+      reg_ids = {puzzle.region_grid[cell] for cell in spire}
+      cells = 0
+      for reg_id in reg_ids:
+        cells |= cells_to_mask(puzzle.get_region_coords(reg_id))
+      found.append((side,i,cells,reg_ids))
+  return found
+
+
+def few_paths_at_max_height(puzzle,max_paths):
+  # What has to be possible for each spire at its maximum height:
+  #   [(side, i, [the complete regions (bitmasks) of a region, ...])]
+  # The first region is the spire's own, if it would be complete. The others
+  # are the regions with at most max_paths growth paths then: a path contains
+  # all cells of the spire's region or none of them.
+  # Spires whose region would be too large are left out (HeightOverfillsRegion).
+  # Kept with the results of the path checks, i.e. until the puzzle changes: all
+  # height techniques of one difficulty look at the same paths.
+  results = path_check_results(puzzle)
+  key = ("few_paths_at_max_height",max_paths)
+  if key not in results:
+    queries = puzzle.path_queries()
+    growing = [reg_id for reg_id in puzzle.get_big_regions() if len(puzzle.get_region_coords(reg_id)) < puzzle.puzzle_size]
+    entry = []
+    for side,i,cells,reg_ids in regions_at_max_height(puzzle):
+      if cells.bit_count() > puzzle.puzzle_size:
+        continue
+      options = [[cells]] if cells.bit_count() == puzzle.puzzle_size else []
+      for reg_id in growing:
+        if reg_id not in reg_ids:
+          found = queries.paths_all_or_none(reg_id,max_paths+1,cells)
+          if len(found) <= max_paths:
+            options.append([path | queries.region_mask[reg_id] for path in found])
+      entry.append((side,i,options))
+    results[key] = entry
+  return results[key]
+
+
+class HeightTechnique(Technique):
+  # Lowers the maximum height of the spires for which impossible_heights() finds
+  # that their maximum height is impossible.
   # issue #120: nothing to do once all regions are found
   builds_regions = True
 
-  def __init__(self,difficulty):
-    super().__init__(
-      message="Height Checking: Check if max spire height is invalid",
-      difficulty=difficulty
-    )
-    if self.difficulty==3:
-      self.max_naive_paths = 5
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45]
-    elif self.difficulty==5:
-      self.max_naive_paths = 10
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid]
-    elif self.difficulty==7:
-      self.max_naive_paths = 15
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid,cages_clash_in_line]
-    elif self.difficulty==9:
-      self.max_naive_paths = 50
-      self.check_funcs = [region_causes_isolated_cells,smother_regions,spire_too_tall,cuts_off_subregions,min_sum_exceeds_45,max_sum_lessthan_45,region_missing_digits,region_clears_digit,blind_spot_sum_invalid,cages_clash_in_line]
-    else:
-      raise ValueError("bad!")
-    
-  def apply_path_checks(self,puzzle,coords):
-    
-    for func in self.check_funcs:
-      if func(puzzle,coords):
-        return True
-      
-    return False
-  
-  def get_valid_paths(self,puzzle,reg_id,naive_paths):
-    return valid_paths(puzzle,reg_id,naive_paths,self.check_funcs)
-    
-  def check_tech(self,puzzle):
-    flag = False
-    
-    # (the paths as they are now, also after this changes the puzzle below)
-    queries = puzzle.path_queries()
-    
-    for side,i in puzzle.spires.keys():
-      if not puzzle.is_known_length(side,i):
-        all_regions = set()
-        thecoords = puzzle.get_side_coords(side,i)
-        cur_max = puzzle.get_max(side,i)
-        for cell in thecoords[0:cur_max]:
-          all_regions.add(puzzle.region_grid[cell])
-        head_reg = list(all_regions)[0]
-        
-        coords_in_hyp_reg = set()
-        for reg_id in all_regions:
-          coords_in_hyp_reg = coords_in_hyp_reg | set(puzzle.get_region_coords(reg_id))
-          
-        # if region is too large, obviously invalid
-        if len(coords_in_hyp_reg) > puzzle.puzzle_size:
-          puzzle.set_max(side,i,cur_max-1)
-          self.post_set_max(side,i,cur_max-1)
-          flag = True
-          break
-        
-        # if region has 9 cells, check if that region is valid
-        if len(coords_in_hyp_reg) == puzzle.puzzle_size:
-          if self.apply_path_checks(puzzle,coords_in_hyp_reg):
-            puzzle.set_max(side,i,cur_max-1)
-            self.post_set_max(side,i,cur_max-1)
-            flag = True
-            break
-      
-        # for all other big regions, check if there are any valid paths
-        # ALSO: paths must contain ALL or NONE of the cells in the hypothetical region
-        hyp_reg_mask = cells_to_mask(coords_in_hyp_reg)
-        for reg_id in set(puzzle.get_big_regions()) - all_regions:
-          if len(puzzle.get_region_coords(reg_id)) < puzzle.puzzle_size:
-            naive_paths = queries.paths_all_or_none(reg_id,self.max_naive_paths+1,hyp_reg_mask)
-            if len(naive_paths) <= self.max_naive_paths:
-              all_valid_paths = self.get_valid_paths(
-                puzzle,
-                reg_id,
-                naive_paths
-              )
-              if not all_valid_paths:
-                puzzle.set_max(side,i,cur_max-1)
-                self.post_set_max(side,i,cur_max-1)
-                flag = True
-                break              
-            
-    return flag
- 
-            
+  def impossible_heights(self,puzzle):
+    raise NotImplementedError
 
- 
- 
- 
+  def check_tech(self,puzzle):
+    # (all are found on the grid as it is now, and only then changed)
+    spires = self.impossible_heights(puzzle)
+    for side,i in spires:
+      new_max = puzzle.get_max(side,i) - 1
+      puzzle.set_max(side,i,new_max)
+      self.post_set_max(side,i,new_max)
+    return bool(spires)
+
+
+class HeightOverfillsRegion(HeightTechnique):
+  def __init__(self):
+    super().__init__(
+      message="Height Overfills Region: at its max height, the spire would join regions that are too large together => max height is impossible",
+      difficulty=3
+    )
+
+  def impossible_heights(self,puzzle):
+    return [
+      (side,i)
+      for side,i,cells,_ in regions_at_max_height(puzzle)
+      if cells.bit_count() > puzzle.puzzle_size
+    ]
+
+
+class HeightPathTechnique(HeightTechnique):
+  # With the spire at its maximum height, its region would be complete but
+  # impossible, or another region would have no possible growth path left, for
+  # one reason: the check_funcs of path_tech.
+  # The difficulty depends on the number of paths, see MAX_NAIVE_PATHS.
+  # see the subclasses
+  message_text = None
+  path_tech = None
+  difficulties = (3,5)
+  # whether a region without any path is one of the reasons
+  no_path_fails = False
+
+  def __init__(self,difficulty):
+    if difficulty not in self.difficulties:
+      raise ValueError(type(self).__name__+"(): difficulty is one of "+str(self.difficulties))
+    super().__init__(message=self.message_text+" => max height is impossible",difficulty=difficulty)
+    self.max_naive_paths = MAX_NAIVE_PATHS[difficulty]
+    self.check_funcs = self.path_tech.check_funcs
+
+  def impossible_heights(self,puzzle):
+    results = path_check_results(puzzle)
+    return [
+      (side,i)
+      for side,i,options in few_paths_at_max_height(puzzle,self.max_naive_paths)
+      if any(
+        all(region_fails(puzzle,region,self.check_funcs,results) for region in regions) if regions else self.no_path_fails
+        for regions in options
+      )
+    ]
+
+
+class HeightCutsOffCells(HeightPathTechnique):
+  message_text = "Height Cuts Off Cells: at its max height, the spire would leave a region only ways to grow that cut off a group of cells"
+  path_tech = PathCutsOffCells
+
+
+class HeightSmothersRegion(HeightPathTechnique):
+  message_text = "Height Smothers Region: at its max height, the spire would leave a region that can't be completed any more"
+  path_tech = PathSmothersRegion
+  no_path_fails = True
+
+
+class HeightBreaksClues(HeightPathTechnique):
+  message_text = "Height Breaks Clues: at its max height, the spire would leave a region only ways to grow where another spire is too tall, or the sum of the region is impossible"
+  path_tech = PathBreaksClues
+
+
+class HeightsAllFail(HeightPathTechnique):
+  # The rare rest: several reasons together, or the digits or blind spots of
+  # the region (which didn't occur alone in any example)
+  message_text = "Heights All Fail: at its max height, the spire would leave a region only impossible ways to grow, for different reasons"
+  difficulties = (5,)
+
+  def __init__(self,difficulty):
+    self.path_tech = PathsAllFail(difficulty)
+    super().__init__(difficulty)
+
+
 class AllPathsLead(Technique):
   # issue #120: nothing to do once all regions are found
   builds_regions = True
@@ -977,7 +1019,7 @@ def split_regions(puzzle):
   # Performance: cuts_off_subregions runs for every path that is checked,
   # and only these regions can be cut off, so they are kept until a region
   # changes (every change of a region moves n_region_changes). The puzzle
-  # is compared too and kept referenced, as in valid_paths.
+  # is compared too and kept referenced, as in path_check_results.
   owner,count,result = _split_regions_cache
   if owner is not puzzle or count != puzzle.n_region_changes:
     result = []

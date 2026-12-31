@@ -86,10 +86,13 @@ def build_techniques(puzzle_size=9):
     paths.AllPathsLead(), # 3
     basic.OnePossibleGrowthPath(), # 3
     paths.RegionOutOfReach(), # 3
+    paths.HeightOverfillsRegion(), # 3
     paths.PathCutsOffCells(3), # 3
     paths.PathSmothersRegion(3), # 3
     paths.PathBreaksClues(3), # 3
-    paths.HeightChecking(3), # 3
+    paths.HeightCutsOffCells(3), # 3
+    paths.HeightSmothersRegion(3), # 3
+    paths.HeightBreaksClues(3), # 3
     paths.EnclosedAreas(), # 3
     paths.ClosedPatch(), # 3
     fregs.Seeding1(), # 5
@@ -134,7 +137,10 @@ def build_techniques(puzzle_size=9):
     paths.PathLosesDigit(5), # 5
     paths.PathBreaksBlindSpots(5), # 5
     paths.PathsAllFail(5), # 5
-    paths.HeightChecking(5), # 5
+    paths.HeightCutsOffCells(5), # 5
+    paths.HeightSmothersRegion(5), # 5
+    paths.HeightBreaksClues(5), # 5
+    paths.HeightsAllFail(5), # 5
     paths.EnclosedAreas(5), # 5
     misc.GeometricForcing(difficulty=5,puzzle_size=puzzle_size), #5
     classic.Jellyfish(), # 7
