@@ -791,6 +791,7 @@ class KillerCombosInSpire(Technique):
             flag = True
         
           
+        all_digits = digit_mask(range(1,puzzle.puzzle_size+1))
         # step 2: remove invalid killer combos based on candidates in cells.
         # The spire is one region with the other cells of the regions its
         # cells are in, so these cells need digits outside the combo (issue
@@ -800,14 +801,13 @@ class KillerCombosInSpire(Technique):
         for L in thespire.get_cur_lengths():
           keep_combos = []
           rm_combos = []
-          thecands = [
-            set(puzzle.get_candidate_digits(*thecoords[j]))
-            for j in range(L)
-          ]
+          # Performance: the candidates and combos as bitmasks
+          thecands = [digit_mask(puzzle._candidate_list(*cell)) for cell in thecoords[:L]]
           other_cells = spire_region_cells(puzzle,thecoords[:L]) - set(thecoords[:L])
-          other_cands = [set(puzzle.get_candidate_digits(*cell)) for cell in other_cells]
+          other_cands = [digit_mask(puzzle._candidate_list(*cell)) for cell in other_cells]
           for combo in thespire.killer_combos[L]:
-            if is_valid_combo(combo,thecands) and digits_fit_distinct([digs - combo for digs in other_cands]):
+            combo_mask = digit_mask(combo)
+            if masks_fit_combo(combo_mask,thecands) and masks_fit_combo(all_digits & ~combo_mask,other_cands):
               keep_combos.append(combo)
             else:
               rm_combos.append(combo)
@@ -817,29 +817,18 @@ class KillerCombosInSpire(Technique):
             flag = True
               
         # step 3: remove invalid candidates
+        combo_masks = [(L,[digit_mask(combo) for combo in thespire.killer_combos[L]]) for L in thespire.get_cur_lengths()]
         for k in range(puzzle.get_min(side,i)):
+          # (read again for each cell: the cells before it can have lost digits)
+          cell_masks = [digit_mask(puzzle._candidate_list(*cell)) for cell in thecoords]
+          others = [(cell_masks[:k] + cell_masks[k+1:L],masks) for L,masks in combo_masks]
           for d in puzzle.get_candidate_digits(*thecoords[k]):
-            digit_is_possible = False
-                
-            for L in thespire.get_cur_lengths():
-              remaining_cands = [
-                set(puzzle.get_candidate_digits(*thecoords[j])) - {d}
-                for j in range(L)
-                if j != k
-              ]
-              for combo in thespire.killer_combos[L]:
-                if d in combo:
-                  remaining_combo = [
-                    digit
-                    for digit in combo
-                    if digit != d
-                  ]
-                  if is_valid_combo(remaining_combo,remaining_cands):
-                    digit_is_possible = True
-                    break
-                
-              if digit_is_possible:
-                break
+            bit = 1 << d
+            digit_is_possible = any(
+              mask & bit and masks_fit_combo(mask ^ bit,remaining_cands)
+              for remaining_cands,masks in others
+              for mask in masks
+            )
                   
             if not digit_is_possible:
               puzzle.unset_candidate(*thecoords[k],d)
@@ -1616,6 +1605,8 @@ class KillerCombosInBetweenSpires(Technique):
         remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
         cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
         
+        cand_masks = {cell: digit_mask(digits) for cell,digits in cands.items()}
+        
         # the sandwich and its killer combos for each possible pair of heights
         # (as the spires can't reach each other, every sandwich contains sure_cells)
         sandwiches = []
@@ -1640,8 +1631,8 @@ class KillerCombosInBetweenSpires(Technique):
         possible1 = set()
         possible2 = set()
         for L1,L2,in_between_cells,all_combos in pairs:
-          cell_cands = [cands[cell] for cell in in_between_cells]
-          if L1 + L2 > n or any(is_valid_combo(combo,cell_cands) for combo in all_combos):
+          cell_masks = [cand_masks[cell] for cell in in_between_cells]
+          if L1 + L2 > n or any(masks_fit_combo(digit_mask(combo),cell_masks) for combo in all_combos):
             possible1.add(L1)
             possible2.add(L2)
         # (no possible pair at all: a contradiction, left to the other techniques)
@@ -1681,7 +1672,7 @@ class KillerCombosInBetweenSpires(Technique):
           # Performance: the candidates of each sandwich's cells as bitmasks,
           # made once instead of once per cell, digit and combo (see digit_fits)
           sandwich_masks = [
-            ({cell: digit_mask(cands[cell]) for cell in in_between_cells},all_combos)
+            ({cell: cand_masks[cell] for cell in in_between_cells},all_combos)
             for in_between_cells,all_combos in sandwiches
           ]
           for cell in sure_cells:
@@ -1714,12 +1705,11 @@ class KillerCombosInBetweenSpires(Technique):
   @staticmethod
   def digit_fits(d,cell,in_between_cells,all_combos,cands):
     # can cell be d, with the other cells of the sandwich taking the rest of one of its combos?
-    other_cands = [cands[other] for other in in_between_cells if other != cell]
-    return any(
-      is_valid_combo(combo - {d},other_cands)
-      for combo in all_combos
-      if d in combo
-    )
+    combos = [combo for combo in all_combos if d in combo]
+    if not combos:
+      return False
+    other_masks = [digit_mask(cands[other]) for other in in_between_cells if other != cell]
+    return any(masks_fit_combo(digit_mask(combo) & ~(1 << d),other_masks) for combo in combos)
 
 
 
@@ -2023,6 +2013,9 @@ class RegionEntersSandwich(Technique):
             remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
             cands = {cell: set(puzzle.get_candidate_digits(*cell)) for cell in line}
 
+            # Performance: the candidates also as bitmasks
+            cand_masks = {cell: digit_mask(digits) for cell,digits in cands.items()}
+
             # the sandwich and its killer combos for each possible pair of heights
             sandwiches = []
             for L1 in spire_lengths(this_spire):
@@ -2031,7 +2024,7 @@ class RegionEntersSandwich(Technique):
                 allowed_digits = set().union(*(cands[cell] for cell in cells))
                 combos = [
                   combo for combo in killer_combos2(len(cells),remain_sum,allowed_digits)
-                  if is_valid_combo(combo,[cands[cell] for cell in cells])
+                  if masks_fit_combo(digit_mask(combo),[cand_masks[cell] for cell in cells])
                 ]
                 sandwiches.append((L1,L2,cells,combos))
 
@@ -2061,14 +2054,20 @@ class RegionEntersSandwich(Technique):
                 reg_id,1,must=cells_to_mask(spire_cells),avoid=cells_to_mask(next_cells)
               ):
                 joins = True
+            # the cells it can take, with the candidates of the others
+            taken_cells = [
+              (cands[cell] & free_digits,[cand_masks[other] for other in cells if other != cell])
+              for cell in reachable if cell in cells
+            ]
             for combo in combos:
               fits = joins
-              for cell in reachable:
-                if cell not in cells:
-                  continue
-                others = [cands[other] for other in cells if other != cell]
-                for d in combo & cands[cell] & free_digits:
-                  if is_valid_combo(combo - {d},others):
+              combo_mask = digit_mask(combo)
+              for digits,others in taken_cells:
+                for d in combo & digits:
+                  if fits and d in taken_digits:
+                    # (nothing new)
+                    continue
+                  if masks_fit_combo(combo_mask & ~(1 << d),others):
                     taken_digits.add(d)
                     fits = True
               if fits:

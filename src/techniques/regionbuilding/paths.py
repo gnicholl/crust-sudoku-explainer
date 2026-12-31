@@ -3,7 +3,7 @@ import numpy as np
 from collections import deque
 from operator import itemgetter
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import PuzzleContradiction, cells_to_mask, mask_to_cells, ALL_CELLS, CELL_BIT, SIDE_COORDS
+from src.crustpuzzle.crustpuzzle import PuzzleContradiction, cells_to_mask, mask_to_cells, ALL_CELLS, CELL_BIT
 from src.techniques.regionbuilding.basic import grow_through
 from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments, reach_shift_masks, spread_mask, candidate_tables
 

@@ -1,8 +1,8 @@
 
 import numpy as np
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, reach_layer_masks
-from src.crustpuzzle.crustpuzzle import mask_to_cells, ALL_CELLS
+from src.techniques.helpers import get_cells_n_steps_away, cells_within_n_steps_mask, get_disconnected_groups, reach_layer_masks, candidate_tables
+from src.crustpuzzle.crustpuzzle import cells_to_mask, mask_to_cells, ALL_CELLS
 
 ### HELPERS ####################################################################
 
@@ -370,9 +370,9 @@ class OnlyDigitInReach(Technique):
     
   def check_tech(self,puzzle):
     n = puzzle.puzzle_size
-    # Performance: the candidates are read once as a list (reading single
-    # entries of the numpy array is slow); nothing changes before returning
-    cand = puzzle.candidates.tolist()
+    # Performance: the places of the digits are read as bitmasks; nothing
+    # changes before returning
+    places = candidate_tables(puzzle)[0]
     
     for reg_id in puzzle.get_regions():
       # a complete region has all digits and can't grow (issue #120)
@@ -380,27 +380,17 @@ class OnlyDigitInReach(Technique):
         continue
       
       # determine if any digits missing from region
-      cur_digs = set()
-      for r,c in puzzle.get_region_coords(reg_id):
-        cur_digs.update(d+1 for d,is_cand in enumerate(cand[r][c]) if is_cand)
-        if len(cur_digs)==n:
-          break
+      coords = puzzle.get_region_coords(reg_id)
+      reg_mask = cells_to_mask(coords)
+      missing_digs = [d for d in range(1,n+1) if not places[d] & reg_mask]
       
-      if len(cur_digs)<n:
-        
-        missing_digs = set(range(1,n+1)) - cur_digs
-        cur_len = len(puzzle.get_region_coords(reg_id))
-        reachable_cells = get_cells_within_n_steps(puzzle,reg_id,n-cur_len)
+      if missing_digs:
+        reachable_cells = cells_within_n_steps_mask(puzzle,reg_id,n-len(coords))
         for d in missing_digs:
-          # (only whether there is exactly one such cell matters: stop at two)
-          cells_with_d = []
-          for cell in reachable_cells:
-            if cand[cell[0]][cell[1]][d-1]:
-              cells_with_d.append(cell)
-              if len(cells_with_d) > 1:
-                break
-          if len(cells_with_d)==1:
-            new_cell = list(cells_with_d)[0]
+          # (only whether there is exactly one such cell matters)
+          cells_with_d = places[d] & reachable_cells
+          if cells_with_d.bit_count()==1:
+            new_cell = divmod(cells_with_d.bit_length() - 1,n)
             if puzzle.region_grid[new_cell]==0:
               puzzle.add_to_region(reg_id, new_cell)
               self.post_add_to_region(reg_id, new_cell)
