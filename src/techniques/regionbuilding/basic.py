@@ -574,8 +574,9 @@ class OnePossibleGrowthPath(Technique):
     queries = puzzle.path_queries()
     for reg_id in puzzle.get_regions():
       if len(puzzle.get_region_coords(reg_id)) < puzzle.puzzle_size:
-        paths = queries.paths(reg_id,2)
-        if len(paths) == 1:
+        # (None: more than one)
+        paths = queries.paths_if_few(reg_id,1)
+        if paths:
           for cell in mask_to_cells(paths[0]):
             if puzzle.region_grid[cell]==0:
               puzzle.add_to_region(reg_id,cell)

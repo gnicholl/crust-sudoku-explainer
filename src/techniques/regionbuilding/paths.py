@@ -419,7 +419,7 @@ def regions_with_few_paths(puzzle,max_paths):
       for reg2 in puzzle.get_regions():
         if reg2 > reg1 and reg2 not in disconnected:
           if not queries.has_paths(reg1,reg2,max_paths+1):
-            pairs.append((reg1,reg2,queries.paths(reg1,max_paths+1,must=queries.region_mask.get(reg2,0))))
+            pairs.append((reg1,reg2,queries.paths_with(reg1,reg2,max_paths+1)))
     entry = queries.few_paths[max_paths] = (single,pairs)
   return entry
 
