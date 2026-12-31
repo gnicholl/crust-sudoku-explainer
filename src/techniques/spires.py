@@ -2569,6 +2569,96 @@ class BlindSpotMax(Technique):
 
 
 
+# Performance: with more ways than this to pick the digits of a side's spires,
+# nearly anything is still possible
+MAX_COMBO_PICKS = 3000
+
+def digits_left_by_spires(puzzle,spire_ids,lengths={}):
+  # The spires (of one side, headed in the same region) take the digits of one
+  # killer combo each, without a common digit. Returns every set of digits (as
+  # a bitmask) that this can leave for the region's other cells, None if there
+  # are too many. lengths: the heights known from a complete region
+  left_over = {digit_mask(range(1,puzzle.puzzle_size+1))}
+  for key in spire_ids:
+    puzzle.update_spire(*key)
+    spire = puzzle.spires[key]
+    combos = [
+      digit_mask(combo)
+      for L in spire.get_cur_lengths() if L == lengths.get(key,L)
+      for combo in spire.killer_combos[L]
+    ]
+    left_over = {digits & ~combo for digits in left_over for combo in combos if combo & digits == combo}
+    if len(left_over) > MAX_COMBO_PICKS:
+      return None
+  return left_over
+
+
+class OffSpireCells(Technique):
+  # issue #120: nothing to do once all regions are found
+  builds_regions = True
+
+  watches = ("n_candidate_changes","n_region_changes","n_spire_changes")
+
+  def __init__(self):
+    super().__init__(
+      message="Off-Spire Cells: a region can't take cells outside one side's spires that don't fit the digits these spires leave",
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    # Issue #145: the cells of a region outside one side's spires hold exactly
+    # the digits that these spires leave. Another region whose cells (beyond
+    # the maximum heights of the spires) can't have digits of that kind,
+    # together with the off-spire cells the region already has, is another
+    # region.
+    # E.g. Mozzarella Crust 05 (5x5): the 8 at the bottom of C2 is 3+5 (R4-5C2),
+    # so the other cells of its region (R3C3, R4C3 and one more) are 1, 2 and
+    # 4. R2C3 is 3 or 5, so it can't be that one.
+    n = puzzle.puzzle_size
+    for reg_id in puzzle.get_regions():
+      coords = puzzle.get_region_coords(reg_id)
+      if len(coords) >= n:
+        continue
+      others = None
+      for side in ["top","bottom","left","right"]:
+        spire_ids = puzzle.get_region_spire_ids(reg_id,side)
+        if not spire_ids:
+          continue
+        left_over = digits_left_by_spires(puzzle,spire_ids)
+        if left_over is None:
+          continue
+        # (cells up to the maximum height can be in the spire)
+        in_spires = set()
+        for key in spire_ids:
+          in_spires.update(puzzle.side_coords(*key)[:puzzle.get_max(*key)])
+        off_spire = [cell for cell in coords if cell not in in_spires]
+
+        if others is None:
+          # the regions that could still join
+          disconnected = puzzle.get_disconnected_regions(reg_id)
+          others = {int(puzzle.region_grid[cell]) for cell in get_cells_within_n_steps(puzzle,reg_id,n-len(coords))}
+          others = sorted(others - {0,reg_id} - set(disconnected))
+
+        flag = False
+        for other in others:
+          joining = [cell for cell in puzzle.get_region_coords(other) if cell not in in_spires]
+          if not joining:
+            continue
+          cands = [digit_mask(puzzle.get_candidate_digits(*cell)) for cell in off_spire + joining]
+          if not any(masks_fit_combo(digits,cands) for digits in left_over):
+            puzzle.disconnect_regions(reg_id,other)
+            self.post_disconnect_regions(reg_id,other)
+            flag = True
+        if flag:
+          # issue #120: the side's clues and the off-spire cells the region has
+          for key in spire_ids:
+            mark_spire_clue(self,puzzle,*key)
+          if off_spire:
+            self.mark_cage(off_spire)
+          return True
+    return False
+
+
 class CalculatedClue(Technique):
   # only candidates, digits, killer combos and the spire's own cells: skipped
   # once all digits are solved
@@ -2577,8 +2667,6 @@ class CalculatedClue(Technique):
   watches = ("n_candidate_changes","n_region_changes","n_spire_changes")
 
   # Performance: spires that could still be nearly anything are left out
-  # (most ways to pick combos for the side's clues, most options of a spire)
-  MAX_COMBO_PICKS = 3000
   MAX_OPTIONS = 400
 
   def __init__(self):
@@ -2628,20 +2716,11 @@ class CalculatedClue(Technique):
 
     # the digits that the side's clues can leave for the rest of the region,
     # and the region's cells that are in none of these spires
-    all_digits = digit_mask(range(1,n+1))
-    left_over = {all_digits}
+    left_over = digits_left_by_spires(puzzle,spire_ids,lengths)
+    if left_over is None:
+      return None
     outside = set(coords)
     for key in spire_ids:
-      puzzle.update_spire(*key)
-      spire = puzzle.spires[key]
-      combos = [
-        digit_mask(combo)
-        for L in spire.get_cur_lengths() if L == lengths.get(key,L)
-        for combo in spire.killer_combos[L]
-      ]
-      left_over = {digits & ~combo for digits in left_over for combo in combos if combo & digits == combo}
-      if len(left_over) > self.MAX_COMBO_PICKS:
-        return None
       outside -= set(puzzle.side_coords(*key)[:lengths.get(key,puzzle.get_max(*key))])
 
     line = puzzle.side_coords(side,i)

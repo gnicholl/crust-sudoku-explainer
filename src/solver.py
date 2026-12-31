@@ -124,6 +124,7 @@ def build_techniques(puzzle_size=9):
     spires.SpireOverlapSums(5), # 5
     spires.SpireOverlapMinSums(), # 5
     spires.BlindSpotMax(), # 5
+    spires.OffSpireCells(), # 5
     spires.ThirdRegionInLine(), # 5
     spires.KillerLockedDigitsByHeight(), # 5
     spires.KillerComboCombos(5), # 5
