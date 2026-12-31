@@ -335,7 +335,14 @@ class CrustPuzzle:
     n_removed = len(self.disregions) - len(kept)
     if n_removed:
       self.disregions[:] = kept
-      self._disregion_index = None
+      # Performance: the empty regions are taken out of the index instead of
+      # building it again (the other regions stay in their order)
+      index = self._disregion_index
+      if index is not None and self._disregion_index_owner is self.disregions:
+        for R in empty:
+          for S in index.pop(R,()):
+            if S not in empty:
+              index[S].remove(R)
       self.n_region_changes += n_removed
             
   # change counter of the spires (issue #94): every change of a spire's
@@ -844,9 +851,10 @@ class CrustPuzzle:
         
   def _disregion_index_for(self):
     # Performance: get_disconnected_regions() is called very often, and
-    # searching all pairs each time is slow. The index is rebuilt after
-    # disregions changed (or was replaced, e.g. in quick_copy()), and lists the
-    # regions in the same order as the pairs.
+    # searching all pairs each time is slow. The index is kept up to date
+    # by disconnect_regions() and cleanup_disregions(), the only places
+    # disregions changes, and built again if disregions was replaced. It
+    # lists the regions in the same order as the pairs.
     if self._disregion_index is None or self._disregion_index_owner is not self.disregions:
       index = {}
       for pair in self.disregions:
