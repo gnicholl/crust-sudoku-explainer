@@ -184,7 +184,75 @@ class KropkiWhiteDot(Technique):
           flag = True          
           
     return flag
+  
+class KropkiBlackDot(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
 
+  def __init__(self,ratio=2):
+    super().__init__(
+      message="Kropki Black Dot (diff = " + str(ratio) + "): Basic Deduction",
+      difficulty=1
+    ) 
+    self.ratio = 2
+    
+  def possible_pairs(self,d,n):
+    r = self.ratio
+    res = set()
+    if 1 <= d*r <= n:
+      res.add(d*r)
+    if d % r == 0:
+      if 1 <= (d // r) <= n:
+        res.add(d // r)
+    return res
+    
+  def check_tech(self,puzzle):
+    flag = False
+    r = self.ratio
+    n = puzzle.puzzle_size
+    for cell1,cell2 in puzzle.two_cell_constraints['*']:
+      cands1 = set(puzzle.get_candidate_digits(*cell1))
+      cands2 = set(puzzle.get_candidate_digits(*cell2))
+      for d in cands1:
+        if not (self.possible_pairs(d,n) & cands2):
+          puzzle.unset_candidate(*cell1,d)
+          self.post_unset_candidate(*cell1,d)
+          flag = True
+      for d in cands2:
+        if not (self.possible_pairs(d,n) & cands1):
+          puzzle.unset_candidate(*cell2,d)
+          self.post_unset_candidate(*cell2,d)
+          flag = True          
+          
+    return flag
+
+class TwoCellSum(Technique):
+  # only candidates, digits and killer combos: skipped once all digits are solved
+  only_digits = True
+
+  def __init__(self):
+    super().__init__(
+      message="Two-Cell Sum: Basic Deduction",
+      difficulty=1
+    )  
+    
+  def check_tech(self,puzzle):
+    flag = False
+    for cell1,cell2,target in puzzle.two_cell_constraints['+']:
+      cands1 = puzzle.get_candidate_digits(*cell1)
+      cands2 = puzzle.get_candidate_digits(*cell2)
+      for d in cands1:
+        if ((target-d) not in cands2) or ((target-d)==d):
+          puzzle.unset_candidate(*cell1,d)
+          self.post_unset_candidate(*cell1,d)
+          flag = True
+      for d in cands2:
+        if ((target-d) not in cands1) or ((target-d)==d):
+          puzzle.unset_candidate(*cell2,d)
+          self.post_unset_candidate(*cell2,d)
+          flag = True          
+          
+    return flag
 
 ################################################################################
 

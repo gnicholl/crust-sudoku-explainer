@@ -4,30 +4,31 @@ icon: lucide/rocket
 
 # Introduction
 
-You can run the solver directly in your browser: [open the solver](../index.html).
+Crust Sudoku Explainer (CSE) is python software for solving Chaos Crust variant sudoku puzzles.
+Much like its namesake Sudoku Explainer, it solves puzzles in a "simulated human"
+way. That is, on each iteration it starts from the simplest techniques and works its
+way up systematically until it finds a deduction. It also rates the difficulty of a puzzle based on the difficulty
+of the hardest technique it needed to use in its solve. Finally, it allows you to generate
+random crust puzzles that are guaranteed to have a unique solution.
 
-Currently, this is not yet a proper python package.
-To use the solver, download `crust_solver.py` and
+The easiest way to use the solver is [in your browser!](../index.html).
+
+If you want to experiment with the solver in python, download `crust_solver.py` and
 everything in the `src` folder into the same place on your computer.
 You can also download the `examples` folder for example puzzles.
-
 `crust_solver.py` is the main python script which will walk you through
 how to load a puzzle from a txt file and then run the solver.
-You need Python 3.10 or newer. The only packages you should need to have installed are
-`numpy` and `matplotlib`. There is a while loop which will
-keep attempting techniques until the puzzle is solved.
-Or, you can use the `do_a_run()` function to solve one step at a time
-and plot the progress on each step.
+You need Python 3.10 or newer. Required packages are
+`numpy`, `matplotlib`, and `python-sat`.
 
-This is a very rough and messy work in progress by someone who is not a professional
-coder. Advice and feedback is very much appreciated. You can find me as cyboogie
-on the SudokuCoach discord.
+This is a work in progress. Advice and feedback very much appreciated!
 
 
 ## Puzzle format
 
-A puzzle is a few lines of text, the same in the browser and in the txt files
-of the `examples` folder:
+A puzzle is defined with lines of text following a specific format.
+Below is an example, and many more examples are available in the browser app
+or in the `examples` folder.
 
 ```
 title="Inside Crust"
@@ -43,6 +44,17 @@ given_borders=[
    # ... (6 more edges in the full puzzle)
 ]
 ```
+
+The only required parameters are:
+
+- `top`, `bottom`, `left`, `right`: the crust clues outside the grid.
+    - The size of the puzzle (4x4 to 9x9 grid) is defined by the number of clues per side.
+      e.g. `top=[4,5,6,7]` implies a 4x4 puzzle.
+    - Missing clues are specified with `0`s; e.g. `top=[4,5,0,7]`.
+    - For the top and bottom sides, clues are specified from left to right.
+    - For the left and right sides clues are specified from top to bottom.
+
+Additional puzzle features which can be specified:
 
 - `top`, `bottom`, `left`, `right`: the clues outside the grid, from left to right
   (top/bottom) or from top to bottom (left/right), 0 = no clue. The number of clues
@@ -62,6 +74,8 @@ given_borders=[
     - `'>'`: the digit in cell1 is greater than the digit in cell2
     - `'<'`: the digit in cell1 is less than the digit in cell2
     - `'o'`: a white Kropki dot, the digits differ by 1
+    - `'*'`: a black kropki dot, the digits have a ratio of 2
+    - roman numeral between `'III'` and `'XVII'`: cells sum up to the given value
 
   E.g. `two_cell=[['>',(1,1),(0,1)], ['o',(4,4),(4,5)]]`: the 2nd cell of the 2nd row
   is greater than the cell above it, the 5th and 6th cell of the 5th row differ by 1.
@@ -70,17 +84,6 @@ given_borders=[
 
 Everything after a `#` is ignored, e.g. to comment out a line.
 
-
-## What does this solver do?
-
-This solver attempts to solve chaos crust variant sudokus (see Bread Crusts 1 by
-Pruz on SudokuCoach for the very first version of this puzzle and its rules).
-There is already a solver created by SudokuCoach user Vica which is very
-fast and works in your web browser. The purpose of my solver
-is not to be "better" at solving but rather to better mimic human logic,
-similar to classic sudoku solvers like sudoku explainer (SE) or SudokuCoach's solver.
-As such, I hope this solver can also act as a "standardized" method
-of rating crust sudoku difficulty.
 
 ## A note on rating difficulty
 
@@ -93,14 +96,13 @@ allowed to assign on SudokuCoach. This is roughly how I've assigned them:
 * 5 = sneakier logic, more complicated region building and killer combos
 * 7 = much more difficult region building and killer combos
 * 9 = trial and error, or region building/killer combo methods so difficult they would essentially require trial and error in practice
+* 11 = all other techniques exhausted, and used brute force to solve
 
-Feedback and opinions very much appreciated here. Perceived difficulty will vary a lot from person
-to person. What I've found is that the solver tends to assign lower scores than setters
-have historically chosen for their puzzles. I think this is because their ratings incorporate
-the overall tediousness or length of the puzzle. E.g. my solver might assign
-a score of 3 to a puzzle that the author has called a 7 because the puzzle
-involves a huge number of killer combination checking, even though each killer combo
-individually might be "straightforward".
+Feedback and opinions very much appreciated here, as perceived difficulty will
+vary a lot from person to person. Additionally, you may find a puzzle easier
+than what the difficulty states because you used a logical deduction
+unknown to the solver. In that case, letting us know can help us improve
+the solver :)
 
 
 ## Techniques
@@ -112,17 +114,12 @@ The techniques currently implemented in this solver broadly can be categorized a
 * region building (basic)
 * region building (growth paths)
 * miscellaneous (mostly trial and error-type methods)
+* brute force: uses constraint programming SAT (CP-SAT) solver written with the `python-sat` package as a fallback
 
 Each of these is described in more detail on each page in the side navigation.
-The current set of techniques
-is able to solve all of Raumplaner's and Vica's chaos crust puzzles on SudokuCoach
-(only two of these, Raumplaner 22 and Vica 26, requiring trial and error methods to crack).
-However, I am certainly still missing a LOT of techniques both classic and crust-specific.
-Immense gratitude for anyone willing to compare their personal solve to that of
-my solver and offer feedback on simpler solutions / missing techniques.
 
 ## Contributors
 
 Thanks to everyone who has helped improve this solver:
 
-* [MoxxiManagarm](https://github.com/MoxxiManagarm): browser version of the solver, website structure, code cleanup
+* [MoxxiManagarm](https://github.com/MoxxiManagarm): browser version of the solver, website structure, additional techniques, improved speed performance

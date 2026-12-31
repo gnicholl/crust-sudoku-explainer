@@ -115,6 +115,26 @@ def mask_to_cells(mask):
     mask ^= lowest
   return cells
 
+ROMAN_TO_INT = {
+  "III": 3,
+  "IV": 4,
+  "V": 5,
+  "VI": 6,
+  "VII": 7,
+  "VIII": 8,
+  "IX": 9,
+  "X": 10,
+  "XI": 11,
+  "XII": 12,
+  "XIII": 13,
+  "XIV": 14,
+  "XV": 15,
+  "XVI": 16,
+  "XVII": 17,
+}
+INT_TO_ROMAN = {v: k for k, v in ROMAN_TO_INT.items()}
+  
+
 ################################################################################
 
 class PuzzleContradiction(Exception):
@@ -127,7 +147,16 @@ class PuzzleContradiction(Exception):
 # CrustPuzzle class ############################################################
 
 class CrustPuzzle:
-  def __init__(self,top=None,bottom=None,left=None,right=None,givens=None,puzzle_size=9,given_borders=[],standard_boxes=False,two_cell=[],max_last_resorts=100):
+  def __init__(
+    self,
+    top=None,bottom=None,left=None,right=None,
+    givens=None,
+    puzzle_size=9,
+    given_borders=[],
+    standard_boxes=False,
+    two_cell=[],
+    max_last_resorts=100
+  ):
     
     # size of the puzzle
     self.puzzle_size = puzzle_size
@@ -298,15 +327,30 @@ class CrustPuzzle:
     self.two_cell_constraints = {}
     self.two_cell_constraints['>'] = []
     self.two_cell_constraints['o'] = []
+    self.two_cell_constraints['*'] = []
+    self.two_cell_constraints['+'] = []
     for item in two_cell:
+      item[0] = item[0].strip()
+      
       if item[0]=='>':
         self.two_cell_constraints['>'].append([item[1],item[2]])
+        
       elif item[0]=='<':
         self.two_cell_constraints['>'].append([item[2],item[1]])
+        
       elif item[0] in ['o','O','0']:
         self.two_cell_constraints['o'].append([item[1],item[2]])
+        
+      elif item[0] in ['*','.']:
+        self.two_cell_constraints['*'].append([item[1],item[2]])
+        
+      elif item[0].upper() in ROMAN_TO_INT.keys():
+        if ROMAN_TO_INT[item[0].upper()] > (2*puzzle_size - 1):
+          raise ValueError("two-cell sum for a " + str(puzzle_size) + "x" + str(puzzle_size) + " puzzle must be <= " + str(2*puzzle_size - 1))
+        self.two_cell_constraints['+'].append([item[1],item[2],ROMAN_TO_INT[item[0].upper()]])
+        
       else:
-        raise ValueError("two-cell constraints must be one of '>','<','o'")
+        raise ValueError("two-cell constraints must be one of '>','<','o','*', or roman numeral between 'III' and 'XVII'")
           
   def min_cells(self,clue):
     if clue==0:
@@ -1564,11 +1608,22 @@ class CrustPuzzle:
       fig.axes.text(
         (pair[0][1]+pair[1][1])/2 + x_adj, 
         (pair[0][0]+pair[1][0])/2 + y_adj,
-        '>', ha="center", va="center", color="black", fontsize=13,
+        '>',
+        ha="center", va="center", color="black", fontsize=13,
         rotation=rotation,
         rotation_mode='anchor',
         zorder=3
       )
+      
+    # draw roman numeral for two-cell sum
+    for cell1,cell2,val in self.two_cell_constraints['+']:
+      fig.axes.text(
+        (cell1[1]+cell2[1])/2, 
+        (cell1[0]+cell2[0])/2,
+        INT_TO_ROMAN[val],
+        ha="center", va="center", color="black", fontsize=11,
+        zorder=3
+      )    
       
     # draw white circles for kropki dots
     for pair in self.two_cell_constraints['o']:
@@ -1579,6 +1634,16 @@ class CrustPuzzle:
         edgecolors="black",
         zorder=3
       )
+      
+    # draw black circles for ratio dots
+    for pair in self.two_cell_constraints['*']:
+      fig.axes.scatter(
+        (pair[0][1]+pair[1][1])/2,
+        (pair[0][0]+pair[1][0])/2,
+        facecolors="black",
+        edgecolors="black",
+        zorder=3
+      )    
     
     if show:
       plt.show()

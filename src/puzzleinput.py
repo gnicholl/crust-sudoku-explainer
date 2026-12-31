@@ -23,9 +23,17 @@ NO_AUTHOR = "unknown author"
 # allowed two-cell constraints
 # - '>','<': greater/lesser than
 # - 'o','O','0': kropki white dot (cells differ by 1)
-#   - small o would be the documented symbol, O and 0 just to protect probable typos
-#   - note: saving '.' and '*' for future black dot
-SUPPORTED_TWOCELL = ('<','>','o','O','0')
+#   - small o is the documented symbol, O and 0 just to protect probable typos
+# - '*','.': kropki black dot (cells ratio is 2)
+#   - '*' is documented symbol, '.' is to protect typos
+ROMAN_NUMS = {
+  "III","IV","V","VI","VII","VIII","IX","X",
+  "XI","XII","XIII","XIV","XV","XVI","XVII"
+}
+SUPPORTED_TWOCELL = {'<','>','o','O','0','.','*'}
+for s in ROMAN_NUMS:
+  SUPPORTED_TWOCELL.add(s)
+  SUPPORTED_TWOCELL.add(s.lower())
 
 # issue #137: given_borders=1 stands for the boxes of a classic sudoku:
 # (rows, columns) of one box for each size that has them
@@ -145,7 +153,7 @@ def parse_puzzle_text(text):
   values["given_borders"] = given_borders
   
   two_cell = values.get("two_cell",[])
-  two_cell_error = "'two_cell' must be a list of lists; each sublist is [op,cell1,cell2] where op is one of '<','>','o'; each cell is (i,j)"
+  two_cell_error = "'two_cell' must be a list of lists; each sublist is [op,cell1,cell2] where op is one of '<','>','o','*', or roman numeral; each cell is (i,j)"
   if not isinstance(two_cell,list):
     raise ValueError(two_cell_error)
   for item in two_cell:
@@ -159,8 +167,8 @@ def parse_puzzle_text(text):
       for d in cell:
         if (not isinstance(d,int)) or (not 0 <= d < size):
           raise ValueError(two_cell_error)
-      if abs(item[1][0] - item[2][0]) + abs(item[1][1] - item[2][1]) != 1:
-        raise ValueError("two_cell: the cells in a two-cell constraint must be adjacent")
+    if abs(item[1][0] - item[2][0]) + abs(item[1][1] - item[2][1]) != 1:
+      raise ValueError("two_cell: the cells in a two-cell constraint must be adjacent")
   values["two_cell"] = two_cell
 
   return values, metadata
@@ -179,8 +187,10 @@ def puzzle_tags(values):
   ops = {item[0] for item in values["two_cell"]}
   if ops & {"<", ">"}:
     tags.append("gt")
-  if ops & {"o", "O", "0"}:
+  if ops & {"o", "O", "0", '.', '*'}:
     tags.append("kropki")
+  if ops & ROMAN_NUMS:
+    tags.append("XV")
   return tags
 
 

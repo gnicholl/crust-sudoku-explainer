@@ -264,10 +264,12 @@
             </tr>
             <tr>
               <th scope="row"><code>two_cell</code></th>
-              <td>optional: <code class="inline">[op, cell, cell]</code> with op <code class="inline">'&gt;'</code>
-                or <code class="inline">'&lt;'</code> (the first cell is greater or less) or
-                <code class="inline">'o'</code> (white Kropki dot, the digits differ by 1)
-                <code>[['&gt;',(1,1),(0,1)], …]</code></td>
+              <td>optional: <code class="inline">[op, cell1, cell2]</code> where op is one of:
+                <code class="inline">'&gt;'</code> or <code class="inline">'&lt;'</code> (cell1 is greater/less than cell2); 
+                <code class="inline">'o'</code> (white Kropki dot; cell1-cell2=1 or cell2-cell1=1);
+                <code class="inline">'*'</code> (black Kropki dot; cell1/cell2=2 or cell2/cell1=2);
+                roman numeral between <code class="inline">'III'</code> and <code class="inline">'XVII'</code> (two-cell sum).
+                E.g. <code>[['&gt;',(1,1),(0,1)], ['X',(3,5),(3,6)], …]</code></td>
             </tr>
             <tr>
               <th scope="row"><code>title</code>, <code>author</code>, <code>id</code></th>
