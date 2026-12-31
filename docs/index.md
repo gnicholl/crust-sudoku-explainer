@@ -60,7 +60,10 @@ Additional puzzle features which can be specified:
   (top/bottom) or from top to bottom (left/right), 0 = no clue. The number of clues
   per side is the size of the puzzle (4 to 9).
 - `givens` (optional): the given digits, one per cell, row by row, 0 = empty,
-  e.g. `givens="000900000..."` with 81 digits for a 9×9 puzzle.
+  e.g. `givens="000900000..."` with 81 digits for a 9×9 puzzle. Or a list with only
+  the given cells, each written as `[cell, digit]` with the cell as (row, column) like
+  in `given_borders`: `givens=[[(0,3),9], [(4,4),1]]` is a 9 in the 4th cell of the
+  1st row and a 1 in the middle of the grid.
 - `given_borders` (optional): region edges that are given in the puzzle. Each
   entry is a pair of neighbouring cells with a region edge between them, written as
   (row, column) and counted from 0 at the top left. `[(1,4), (1,5)]` is the edge

@@ -73,7 +73,8 @@ def parse_puzzle_text(text):
   #   bottom=[4,1,12,8,5,9,2,20,30]
   #   left=[14,5,9,5,7,8,6,5,8]
   #   right=[20,17,15,13,19,3,9,5,7]
-  # optionally also givens="000...0" (n*n digits, row by row, 0 = empty),
+  # optionally also givens="000...0" (n*n digits, row by row, 0 = empty)
+  # or givens=[[cell,digit],...] (cells written as in given_borders),
   # given_borders=[[(0,2),(0,3)], ...] (pairs of neighbouring cells with a
   # region edge between them, (row, column) counted from 0 at the top left)
   # or given_borders=1 for the boxes of a classic sudoku (3x3 in a 9x9 puzzle),
@@ -136,8 +137,11 @@ def parse_puzzle_text(text):
     values.setdefault(side, [0] * size)
 
   givens = values.get("givens", "0" * size * size)
+  if isinstance(givens, list):
+    givens = givens_string(givens, size)
   if not (isinstance(givens, str) and len(givens) == size * size and givens.isdigit()):
-    raise ValueError("'givens' must be a string of " + str(size * size) + " digits (0 = empty cell)")
+    raise ValueError("'givens' must be a string of " + str(size * size) + " digits (0 = empty cell)"
+                     + " or a list of [cell,digit], e.g. [[(0,2),5],[(4,6),1]]")
   values["givens"] = givens
   
   values["puzzle_size"] = size
@@ -197,6 +201,28 @@ def parse_puzzle_text(text):
   values["two_cell"] = two_cell
 
   return values, metadata
+
+
+def givens_string(givens, size):
+  # issue #88: givens as a list of [cell,digit], e.g. [[(0,2),5],[(4,6),1]],
+  # turned into the string of size*size digits
+  digits = ["0"] * (size * size)
+  seen = set()
+  for item in givens:
+    if not (isinstance(item, list) and len(item) == 2
+            and isinstance(item[0], tuple) and len(item[0]) == 2
+            and all(type(x) is int for x in (*item[0], item[1]))):
+      raise ValueError("givens: expected [cell,digit], e.g. [(0,2),5], not " + str(item))
+    cell, digit = item
+    if not all(0 <= x < size for x in cell):
+      raise ValueError("givens: row and column must be between 0 and " + str(size-1) + ", not " + str(cell))
+    if not 0 <= digit <= size:
+      raise ValueError("givens: the digit must be between 1 and " + str(size) + " (0 = empty cell), not " + str(item))
+    if cell in seen:
+      raise ValueError("givens: cell " + str(cell) + " is given twice")
+    seen.add(cell)
+    digits[size * cell[0] + cell[1]] = str(digit)
+  return "".join(digits)
 
 
 def puzzle_tags(values):
