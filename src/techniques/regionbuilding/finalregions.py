@@ -105,8 +105,9 @@ class Seeding1(Technique):
     disconnected = get_disconnected_region_sets(puzzle)
     for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, n-1-n_complete, disconnected):
       for cell in onecell_regs:
+        # (no region in the combination: the others are all complete)
+        flag = True
         for reg_id in reg_combo:
-          flag = True
           if cell not in disconnected.get(reg_id,()):
             flag = False
             break
@@ -148,8 +149,9 @@ class Seeding2(Technique):
         for cell2 in onecell_regs:
           if cell2>cell1:
             if cell1 in disconnected.get(cell2,()):
+              # (no region in the combination: the others are all complete)
+              flag = True
               for reg_id in reg_combo:
-                flag = True
                 if cell1 not in disconnected.get(reg_id,()):
                   flag = False
                   break
