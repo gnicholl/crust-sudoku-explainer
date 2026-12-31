@@ -109,6 +109,39 @@ def reach_layer_masks(puzzle,reg_id,n):
   return layers
 
 
+def cells_within_n_steps_mask(puzzle,reg_id,n):
+  # get_cells_within_n_steps() as a bitmask, also kept until the regions or
+  # connections change
+  cache = puzzle.__dict__.get("_reach_mask_cache")
+  if cache is None or cache[0] != puzzle.n_region_changes:
+    cache = puzzle._reach_mask_cache = (puzzle.n_region_changes,{})
+  mask = cache[1].get((reg_id,n))
+  if mask is None:
+    mask = 0
+    for layer in reach_layer_masks(puzzle,reg_id,n):
+      mask |= layer
+    cache[1][(reg_id,n)] = mask
+  return mask
+
+
+def digit_masks(puzzle):
+  # (places, solved): for each digit d the unsolved cells where it is a
+  # candidate and the cells solved as d, as bitmasks (index d, 0 is unused).
+  # Read with numpy in one go and kept until a candidate or digit changes.
+  cache = puzzle.__dict__.get("_digit_masks_cache")
+  if cache is None or cache[0] != puzzle.n_candidate_changes:
+    n = puzzle.puzzle_size
+    solution = puzzle.solution.reshape(-1)
+    is_place = (puzzle.candidates.reshape(n*n,n) == 1) & (solution <= 0)[:,None]
+    is_solved = solution[:,None] == np.arange(1,n+1)
+    masks = []
+    for table in (is_place,is_solved):
+      rows = np.packbits(table.T,axis=1,bitorder="little")
+      masks.append([0] + [int.from_bytes(row.tobytes(),"little") for row in rows])
+    cache = puzzle._digit_masks_cache = (puzzle.n_candidate_changes,masks)
+  return cache[1]
+
+
 def get_cells_n_steps_away(puzzle,reg_id,n,blockcells=()):
   # cells exactly n steps away from region reg_id, walking through cells
   # that could still join the region (and not through blockcells)
