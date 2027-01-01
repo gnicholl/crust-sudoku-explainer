@@ -9,7 +9,8 @@ Much like its namesake Sudoku Explainer, it solves puzzles in a "simulated human
 way. That is, on each iteration it starts from the simplest techniques and works its
 way up systematically until it finds a deduction. It also rates the difficulty of a puzzle based on the difficulty
 of the hardest technique it needed to use in its solve. Finally, it allows you to generate
-random crust puzzles that are guaranteed to have a unique solution.
+random crust puzzles that are guaranteed to have a unique solution
+(see [Random puzzles](#random-puzzles)).
 
 The easiest way to use the solver is [in your browser!](../index.html).
 
@@ -88,6 +89,25 @@ Additional puzzle features which can be specified:
   `id` is the puzzle's code on SudokuCoach.
 
 Everything after a `#` is ignored, e.g. to comment out a line.
+
+
+## Random puzzles
+
+The tab "Random" [in the browser](../index.html) makes puzzles of the sizes 4×4 to 9×9.
+The digits are always unique. There are two options:
+
+- **Unique regions**: random borders are given (`given_borders`) until the regions are
+  unique as well. Without it, some borders can stay open even though all digits are known.
+- **Difficulty**: the rating the puzzle should have, i.e. the difficulty of the hardest
+  technique the solver needs. The generator starts with all clues. Where the solver gets
+  stuck without harder techniques, it gives a digit (or a border), and while the puzzle is
+  too easy, it removes clues and givens. The regions are always unique then.
+  Sometimes no puzzle with the difficulty is found, mostly in the small sizes. You then get the hardest
+  one that was found. The first line of the puzzle tells its difficulty. For 9×9 with
+  difficulty 7 or 9 this can take several minutes in the browser.
+
+In python: `generate_puzzle(puzzle_size=9, unique_regions=True, difficulty=5)` in
+`src/generate_puzzle.py` returns the text of the puzzle.
 
 
 ## A note on rating difficulty

@@ -535,6 +535,52 @@ def add_givens_until_unique(
     return givens
 
 
+def add_borders_until_unique(
+    solution: list[list[int]],
+    regions: list[list[int]],
+    top_clues: list[int | None],
+    bottom_clues: list[int | None],
+    left_clues: list[int | None],
+    right_clues: list[int | None],
+    choose=random.choice,
+) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """
+    Finds given borders that make the regions of a puzzle with this solution unique
+    (issue #173). The digits have to be unique already (see add_givens_until_unique).
+
+    As long as the digits allow other regions, one of the borders of the solution that
+    the other regions don't have becomes a given (picked with choose). There always is
+    one: regions with all of these borders, and as large, are the same regions.
+
+    Returns the given borders as pairs of neighbouring cells.
+    """
+    N = len(solution)
+    built = _build_cnf_model(solution, top_clues, bottom_clues, left_clues, right_clues)
+    if built is None:
+        raise ValueError("the clues don't allow any solution")
+    clauses, _, extract_solution, _, build_border_blocking = built
+
+    edges = [
+        ((r, c), (nr, nc))
+        for r in range(N) for c in range(N) for nr, nc in ((r + 1, c), (r, c + 1))
+        if nr < N and nc < N
+    ]
+    # "not these regions": one literal per edge (in this order), that says the edge is
+    # a border where the solution has none, or the other way round
+    differs = build_border_blocking(regions)
+    borders = []
+    with Solver(name="cadical153", bootstrap_with=clauses + [differs]) as solver:
+        while solver.solve():
+            _, other = extract_solution(set(solver.get_model()))
+            k = choose([
+                k for k, ((r, c), (nr, nc)) in enumerate(edges)
+                if regions[r][c] != regions[nr][nc] and other[r][c] == other[nr][nc]
+            ])
+            borders.append(edges[k])
+            solver.add_clause([-differs[k]])
+    return borders
+
+
 def check_uniqueness(
     givens: list[list[int]],
     top_clues: list[int | None],

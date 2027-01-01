@@ -1,5 +1,7 @@
 import random
-from src.satsolver import add_givens_until_unique
+from src.crustpuzzle.crustpuzzle import CrustPuzzle, PuzzleContradiction
+from src.satsolver import add_borders_until_unique, add_givens_until_unique, check_uniqueness
+from src.solver import build_techniques, difficulty_rating, is_solved, solve
 
 def get_neighbors(r, c, size):
     for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
@@ -215,21 +217,221 @@ def extract_crust_clues(digit_grid,region_grid):
 AUTHOR = "Gnicholl's random puzzle generator"
 
 
-def generate_puzzle(puzzle_size=9):
+# TARGET DIFFICULTY (issue #173) ################################################
+#
+# The difficulty of a puzzle is the solver's rating: the hardest technique it needs.
+# The solver is run with the techniques up to the target only:
+#   - it gets stuck: the puzzle is too hard, so a digit (or a border) is given where
+#     it is stuck
+#   - it solves the puzzle with easier techniques: the puzzle is too easy, so clues and
+#     givens are removed, as long as it doesn't get stuck
+# A puzzle counts as solved when all regions are found too. Otherwise the solver goes on
+# with harder and harder techniques to find borders that aren't unique, which changes the
+# rating. So with a target difficulty the regions are always unique, too.
+
+# the ratings of the techniques (see build_techniques) without 1: the techniques of
+# difficulty 1 don't find all regions of most grids, even if every border is given
+DIFFICULTIES = (3, 5, 7, 9)
+
+# solved grids that are tried for a target difficulty before the closest puzzle is taken
+MAX_GRIDS = 10
+
+
+class PuzzleDraft:
+  # a puzzle that is being made: its solution, and what is given of it
+  def __init__(self, digits, regions):
+    self.size = len(digits)
+    self.digits = digits
+    self.regions = regions
+    # (side, i) -> clue
+    self.clues = {
+      (side, i): clue
+      for side, clues in zip(("top", "bottom", "left", "right"), extract_crust_clues(digits, regions))
+      for i, clue in enumerate(clues)
+    }
+    self.givens = set()  # cells
+    self.borders = set() # pairs of neighbouring cells
+
+  def side(self, side):
+    # the clues of a side, 0 = no clue
+    return [self.clues.get((side, i), 0) for i in range(self.size)]
+
+  def given_digits(self):
+    return [
+      [self.digits[r][c] if (r, c) in self.givens else 0 for c in range(self.size)]
+      for r in range(self.size)
+    ]
+
+  def given_string(self):
+    return "".join(str(digit) for row in self.given_digits() for digit in row)
+
+  def puzzle(self):
+    return CrustPuzzle(
+      top=self.side("top"), bottom=self.side("bottom"), left=self.side("left"), right=self.side("right"),
+      givens=self.given_string(), puzzle_size=self.size, given_borders=sorted(self.borders),
+    )
+
+  def is_unique(self):
+    # whether the digits and the regions are unique (SAT solver)
+    clues = [[clue or None for clue in self.side(side)] for side in ("top", "bottom", "left", "right")]
+    result = check_uniqueness(self.given_digits(), *clues, disjoint_cells=sorted(self.borders))
+    return result["digits_unique"] and result["borders_unique"]
+
+  def text(self):
+    lines = ['author = "' + AUTHOR + '"']
+    for side in ("top", "bottom", "left", "right"):
+      lines.append(side + " = " + str(self.side(side)).replace(" ", ""))
+    lines.append('givens = "' + self.given_string() + '"')
+    if self.borders:
+      lines.append("given_borders = " + str([list(pair) for pair in sorted(self.borders)]).replace(" ", ""))
+    return "\n".join(lines)
+
+
+def is_finished(puzzle):
+  return is_solved(puzzle) and puzzle.all_regions_complete()
+
+
+def rate(draft, target):
+  # runs the solver with the techniques up to the target
+  # returns (the puzzle where it stops, the techniques it used)
+  puzzle = draft.puzzle()
+  techniques = [tech for tech in build_techniques(draft.size) if tech.difficulty <= target]
+  solve(puzzle, techniques, verbose=False, brute_force=False)
+  return puzzle, techniques
+
+
+def make_solvable(draft, target):
+  # Gives digits, and borders once all digits are known, where the solver is stuck, until
+  # the techniques up to the target solve the puzzle. Returns the rating.
+  puzzle, techniques = rate(draft, target)
+  while not is_finished(puzzle):
+    while not is_finished(puzzle):
+      give_where_stuck(draft, puzzle)
+      # (goes on from here, instead of solving everything again)
+      solve(puzzle, techniques, verbose=False, brute_force=False)
+    # with the new givens from the start the solver can take another way
+    puzzle, techniques = rate(draft, target)
+  return difficulty_rating(techniques)
+
+
+def give_where_stuck(draft, puzzle):
+  # gives a digit (or a border) that the solver doesn't know, also in the puzzle it works on
+  n = draft.size
+  unsolved = [(r, c) for r in range(n) for c in range(n) if not puzzle.is_solved(r, c)]
+  if unsolved:
+    r, c = random.choice(unsolved)
+    draft.givens.add((r, c))
+    puzzle.solve_digit(r, c, draft.digits[r][c])
+    return
+  unknown = [
+    ((r, c), (nr, nc))
+    for r in range(n) for c in range(n) for nr, nc in ((r + 1, c), (r, c + 1))
+    if nr < n and nc < n and puzzle.possible_connection(r, c, nr, nc)
+    and draft.regions[r][c] != draft.regions[nr][nc]
+  ]
+  if not unknown:
+    raise PuzzleContradiction("all borders are known, but not all regions")
+  cell1, cell2 = random.choice(unknown)
+  draft.borders.add((cell1, cell2))
+  puzzle.disconnect_regions(puzzle.region_grid[cell1], puzzle.region_grid[cell2])
+
+
+def make_harder(draft, target, rating):
+  # Removes clues and givens in random order, until the puzzle needs a technique of the
+  # target difficulty. What the solver can't do without stays. Returns the rating.
+  parts = [("clues", key) for key in draft.clues]
+  parts += [("givens", cell) for cell in sorted(draft.givens)]
+  parts += [("borders", pair) for pair in sorted(draft.borders)]
+  random.shuffle(parts)
+  # several at once at first: most puzzles can do without a few of their clues
+  n_parts = 4
+  while parts and rating < target:
+    group = parts[:n_parts]
+    before = draft.clues.copy(), draft.givens.copy(), draft.borders.copy()
+    for kind, key in group:
+      if kind == "clues":
+        del draft.clues[key]
+      else:
+        getattr(draft, kind).remove(key)
+    new_rating = rating_if_solvable(draft, target)
+    if new_rating is not None:
+      rating = new_rating
+      parts = parts[n_parts:]
+      continue
+    draft.clues, draft.givens, draft.borders = before
+    if n_parts == 1:
+      parts = parts[1:]
+    else:
+      n_parts //= 2
+  return rating
+
+
+def rating_if_solvable(draft, target):
+  # the rating, or None if the techniques up to the target don't solve the puzzle
+  if target == DIFFICULTIES[-1]:
+    # the hardest techniques try a lot of assumptions, which takes long, above all if the
+    # puzzle isn't unique: they only run if the others get stuck on a unique puzzle
+    puzzle, techniques = rate(draft, DIFFICULTIES[-2])
+    if is_finished(puzzle):
+      return difficulty_rating(techniques)
+    if not draft.is_unique():
+      return None
+  puzzle, techniques = rate(draft, target)
+  return difficulty_rating(techniques) if is_finished(puzzle) else None
+
+
+def draft_with_difficulty(puzzle_size, target):
+  # a puzzle with the target difficulty, or the closest one of MAX_GRIDS grids
+  # returns (draft, rating)
+  best = None
+  for k in range(MAX_GRIDS):
+    print("Grid " + str(k+1) + ": looking for clues for difficulty " + str(target) + "...", flush=True)
+    draft = PuzzleDraft(*generate_solved_chaos_grid(size=puzzle_size))
+    try:
+      # (the solver gets this far without the hardest techniques, which are slow)
+      rating = make_solvable(draft, min(target, DIFFICULTIES[-2]))
+      rating = make_harder(draft, target, rating)
+    except PuzzleContradiction as e:
+      # (would be a mistake of a technique: the puzzle has a solution)
+      print("The solver found a contradiction, trying another grid: " + str(e), flush=True)
+      continue
+    print("Difficulty " + str(rating) + " reached.", flush=True)
+    if best is None or rating > best[1]:
+      best = (draft, rating)
+    if rating == target:
+      break
+  return best
+
+
+def generate_puzzle(puzzle_size=9, unique_regions=False, difficulty=None):
+  # unique_regions: give borders where needed, so that the regions are unique too
+  #   (the digits always are)
+  # difficulty: the rating the puzzle should have (one of DIFFICULTIES), None = any
+  #   (with a difficulty the regions are always unique, see above)
+  if difficulty is not None and difficulty not in DIFFICULTIES:
+    raise ValueError("the difficulty must be one of " + str(DIFFICULTIES) + ", not " + str(difficulty))
   print("Generating a " + str(puzzle_size) + "x" + str(puzzle_size) + " puzzle....",flush=True)
-  digits, regions = generate_solved_chaos_grid(size=puzzle_size)
-  top, bottom, left, right = extract_crust_clues(digits,regions)
+
+  if difficulty is not None:
+    found = draft_with_difficulty(puzzle_size, difficulty)
+    if found is None:
+      raise ValueError("no puzzle found, please try again")
+    draft, rating = found
+    comment = "# difficulty " + str(rating)
+    if rating != difficulty:
+      comment += " (no puzzle with difficulty " + str(difficulty) + " found)"
+    print("Returning generated puzzle: " + comment[2:] + ".",flush=True)
+    return comment + "\n" + draft.text()
+
+  draft = PuzzleDraft(*generate_solved_chaos_grid(size=puzzle_size))
+  clues = [draft.side(side) for side in ("top", "bottom", "left", "right")]
   print("Looking for givens that make the digits unique...",flush=True)
   # checked with the SAT solver only: whether the digits are unique doesn't depend on
   # the techniques, and they take many times longer where they get stuck
-  given_digits = add_givens_until_unique(digits, top, bottom, left, right)
-  given_str = "".join(str(cell) for row in given_digits for cell in row)
+  given_digits = add_givens_until_unique(draft.digits, *clues)
+  draft.givens = {(r, c) for r, row in enumerate(given_digits) for c, digit in enumerate(row) if digit}
+  if unique_regions:
+    print("Looking for borders that make the regions unique...",flush=True)
+    draft.borders = set(add_borders_until_unique(draft.digits, draft.regions, *clues))
   print("Unique solution found. Returning generated puzzle.",flush=True)
-  return_string = 'author = "' + AUTHOR + '"\n'
-  return_string += "top = " + str(top).replace(" ","") + "\n"
-  return_string += "bottom = " + str(bottom).replace(" ","") + "\n"
-  return_string += "left = " + str(left).replace(" ","") + "\n"
-  return_string += "right = " + str(right).replace(" ","") + "\n"
-  return_string += "givens = " + '"' + given_str + '"'
-  
-  return return_string
+  return draft.text()
