@@ -556,6 +556,14 @@ class CrustPuzzle:
         "spire " + str((side,i)) + " would need at least " + str(new)
         + " cells but has at most " + str(self.get_max(side,i))
       )
+    # Issue #174: a technique that finds the exact height (e.g. HeightKnown2:
+    # there is a border after the spire's first cells) can find a smaller one
+    # than the spire needs. In a trial & error copy the assumption is wrong then.
+    if new < self.get_min(side,i):
+      raise PuzzleContradiction(
+        "spire " + str((side,i)) + " would end after " + str(new)
+        + " cells but needs at least " + str(self.get_min(side,i))
+      )
     if side=="bottom":
       self.bottom_min[i] = new
     if side=="top":
