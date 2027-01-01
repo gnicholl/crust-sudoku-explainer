@@ -73,8 +73,10 @@ Additional puzzle features which can be specified:
   as `[op, cell1, cell2]` with the cells as (row, column) like in `given_borders`:
     - `'>'`: the digit in cell1 is greater than the digit in cell2
     - `'<'`: the digit in cell1 is less than the digit in cell2
-    - `'o'`: a white Kropki dot, the digits differ by 1
-    - `'*'`: a black kropki dot, the digits have a ratio of 2
+    - `'o'`: a white Kropki dot, the digits differ by 1. With a digit they differ by that much,
+      e.g. `'o3'` for a difference of 3
+    - `'*'`: a black kropki dot, the digits have a ratio of 2. With a digit it's that ratio,
+      e.g. `'*3'` for a ratio of 3 (1 and 3, 2 and 6, 3 and 9)
     - roman numeral between `'III'` and `'XVII'`: cells sum up to the given value
 
   E.g. `two_cell=[['>',(1,1),(0,1)], ['o',(4,4),(4,5)]]`: the 2nd cell of the 2nd row

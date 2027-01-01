@@ -266,8 +266,8 @@
               <th scope="row"><code>two_cell</code></th>
               <td>optional: <code class="inline">[op, cell1, cell2]</code> where op is one of:
                 <code class="inline">'&gt;'</code> or <code class="inline">'&lt;'</code> (cell1 is greater/less than cell2); 
-                <code class="inline">'o'</code> (white Kropki dot; cell1-cell2=1 or cell2-cell1=1);
-                <code class="inline">'*'</code> (black Kropki dot; cell1/cell2=2 or cell2/cell1=2);
+                <code class="inline">'o'</code> (white Kropki dot; the digits differ by 1, or by 3 with <code class="inline">'o3'</code>);
+                <code class="inline">'*'</code> (black Kropki dot; the digits have a ratio of 2, or of 3 with <code class="inline">'*3'</code>);
                 roman numeral between <code class="inline">'III'</code> and <code class="inline">'XVII'</code> (two-cell sum).
                 E.g. <code>[['&gt;',(1,1),(0,1)], ['X',(3,5),(3,6)], …]</code></td>
             </tr>

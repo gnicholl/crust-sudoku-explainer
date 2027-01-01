@@ -159,17 +159,15 @@ class KropkiWhiteDot(Technique):
   # only candidates, digits and killer combos: skipped once all digits are solved
   only_digits = True
 
-  def __init__(self,difference=1):
+  def __init__(self):
     super().__init__(
-      message="Kropki White Dot (diff = " + str(difference) + "): Basic Deduction",
+      message="Kropki White Dot (difference): Basic Deduction",
       difficulty=1
     ) 
-    self.difference = 1
     
   def check_tech(self,puzzle):
     flag = False
-    i = self.difference
-    for cell1,cell2 in puzzle.two_cell_constraints['o']:
+    for cell1,cell2,i in puzzle.two_cell_constraints['o']:
       cands1 = set(puzzle.get_candidate_digits(*cell1))
       cands2 = set(puzzle.get_candidate_digits(*cell2))
       for d in cands1:
@@ -189,15 +187,13 @@ class KropkiBlackDot(Technique):
   # only candidates, digits and killer combos: skipped once all digits are solved
   only_digits = True
 
-  def __init__(self,ratio=2):
+  def __init__(self):
     super().__init__(
-      message="Kropki Black Dot (diff = " + str(ratio) + "): Basic Deduction",
+      message="Kropki Black Dot (ratio): Basic Deduction",
       difficulty=1
     ) 
-    self.ratio = 2
     
-  def possible_pairs(self,d,n):
-    r = self.ratio
+  def possible_pairs(self,d,n,r):
     res = set()
     if 1 <= d*r <= n:
       res.add(d*r)
@@ -208,18 +204,17 @@ class KropkiBlackDot(Technique):
     
   def check_tech(self,puzzle):
     flag = False
-    r = self.ratio
     n = puzzle.puzzle_size
-    for cell1,cell2 in puzzle.two_cell_constraints['*']:
+    for cell1,cell2,r in puzzle.two_cell_constraints['*']:
       cands1 = set(puzzle.get_candidate_digits(*cell1))
       cands2 = set(puzzle.get_candidate_digits(*cell2))
       for d in cands1:
-        if not (self.possible_pairs(d,n) & cands2):
+        if not (self.possible_pairs(d,n,r) & cands2):
           puzzle.unset_candidate(*cell1,d)
           self.post_unset_candidate(*cell1,d)
           flag = True
       for d in cands2:
-        if not (self.possible_pairs(d,n) & cands1):
+        if not (self.possible_pairs(d,n,r) & cands1):
           puzzle.unset_candidate(*cell2,d)
           self.post_unset_candidate(*cell2,d)
           flag = True          
@@ -281,6 +276,8 @@ def gen_techniques():
     classic.HiddenSingles(), # 1
     GreaterLesser(), # 1
     KropkiWhiteDot(), # 1
+    KropkiBlackDot(), # 1
+    TwoCellSum(), # 1
     classic.SolvedInRegion(), # 1
     spires.StartingSpires(), # 1
     spires.SmallClues(), # 1
@@ -412,6 +409,8 @@ def trial_techs():
     classic.HiddenSingles(), # 1
     GreaterLesser(), # 1
     KropkiWhiteDot(), # 1
+    KropkiBlackDot(), # 1
+    TwoCellSum(), # 1
     classic.SolvedInRegion(), # 1
     spires.StartingSpires(), # 1
     spires.SmallClues(), # 1
@@ -1007,6 +1006,8 @@ class BruteForce(OneTimeTechnique):
       candidate_digits = candidate_digits,
       greater_than = copy.deepcopy(puzzle.two_cell_constraints['>']),
       kropki_white = copy.deepcopy(puzzle.two_cell_constraints['o']),
+      kropki_black = copy.deepcopy(puzzle.two_cell_constraints['*']),
+      two_cell_sums = copy.deepcopy(puzzle.two_cell_constraints['+']),
       max_region_solutions = 100
     )
     
