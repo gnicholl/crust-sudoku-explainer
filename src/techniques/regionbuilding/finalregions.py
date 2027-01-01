@@ -7,11 +7,7 @@ from src.techniques.headclasses import *
 def get_disconnected_region_sets(puzzle):
   # region id -> set of the regions it is disconnected from
   # (the same as puzzle.get_disconnected_regions(), for all regions at once)
-  disconnected = {}
-  for pair in puzzle.disregions:
-    for R in pair:
-      disconnected.setdefault(R,set()).update(pair - {R})
-  return disconnected
+  return {R: set(others) for R,others in puzzle._disregion_index_for().items()}
 
 
 def mutually_disconnected_combos(regs,k,disconnected):
@@ -145,23 +141,19 @@ class Seeding2(Technique):
     
     disconnected = get_disconnected_region_sets(puzzle)
     for reg_combo in mutually_disconnected_combos(big_regs - complete_regs, n-2-n_complete, disconnected):
-      for cell1 in onecell_regs:
-        for cell2 in onecell_regs:
-          if cell2>cell1:
-            if cell1 in disconnected.get(cell2,()):
-              # (no region in the combination: the others are all complete)
-              flag = True
-              for reg_id in reg_combo:
-                if cell1 not in disconnected.get(reg_id,()):
-                  flag = False
-                  break
-                if cell2 not in disconnected.get(reg_id,()):
-                  flag = False
-                  break
-              if flag:
-                self.message = "Seeding: " + str(n-2) + " regions + 2 cells make up " + str(n) + " disconnected regions"
-                puzzle.set_final_regions(list(complete_regs) + list(reg_combo) + [cell1,cell2])
-                return True
+      # Performance: the cells disconnected from the whole combination first,
+      # there are only a few
+      # (no region in the combination: the others are all complete)
+      cells = [
+        cell for cell in onecell_regs
+        if all(cell in disconnected.get(reg_id,()) for reg_id in reg_combo)
+      ]
+      for cell1 in cells:
+        for cell2 in cells:
+          if cell2>cell1 and cell1 in disconnected.get(cell2,()):
+            self.message = "Seeding: " + str(n-2) + " regions + 2 cells make up " + str(n) + " disconnected regions"
+            puzzle.set_final_regions(list(complete_regs) + list(reg_combo) + [cell1,cell2])
+            return True
             
     return False
 ################################################################################  
@@ -184,9 +176,11 @@ class OnlyPossibleRegionConnection(Technique):
     if not puzzle.final_regions:
       return False
     
+    final_regions = set(puzzle.final_regions)
+    disconnected = puzzle._disregion_index_for()
     for reg in puzzle.get_regions():
-      if reg not in puzzle.final_regions:
-        possible_regs = set(puzzle.final_regions) - set(puzzle.get_disconnected_regions(reg))
+      if reg not in final_regions:
+        possible_regs = final_regions.difference(disconnected.get(reg,()))
         if len(possible_regs)==1:
           puzzle.combine_regions([list(possible_regs)[0], reg])
           self.post_combine_regions(list(possible_regs)[0], reg)
@@ -209,20 +203,25 @@ class OnlyPossibleRegionForCell(Technique):
   
     flag = False
     n = puzzle.puzzle_size
+    # Performance: the number of possible regions of all cells at once,
+    # counted again after every change below
+    n_possible = puzzle.region_candidates.sum(axis=2).tolist()
     for i in range(n):
       for j in range(n):
-        if sum(puzzle.region_candidates[i,j])==1:
+        if n_possible[i][j]==1:
           idx = np.where(puzzle.region_candidates[i,j])[0][0]
           reg_id = puzzle.final_regions[idx]
           
           if puzzle.region_grid[i,j]==0:
             puzzle.add_to_region(reg_id,(i,j))
             self.post_add_to_region(reg_id,(i,j))
+            n_possible = puzzle.region_candidates.sum(axis=2).tolist()
             flag = True
             
           elif puzzle.region_grid[i,j] not in puzzle.final_regions:
             puzzle.combine_regions([reg_id, puzzle.region_grid[i,j]])
             self.post_combine_regions(reg_id, puzzle.region_grid[i,j])
+            n_possible = puzzle.region_candidates.sum(axis=2).tolist()
             flag = True
     
     return flag       

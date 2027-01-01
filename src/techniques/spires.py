@@ -1169,15 +1169,9 @@ class KillerComboCombos(Technique):
                   killers1 = spire1.get_all_combos()
                   killers2 = spire2.get_all_combos()
                   n_changes = len(self.last_changes)
-                  combined_combos = set()
-                  uncombined_combos_1 = set()
-                  uncombined_combos_2 = set()
-                  for combo1 in killers1:
-                    for combo2 in killers2:
-                      if combo1.isdisjoint(combo2):
-                        combined_combos.add(frozenset(combo1.union(combo2)))
-                        uncombined_combos_1.add(frozenset(combo1))
-                        uncombined_combos_2.add(frozenset(combo2))
+                  combined_combos,uncombined_combos_1,uncombined_combos_2 = combos_side_by_side(
+                    tuple(map(frozenset,killers1)),tuple(map(frozenset,killers2))
+                  )
                   
                   # see if we can remove some combos
                   if len(uncombined_combos_1) < spire1.get_n_combos():
@@ -1535,6 +1529,45 @@ def killer_combos2(cage_size, target_sum, allowed_digits):
       if sum(comb) == target_sum
   ]    
 
+@functools.lru_cache(maxsize=1 << 14)
+def sandwich_pairs(line_masks,lengths1,lengths2,remain_sum):
+  # The sandwiches of a line (line_masks: the candidates of its cells as
+  # bitmasks) between two spires of these possible heights:
+  #   ((L1, L2, the killer combos of the sandwich), ...) for each pair of heights
+  #   the heights of both spires that are in a pair whose sandwich can hold a
+  #   combo (or whose spires would overlap)
+  # Performance: the trial & error copies ask for the same lines again and again
+  n = len(line_masks)
+  pairs = []
+  possible1,possible2 = set(),set()
+  for L1 in lengths1:
+    for L2 in lengths2:
+      cell_masks = line_masks[L1:n-L2]
+      allowed = functools.reduce(int.__or__,cell_masks,0)
+      all_combos = tuple(
+        frozenset(combo)
+        for combo in killer_combos2(len(cell_masks),remain_sum,[d for d in range(1,n+1) if allowed >> d & 1])
+      )
+      pairs.append((L1,L2,all_combos))
+      if L1 + L2 > n or any(masks_fit_combo(digit_mask(combo),cell_masks) for combo in all_combos):
+        possible1.add(L1)
+        possible2.add(L2)
+  return tuple(pairs),frozenset(possible1),frozenset(possible2)
+
+
+@functools.lru_cache(maxsize=1 << 14)
+def combos_side_by_side(killers1,killers2):
+  # The pairs of combos without a common digit: (the digits of each pair,
+  # the combos of the first and of the second spire that are in one of them)
+  # Performance: kept like sandwich_pairs()
+  pairs = [(combo1,combo2) for combo1 in killers1 for combo2 in killers2 if combo1.isdisjoint(combo2)]
+  return (
+    frozenset(combo1 | combo2 for combo1,combo2 in pairs),
+    frozenset(combo1 for combo1,_ in pairs),
+    frozenset(combo2 for _,combo2 in pairs),
+  )
+
+
 class KillerCombosInBetweenSpires(Technique):
   # (issue #91) reads the candidates and the spires only
   watches = ("n_candidate_changes","n_spire_changes")
@@ -1613,14 +1646,15 @@ class KillerCombosInBetweenSpires(Technique):
         # (L1, L2, the sandwich's cells, its killer combos) of every pair of heights
         pairs = []
         n_combos = 0
-        for L1 in spire_lengths(this_spire):
-          for L2 in spire_lengths(that_spire):
-            in_between_cells = line[L1:n-L2]
-            allowed_digits = set().union(*(cands[cell] for cell in in_between_cells))
-            all_combos = killer_combos2(len(in_between_cells),remain_sum,allowed_digits)
-            n_combos += len(all_combos)
-            sandwiches.append((in_between_cells,all_combos))
-            pairs.append((L1,L2,in_between_cells,all_combos))
+        found,possible1,possible2 = sandwich_pairs(
+          tuple(cand_masks[cell] for cell in line),
+          tuple(spire_lengths(this_spire)),tuple(spire_lengths(that_spire)),remain_sum
+        )
+        for L1,L2,all_combos in found:
+          in_between_cells = line[L1:n-L2]
+          n_combos += len(all_combos)
+          sandwiches.append((in_between_cells,all_combos))
+          pairs.append((L1,L2,in_between_cells,all_combos))
             
         n_changes = len(self.last_changes)
 
@@ -1628,13 +1662,6 @@ class KillerCombosInBetweenSpires(Technique):
         # That a sandwich is too short or too long for its sum is seen without
         # going through its combos, so this doesn't depend on their number
         # (it was difficulty 3 for any number of combos as Sandwich Length)
-        possible1 = set()
-        possible2 = set()
-        for L1,L2,in_between_cells,all_combos in pairs:
-          cell_masks = [cand_masks[cell] for cell in in_between_cells]
-          if L1 + L2 > n or any(masks_fit_combo(digit_mask(combo),cell_masks) for combo in all_combos):
-            possible1.add(L1)
-            possible2.add(L2)
         # (no possible pair at all: a contradiction, left to the other techniques)
         if possible1:
           for spire_side,spire,possible in ((side,this_spire,possible1),(opp_side,that_spire,possible2)):
@@ -1997,17 +2024,15 @@ class RegionEntersSandwich(Technique):
         if this_spire is None and that_spire is None:
           continue
         line = puzzle.get_side_coords(side,i)
-        line_set = set(line)
         line_mask = cells_to_mask(line)
         # (found once a region enters the line, which is rare)
         sandwiches = None
 
-        for reg_id in regions:
+        other_regions = [reg_id for reg_id in regions if not queries.region_mask[reg_id] & line_mask]
+        for reg_id in queries.regions_not_avoiding(other_regions,line_mask):
+          if not queries.paths(reg_id,1):
+            continue
           coords = puzzle.get_region_coords(reg_id)
-          if not line_set.isdisjoint(coords):
-            continue
-          if queries.has_paths_avoiding(reg_id,line_mask) or not queries.paths(reg_id,1):
-            continue
 
           if sandwiches is None:
             remain_sum = puzzle.house_sum - spire_clue(this_spire) - spire_clue(that_spire)
@@ -2040,20 +2065,24 @@ class RegionEntersSandwich(Technique):
             d for d in range(1,n+1)
             if digits_fit_distinct([c - {d} for c in reg_cands])
           }
-          reachable = [cell for cell in line if queries.paths(reg_id,1,must=CELL_BIT[cell])]
+          reachable = [cell for cell in line if queries.has_path(reg_id,CELL_BIT[cell])]
+          # whether the region can be the region of a spire: it has the
+          # spire's cells, but not the cell after them
+          @functools.lru_cache(maxsize=None)
+          def joins_spire_of(spire_cells,next_cells):
+            return (
+              0 < len(spire_cells) < n
+              and queries.has_path(reg_id,cells_to_mask(spire_cells),cells_to_mask(next_cells))
+            )
 
           fitting = []        # (L1,L2,cells,combo) that are still possible
           taken_digits = set() # digits of the sandwich cell the region takes
           joins_spire = False
           for L1,L2,cells,combos in sandwiches:
-            # the region is the region of a spire: it has the spire's cells,
-            # but not the cell after them
-            joins = False
-            for spire_cells,next_cells in [(line[:L1],line[L1:L1+1]),(line[n-L2:],line[n-L2-1:n-L2])]:
-              if spire_cells and len(spire_cells) < n and queries.paths(
-                reg_id,1,must=cells_to_mask(spire_cells),avoid=cells_to_mask(next_cells)
-              ):
-                joins = True
+            joins = (
+              joins_spire_of(tuple(line[:L1]),tuple(line[L1:L1+1]))
+              or joins_spire_of(tuple(line[n-L2:]),tuple(line[n-L2-1:n-L2]))
+            )
             # the cells it can take, with the candidates of the others
             taken_cells = [
               (cands[cell] & free_digits,[cand_masks[other] for other in cells if other != cell])
@@ -2655,6 +2684,27 @@ class OffSpireCells(Technique):
     return False
 
 
+@functools.lru_cache(maxsize=1 << 12)
+def crossing_pairs(options1,options2,k1,k2,cross_cands):
+  # For two crossing spires with these options (height, digits as a bitmask):
+  # the pairs of options that fit, as (L1,digits1,L2,digits2), and the options
+  # of each spire that are in one of them. The spires cross in cell k1 of the
+  # first and cell k2 of the second one, cross_cands are its candidates.
+  # Performance: mostly asked again for the same options, since a step only
+  # changes a few spires.
+  pairs = []
+  for L1,digits1 in options1:
+    for L2,digits2 in options2:
+      shared = digits1 & digits2
+      if k1 < L1 and k2 < L2:
+        fits = shared.bit_count() == 1 and shared & cross_cands
+      else:
+        fits = not shared
+      if fits:
+        pairs.append((L1,digits1,L2,digits2))
+  return tuple(pairs),frozenset(pair[:2] for pair in pairs),frozenset(pair[2:] for pair in pairs)
+
+
 class CalculatedClue(Technique):
   # only candidates, digits, killer combos and the spire's own cells: skipped
   # once all digits are solved
@@ -2830,21 +2880,12 @@ class CalculatedClue(Technique):
       k1 = coords1.index(cross)
       k2 = coords2.index(cross)
       cross_cands = digit_mask(puzzle.get_candidate_digits(*cross))
-      pairs = []
-      for L1,digits1 in spires[key1]:
-        for L2,digits2 in spires[key2]:
-          shared = digits1 & digits2
-          if k1 < L1 and k2 < L2:
-            fits = shared.bit_count() == 1 and shared & cross_cands
-          else:
-            fits = not shared
-          if fits:
-            pairs.append((L1,digits1,L2,digits2))
+      pairs,fitting1,fitting2 = crossing_pairs(frozenset(spires[key1]),frozenset(spires[key2]),k1,k2,cross_cands)
       if not pairs:
         raise PuzzleContradiction("spires " + str(key1) + " and " + str(key2) + " can't cross")
 
       flag = False
-      for key,fitting in [(key1,{pair[:2] for pair in pairs}),(key2,{pair[2:] for pair in pairs})]:
+      for key,fitting in [(key1,fitting1),(key2,fitting2)]:
         if key not in options:
           flag = self.remove_combos(puzzle,key,fitting) or flag
         elif len(fitting) < len(spires[key]):

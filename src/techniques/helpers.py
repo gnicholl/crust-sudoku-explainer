@@ -78,7 +78,7 @@ def only_region(puzzle,mask):
   if not mask:
     return None
   reg_id = puzzle.region_grid[ALL_CELLS[(mask & -mask).bit_length() - 1]]
-  if reg_id == 0 or mask & ~cells_to_mask(puzzle.get_region_coords(reg_id)):
+  if reg_id == 0 or mask & ~puzzle.region_masks()[int(reg_id)]:
     return None
   return reg_id
 
@@ -97,7 +97,7 @@ def reach_layer_masks(puzzle,reg_id,n):
   # cells there are, not at the order a set of them lists them in.)
   shifts = reach_shift_masks(puzzle)
   disconnected = disconnected_from_reg(puzzle,reg_id)
-  layer = cells_to_mask(puzzle.get_region_coords(reg_id))
+  layer = puzzle.region_masks().get(reg_id,0)
   excluded = layer | disconnected
   layers = []
   for _ in range(n):

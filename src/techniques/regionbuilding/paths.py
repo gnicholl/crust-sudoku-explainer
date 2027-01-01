@@ -370,16 +370,16 @@ class RegionOutOfReach(Technique):
     # (the paths as they are now, also after this changes the puzzle below)
     queries = puzzle.path_queries()
     flag = False
-    for reg1 in puzzle.get_regions():
+    regions = puzzle.get_regions()
+    for reg1 in regions:
       if len(puzzle.get_region_coords(reg1)) >= puzzle.puzzle_size:
         continue
       disconnected = set(puzzle.get_disconnected_regions(reg1))
-      for reg2 in puzzle.get_regions():
-        if reg2 > reg1 and reg2 not in disconnected:
-          if not queries.has_paths(reg1,reg2,1):
-            puzzle.disconnect_regions(reg1,reg2)
-            self.post_disconnect_regions(reg1,reg2)
-            flag = True
+      others = [reg2 for reg2 in regions if reg2 > reg1 and reg2 not in disconnected]
+      for reg2 in queries.regions_with_fewer_paths(reg1,others,1):
+        puzzle.disconnect_regions(reg1,reg2)
+        self.post_disconnect_regions(reg1,reg2)
+        flag = True
     return flag
 
 
@@ -399,17 +399,17 @@ def regions_with_few_paths(puzzle,max_paths):
   entry = queries.few_paths.get(max_paths)
   if entry is None:
     single,pairs = [],[]
-    for reg1 in puzzle.get_regions():
+    regions = puzzle.get_regions()
+    for reg1 in regions:
       if len(puzzle.get_region_coords(reg1)) >= puzzle.puzzle_size:
         continue
       found = queries.paths_if_few(reg1,max_paths)
       if found is not None:
         single.append((reg1,None,found))
       disconnected = set(puzzle.get_disconnected_regions(reg1))
-      for reg2 in puzzle.get_regions():
-        if reg2 > reg1 and reg2 not in disconnected:
-          if not queries.has_paths(reg1,reg2,max_paths+1):
-            pairs.append((reg1,reg2,queries.paths_with(reg1,reg2,max_paths+1)))
+      others = [reg2 for reg2 in regions if reg2 > reg1 and reg2 not in disconnected]
+      for reg2 in queries.regions_with_fewer_paths(reg1,others,max_paths+1):
+        pairs.append((reg1,reg2,queries.paths_with(reg1,reg2,max_paths+1)))
     entry = queries.few_paths[max_paths] = (single,pairs)
   return entry
 
@@ -1105,7 +1105,7 @@ class EnclosedAreas(Technique):
     # bit index of a cell -> the cells of its region as a bitmask (the cell
     # alone if it has none). Performance: made once per check, not per cell
     # that is tried: the puzzle only changes right before check_tech returns
-    region_masks = {R: cells_to_mask(puzzle.get_region_coords(R)) for R in puzzle.get_regions()}
+    region_masks = puzzle.region_masks()
     grid = puzzle.region_grid.ravel().tolist()
     return [region_masks.get(R,1 << k) for k,R in enumerate(grid)]
 
@@ -1148,17 +1148,37 @@ class EnclosedAreas(Technique):
         return None
     return region
     
+  def extended_regions(self,puzzle):
+    # [(region, cell next to it, the cells the region must have if it takes
+    # the cell)], None instead of the cells if they can't be one region.
+    # Performance: only depends on the regions and connections, so it is kept
+    # until one of them changes. Both difficulties look at the same ones.
+    kept = puzzle.__dict__.get("_extended_regions")
+    if kept is None or kept[0] != puzzle.n_region_changes:
+      region_of_bit = self.region_tables(puzzle)
+      disconnected_masks = puzzle.disconnected_masks()
+      extended = []
+      for reg_id in puzzle.get_regions():
+        if len(puzzle.get_region_coords(reg_id)) >= puzzle.puzzle_size:
+          continue
+        reg_mask = puzzle.region_masks()[reg_id]
+        for coord in sorted(get_cells_n_steps_away(puzzle,reg_id,1)):
+          region_mask = self.forced_region(puzzle,reg_mask | CELL_BIT[coord],region_of_bit)
+          # two of its cells are disconnected
+          rest = region_mask or 0
+          while rest:
+            low = rest & -rest
+            rest ^= low
+            if region_mask & disconnected_masks[low.bit_length() - 1]:
+              region_mask = None
+              break
+          extended.append((reg_id,coord,region_mask))
+      kept = puzzle._extended_regions = (puzzle.n_region_changes,extended)
+    return kept[1]
+
   def is_impossible(self,puzzle,region_mask):
     if region_mask is None:
       return True
-    # two of its cells are disconnected
-    disconnected_masks = puzzle.disconnected_masks()
-    rest = region_mask
-    while rest:
-      low = rest & -rest
-      rest ^= low
-      if region_mask & disconnected_masks[low.bit_length() - 1]:
-        return True
     # a spire starting in it would be taller than its maximum height
     # (the region can only grow, so the spire can only get taller)
     if spire_too_tall(puzzle,region_mask):
@@ -1169,22 +1189,16 @@ class EnclosedAreas(Technique):
     return False
 
   def check_tech(self,puzzle):
-    region_of_bit = self.region_tables(puzzle)
-    for reg_id in puzzle.get_regions():
-      if len(puzzle.get_region_coords(reg_id)) >= puzzle.puzzle_size:
-        continue
-      reg_mask = cells_to_mask(puzzle.get_region_coords(reg_id))
-      for coord in sorted(get_cells_n_steps_away(puzzle,reg_id,1)):
+    for reg_id,coord,region_mask in self.extended_regions(puzzle):
+      if self.is_impossible(puzzle,region_mask):
         other_reg = puzzle.region_grid[coord]
-        hyp_mask = reg_mask | cells_to_mask([coord])
-        if self.is_impossible(puzzle,self.forced_region(puzzle,hyp_mask,region_of_bit)):
-          if other_reg == 0:
-            puzzle.disconnect_from_reg(coord,reg_id)
-            self.post_disconnect_from_reg(coord,reg_id)
-          else:
-            puzzle.disconnect_regions(reg_id,other_reg)
-            self.post_disconnect_regions(reg_id,other_reg)
-          return True
+        if other_reg == 0:
+          puzzle.disconnect_from_reg(coord,reg_id)
+          self.post_disconnect_from_reg(coord,reg_id)
+        else:
+          puzzle.disconnect_regions(reg_id,other_reg)
+          self.post_disconnect_regions(reg_id,other_reg)
+        return True
     return False
 
 

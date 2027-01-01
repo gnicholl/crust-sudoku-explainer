@@ -470,6 +470,18 @@ class ExtendRegionForcing(Technique):
     raise NotImplementedError
 
   def check_tech(self,puzzle):
+    # Performance: a trial that ended without a contradiction before max_iter
+    # steps ends the same way with a larger max_iter, so the higher
+    # difficulties skip the ones that were tried on the same state
+    # ((region, cell) -> the number of steps)
+    state = (
+      type(self).__name__,puzzle.n_candidate_changes,puzzle.n_region_changes,
+      puzzle.n_spire_changes,len(puzzle.final_regions),
+    )
+    kept = puzzle.__dict__.get("_finished_trials")
+    if kept is None or kept[0] != state:
+      kept = puzzle._finished_trials = (state,{})
+    finished = kept[1]
     for reg_id in puzzle.get_big_regions():
       if not (self.min_reg_size <= len(puzzle.get_region_coords(reg_id)) <= self.max_reg_size):
         continue
@@ -479,12 +491,16 @@ class ExtendRegionForcing(Technique):
       #print(self.label+" --- trying region "+str(reg_id),flush=True)
       for coord in get_cells_n_steps_away(puzzle,reg_id,1):
         #print("--- trying coord "+str(coord),flush=True)
+        if finished.get((reg_id,coord),self.max_iter) < self.max_iter:
+          continue
         puzzle_copy = self.copy_puzzle(puzzle)
         if puzzle.region_grid[coord] == 0:
           puzzle_copy.add_to_region(reg_id,coord)
         else:
           puzzle_copy.combine_regions([reg_id,puzzle.region_grid[coord]])
         contradiction, m = run_until_contradiction(puzzle_copy,self.gen_techs(),self.max_iter)
+        if not contradiction:
+          finished[(reg_id,coord)] = m
         if contradiction:
           self.message = self.base_message + " (" + str(m) + " iters)"
           if puzzle.region_grid[coord] == 0:
@@ -514,14 +530,20 @@ class TrialAndError(ExtendRegionForcing):
     return gen_techniques()
 
 
+# What CrustPuzzle and the techniques keep on a puzzle as (change counter,
+# answers), see quick_copy
+KEPT_ANSWERS = (
+  "_all_digits_solved","_all_regions_complete","_region_ids","_region_masks","_completed_regions",
+  "_region_spire_ids","_reach_cache","_reach_mask_cache","_digit_masks_cache","_candidate_tables_cache",
+  "_too_tall_masks","_clue_lines",
+)
+
 def quick_copy(puzzle):
   # Performance: the copy is made without CrustPuzzle.__init__(), which would
   # set up a new puzzle (spires, one region per cell, the disconnections of
   # far apart cells) only for all of it to be replaced below. The attributes
   # are the ones __init__() sets, with the values a new puzzle has before
-  # anything is solved: the caches start empty (their owners are the arrays
-  # they were built from, which are replaced here anyway), and the growth
-  # paths are searched again when needed.
+  # anything is solved.
   puzzle_copy = CrustPuzzle.__new__(CrustPuzzle)
   puzzle_copy.puzzle_size = puzzle.puzzle_size
   puzzle_copy.house_sum = puzzle.house_sum
@@ -535,11 +557,18 @@ def quick_copy(puzzle):
   puzzle_copy._cand_cache_owner = None
   puzzle_copy._solution_list = None
   puzzle_copy._solution_owner = None
-  puzzle_copy._disc_masks = None
-  puzzle_copy._disc_masks_owner = None
-  puzzle_copy._path_queries = None
+  # (the copy makes its own, which take over the complete regions found so far)
+  puzzle_copy._path_queries = puzzle._path_queries
   puzzle_copy.need_to_update_paths = True
   puzzle_copy.need_to_run_geoforcing = True
+  # Performance: the copy starts with the same state and counters, so the
+  # answers kept until a counter changes are right for it too. (After a
+  # change the copy replaces them by its own, and nobody changes them.)
+  for name in KEPT_ANSWERS:
+    kept = puzzle.__dict__.get(name)
+    if kept is not None:
+      setattr(puzzle_copy,name,kept)
+  puzzle_copy._valid_passed = puzzle.__dict__.get("_valid_passed",{}).copy()
   puzzle_copy.n_candidate_changes = puzzle.n_candidate_changes
   puzzle_copy.n_solution_changes = puzzle.n_solution_changes
   puzzle_copy.n_region_changes = puzzle.n_region_changes
@@ -554,6 +583,15 @@ def quick_copy(puzzle):
   puzzle_copy.region_grid = puzzle.region_grid.copy()
   puzzle_copy.region_candidates = puzzle.region_candidates.copy()
   puzzle_copy.cell_connections = puzzle.cell_connections.copy()
+  # (these are changed along with the puzzle, so they are copied)
+  if puzzle._neigh_cache_owner is puzzle.cell_connections:
+    puzzle_copy._neigh_cache = puzzle._neigh_cache.copy()
+    puzzle_copy._neigh_cache_owner = puzzle_copy.cell_connections
+  puzzle_copy._disc_masks = puzzle.disconnected_masks().copy()
+  puzzle_copy._disc_masks_owner = puzzle_copy.cell_connections
+  if puzzle._cand_cache_owner is puzzle.candidates:
+    puzzle_copy._cand_cache = puzzle._cand_cache.copy()
+    puzzle_copy._cand_cache_owner = puzzle_copy.candidates
   puzzle_copy.disregions = puzzle.disregions.copy()
   # (the index of the disconnected regions is copied too: nearly every trial
   # needs it right away, and building it from the pairs takes longer)
@@ -621,6 +659,11 @@ class RegionPairForcing(Technique):
   # Assume something about two large regions (e.g. that they are the same
   # region) in a copy of the puzzle. If that leads to a contradiction, the
   # opposite must be true.
+
+  # Performance: whether assuming it about (reg2,reg1) gives exactly the same
+  # copy as about (reg1,reg2), so that each pair is only tried once
+  symmetric = False
+
   def __init__(self,message,found_message,label,max_iter):
     super().__init__(message=message,difficulty=9)
     self.found_message = found_message
@@ -639,7 +682,7 @@ class RegionPairForcing(Technique):
         continue
       #print(self.label+" --- trying region "+str(reg1),flush=True)
       for reg2 in puzzle.get_big_regions():
-        if reg1==reg2:
+        if reg1==reg2 or (self.symmetric and reg2 < reg1):
           continue
         if not (2 <= len(puzzle.get_region_coords(reg2)) < puzzle.puzzle_size):
           continue
@@ -675,6 +718,8 @@ class TryCombiningRegions(RegionPairForcing):
 
 
 class TryDisconnectingRegions(RegionPairForcing):
+  symmetric = True
+
   def __init__(self,max_iter=50):
     super().__init__(
       message="Try Disconnecting Regions: Attempt to disconnect two regions => find contradiction",
