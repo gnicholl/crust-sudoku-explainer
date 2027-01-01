@@ -2569,6 +2569,265 @@ class BlindSpotMax(Technique):
 
 
 
+class CalculatedClue(Technique):
+  # only candidates, digits, killer combos and the spire's own cells: skipped
+  # once all digits are solved
+  only_digits = True
+
+  watches = ("n_candidate_changes","n_region_changes","n_spire_changes")
+
+  # Performance: spires that could still be nearly anything are left out
+  # (most ways to pick combos for the side's clues, most options of a spire)
+  MAX_COMBO_PICKS = 3000
+  MAX_OPTIONS = 400
+
+  def __init__(self):
+    super().__init__(
+      message=CALCULATED_CLUE_MESSAGE,
+      difficulty=5
+    )
+
+  def check_tech(self,puzzle):
+    # Issue #142: what a spire without a clue can be. The digits of its region
+    # are those of the region's other spires on the same side (one killer
+    # combo each, without a common digit), its own and those of the region's
+    # other cells. Every height and set of digits that leaves enough digits for
+    # all of them is an option of the spire. In a complete region they often
+    # have a single sum (45 minus the side's clues), else a range of sums.
+    # E.g. Crust of Cubical: the region of R1-2C4-6, R3C4 and R3C6 has two
+    # clues at the top, C5 has none. C5 is 45, 46 or 145, so its clue would be
+    # 9 or 10, and the 4 is always in it: R4-7C5 can't be 4.
+    n = puzzle.puzzle_size
+    for reg_id in puzzle.get_regions():
+      coords = puzzle.get_region_coords(reg_id)
+      options = {}
+      for side in ["top","bottom","left","right"]:
+        for i in range(n):
+          if puzzle.get_clue(side,i) == 0 and puzzle.side_coords(side,i)[0] in coords:
+            found = self.spire_options(puzzle,reg_id,side,i)
+            if found is not None:
+              options[(side,i)] = found
+      for key,found in options.items():
+        if self.use_options(puzzle,reg_id,key,found):
+          self.mark_step(puzzle,key,found)
+          return True
+      if options and self.check_crossings(puzzle,reg_id,options):
+        return True
+    return False
+
+  def spire_options(self,puzzle,reg_id,side,i):
+    # every (height, digits as a bitmask) the spire without a clue can have,
+    # None if nothing (or too little) is known about it
+    n = puzzle.puzzle_size
+    spire_ids = puzzle.get_region_spire_ids(reg_id,side)
+    if not spire_ids:
+      return None
+    coords = set(puzzle.get_region_coords(reg_id))
+    complete = len(coords) >= n
+    lengths = spire_lengths_in_region(puzzle,coords) if complete else {}
+
+    # the digits that the side's clues can leave for the rest of the region,
+    # and the region's cells that are in none of these spires
+    all_digits = digit_mask(range(1,n+1))
+    left_over = {all_digits}
+    outside = set(coords)
+    for key in spire_ids:
+      puzzle.update_spire(*key)
+      spire = puzzle.spires[key]
+      combos = [
+        digit_mask(combo)
+        for L in spire.get_cur_lengths() if L == lengths.get(key,L)
+        for combo in spire.killer_combos[L]
+      ]
+      left_over = {digits & ~combo for digits in left_over for combo in combos if combo & digits == combo}
+      if len(left_over) > self.MAX_COMBO_PICKS:
+        return None
+      outside -= set(puzzle.side_coords(*key)[:lengths.get(key,puzzle.get_max(*key))])
+
+    line = puzzle.side_coords(side,i)
+    cands = {cell: digit_mask(puzzle.get_candidate_digits(*cell)) for cell in outside | set(line)}
+    disconnected = puzzle.get_disconnected_regions(reg_id)
+    options = set()
+    for L in range(1,n+1):
+      reg = puzzle.region_grid[line[L-1]]
+      if reg != reg_id and (complete or reg in disconnected):
+        # the spire can't get this far
+        break
+      if L < n and line[L] in coords:
+        # the spire doesn't end here
+        continue
+      spire_cands = [cands[cell] for cell in line[:L]]
+      other_cands = [cands[cell] for cell in outside if cell not in line[:L]]
+      for digits in left_over:
+        for combo in itertools.combinations([d for d in range(1,n+1) if digits >> d & 1],L):
+          mask = digit_mask(combo)
+          if (L,mask) in options:
+            continue
+          if masks_fit_combo(mask,spire_cands) and masks_fit_combo(digits & ~mask,other_cands):
+            options.add((L,mask))
+      if len(options) > self.MAX_OPTIONS:
+        return None
+    if not options:
+      raise PuzzleContradiction("no digits fit spire " + str((side,i)) + " (without a clue)")
+    return options
+
+  def use_options(self,puzzle,reg_id,key,options):
+    # what follows from the spire's options, returns whether that changed anything
+    n = puzzle.puzzle_size
+    line = puzzle.get_side_coords(*key)
+    min_len = min(L for L,digits in options)
+    max_len = max(L for L,digits in options)
+    flag = False
+
+    # the cells up to the minimum height are in the region
+    for cell in line[:min_len]:
+      reg = puzzle.region_grid[cell]
+      if reg == 0:
+        puzzle.add_to_region(reg_id,cell)
+        self.post_add_to_region(reg_id,cell)
+        return True
+      if reg != reg_id:
+        self.post_combine_regions(reg_id,reg)
+        puzzle.combine_regions([reg_id,reg])
+        return True
+
+    # the border after the maximum height, once the spire has reached it
+    if (
+      max_len < n
+      and all(puzzle.region_grid[cell] == reg_id for cell in line[:max_len])
+      and puzzle.possible_connection(*line[max_len-1],*line[max_len])
+    ):
+      reg = puzzle.region_grid[line[max_len]]
+      if reg == 0:
+        puzzle.disconnect_from_reg(line[max_len],reg_id)
+        self.post_disconnect_from_reg(line[max_len],reg_id)
+      else:
+        puzzle.disconnect_regions(reg_id,reg)
+        self.post_disconnect_regions(reg_id,reg)
+      flag = True
+
+    # the digits of the line: in the spire a digit of the option that leaves
+    # digits for its other cells, beyond it a digit that isn't in the option
+    cands = [digit_mask(puzzle.get_candidate_digits(*cell)) for cell in line]
+    for k,cell in enumerate(line):
+      if puzzle.is_solved(*cell):
+        continue
+      for d in puzzle.get_candidate_digits(*cell):
+        bit = 1 << d
+        if not any(
+          digits & bit and masks_fit_combo(digits & ~bit,cands[:k] + cands[k+1:L]) if k < L else not digits & bit
+          for L,digits in options
+        ):
+          flag = self.unset(puzzle,cell,d) or flag
+
+    # digits in every option are in the spire, so nowhere else in the region
+    in_all = functools.reduce(lambda a,b: a & b, (digits for L,digits in options))
+    for cell in sorted(set(puzzle.get_region_coords(reg_id)) - set(line)):
+      if puzzle.is_solved(*cell):
+        continue
+      for d in puzzle.get_candidate_digits(*cell):
+        if in_all >> d & 1:
+          flag = self.unset(puzzle,cell,d) or flag
+    return flag
+
+  def check_crossings(self,puzzle,reg_id,options):
+    # as in Killer Combos Crossing, but at least one of the two crossing
+    # spires has no clue: they share exactly the digit of the crossing cell if
+    # both reach it, else none
+    spires = dict(options)
+    for side in ["top","bottom","left","right"]:
+      for key in puzzle.get_region_spire_ids(reg_id,side):
+        puzzle.update_spire(*key)
+        spire = puzzle.spires[key]
+        spires[key] = {(L,digit_mask(combo)) for L in spire.get_cur_lengths() for combo in spire.killer_combos[L]}
+    row_spires = [key for key in spires if key[0] in ("left","right")]
+    col_spires = [key for key in spires if key[0] in ("top","bottom")]
+
+    for key1,key2 in itertools.product(row_spires,col_spires):
+      if key1 not in options and key2 not in options:
+        continue
+      # (the spire without a clue that the step is about)
+      own_key = key1 if key1 in options else key2
+      cross = (key1[1],key2[1])
+      coords1 = puzzle.get_side_coords(*key1)
+      coords2 = puzzle.get_side_coords(*key2)
+      k1 = coords1.index(cross)
+      k2 = coords2.index(cross)
+      cross_cands = digit_mask(puzzle.get_candidate_digits(*cross))
+      pairs = []
+      for L1,digits1 in spires[key1]:
+        for L2,digits2 in spires[key2]:
+          shared = digits1 & digits2
+          if k1 < L1 and k2 < L2:
+            fits = shared.bit_count() == 1 and shared & cross_cands
+          else:
+            fits = not shared
+          if fits:
+            pairs.append((L1,digits1,L2,digits2))
+      if not pairs:
+        raise PuzzleContradiction("spires " + str(key1) + " and " + str(key2) + " can't cross")
+
+      flag = False
+      for key,fitting in [(key1,{pair[:2] for pair in pairs}),(key2,{pair[2:] for pair in pairs})]:
+        if key not in options:
+          flag = self.remove_combos(puzzle,key,fitting) or flag
+        elif len(fitting) < len(spires[key]):
+          flag = self.use_options(puzzle,reg_id,key,fitting) or flag
+        spires[key] = fitting
+        if flag:
+          self.mark_step(puzzle,own_key,spires[own_key],key1,key2)
+          return True
+
+      # a cell of the region can only be a digit that some pair allows there
+      for cell in sorted(puzzle.get_region_coords(reg_id)):
+        if puzzle.is_solved(*cell):
+          continue
+        pos1 = coords1.index(cell) if cell in coords1 else puzzle.puzzle_size
+        pos2 = coords2.index(cell) if cell in coords2 else puzzle.puzzle_size
+        for d in puzzle.get_candidate_digits(*cell):
+          # (in a spire: a digit of its combo, in neither: a digit of neither combo)
+          if not any(
+            (pos1 >= L1 or digits1 >> d & 1) and (pos2 >= L2 or digits2 >> d & 1)
+            if pos1 < L1 or pos2 < L2 else not (digits1 | digits2) >> d & 1
+            for L1,digits1,L2,digits2 in pairs
+          ):
+            flag = self.unset(puzzle,cell,d) or flag
+      if flag:
+        self.mark_step(puzzle,own_key,spires[own_key],key1,key2)
+        return True
+    return False
+
+  def remove_combos(self,puzzle,key,fitting):
+    # keeps the killer combos of a spire with a clue that are in fitting
+    spire = puzzle.spires[key]
+    flag = False
+    for L in list(spire.get_cur_lengths()):
+      keep = [combo for combo in spire.killer_combos[L] if (L,digit_mask(combo)) in fitting]
+      removed = [combo for combo in spire.killer_combos[L] if combo not in keep]
+      if removed:
+        spire.set_combos(L,keep)
+        self.post_rm_killer_combos(*key,removed)
+        flag = True
+    return flag
+
+  def mark_step(self,puzzle,key,options,*crossing):
+    # the message with the spire and its possible sums, and (issue #120) the
+    # clues they come from and the spire as a cage
+    sums = [sum(d for d in range(1,puzzle.puzzle_size+1) if digits >> d & 1) for L,digits in options]
+    sums = str(min(sums)) if min(sums) == max(sums) else str(min(sums)) + " to " + str(max(sums))
+    self.message = CALCULATED_CLUE_MESSAGE + " (" + str(key) + ": " + sums + ")"
+    # (looked up again: the step can have combined the region with another one)
+    reg_id = puzzle.region_grid[puzzle.side_coords(*key)[0]]
+    for spire_id in puzzle.get_region_spire_ids(reg_id,key[0]):
+      mark_spire_clue(self,puzzle,*spire_id)
+    for spire_id in crossing:
+      mark_spire_clue(self,puzzle,*spire_id)
+    self.mark_cage(puzzle.side_coords(*key)[:min(L for L,digits in options)])
+
+
+CALCULATED_CLUE_MESSAGE = "Calculated Clue: the possible sums of a spire without a clue, from the other clues of its region"
+
+
 def region_min_sum_outside(puzzle,reg_id,line_cells):
   # A lower bound for the sum of the region's cells outside these cells:
   # looking from one side, its spires with a known height whose cells are

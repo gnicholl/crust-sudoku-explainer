@@ -128,6 +128,7 @@ def build_techniques(puzzle_size=9):
     spires.KillerLockedDigitsByHeight(), # 5
     spires.KillerComboCombos(5), # 5
     spires.KillerCombosCrossing(), # 5
+    spires.CalculatedClue(), # 5
     spires.SandwichCrossing(), # 5
     spires.RegionEntersSandwich(), # 5
     spires.KillerComboCombos2(5), # 5
