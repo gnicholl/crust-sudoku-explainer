@@ -6,7 +6,7 @@ import builtins
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 from collections import deque
-from operator import itemgetter
+from operator import attrgetter, itemgetter
 
 from src.puzzleinput import DEFAULT_DOT_VALUES, parse_dot, standard_boxes as standard_box_cells
 
@@ -136,6 +136,8 @@ INT_TO_ROMAN = {v: k for k, v in ROMAN_TO_INT.items()}
   
 
 ################################################################################
+
+SPIRE_CHANGES = attrgetter("n_changes")
 
 class PuzzleContradiction(Exception):
   # raised when the puzzle reaches a state that no solution can have,
@@ -408,11 +410,30 @@ class CrustPuzzle:
   # height or killer combos, see Spire.n_changes and Technique.watches
   @property
   def n_spire_changes(self):
-    return sum(spire.n_changes for spire in self.spires.values())
+    return sum(map(SPIRE_CHANGES,self.spires.values()))
 
   def get_regions(self):
-    return [i+1 for i in range(len(self.regions)) if self.regions[i]]
+    # Performance: asked very often, so the list is kept until the cells of a
+    # region change. Returns a copy, so callers may change it.
+    kept = self.__dict__.get("_region_ids")
+    if kept is None or kept[0] != self.n_region_cell_changes:
+      kept = self._region_ids = (
+        self.n_region_cell_changes,
+        [R for R,coords in enumerate(self.regions,1) if coords],
+      )
+    return kept[1].copy()
   
+  def region_masks(self):
+    # region id -> its cells as a bitmask, for all regions. Kept like
+    # get_regions(). Callers must not change it.
+    kept = self.__dict__.get("_region_masks")
+    if kept is None or kept[0] != self.n_region_cell_changes:
+      kept = self._region_masks = (
+        self.n_region_cell_changes,
+        {R: cells_to_mask(coords) for R,coords in enumerate(self.regions,1) if coords},
+      )
+    return kept[1]
+
   def get_region_coords(self,reg_id):
     return self.regions[reg_id-1]
   
@@ -431,14 +452,21 @@ class CrustPuzzle:
     ]    
   
   def get_freg_index(self,reg_id):
-    return np.where(np.array(self.final_regions)==reg_id)[0][0]
+    return self.final_regions.index(reg_id)
   
   def is_complete_region(self,reg_id):
     return len(self.get_region_coords(reg_id))==self.puzzle_size
   
   def get_completed_regions(self):
-    n = self.puzzle_size
-    return [k+1 for k,coords in enumerate(self.regions) if len(coords)==n]
+    # (kept like get_regions())
+    kept = self.__dict__.get("_completed_regions")
+    if kept is None or kept[0] != self.n_region_cell_changes:
+      n = self.puzzle_size
+      kept = self._completed_regions = (
+        self.n_region_cell_changes,
+        [R for R,coords in enumerate(self.regions,1) if len(coords)==n],
+      )
+    return kept[1].copy()
 
   def all_digits_solved(self):
     # every cell has its digit: only the regions can still be missing
@@ -892,7 +920,6 @@ class CrustPuzzle:
   # --> If overlap with pre-existing regions, they are combined
   def add_region(self,coords):
     self.n_region_changes += 1
-    self.n_region_cell_changes += 1
     coords = set(coords)
     if self.regions:
       reglist = []
@@ -901,6 +928,9 @@ class CrustPuzzle:
           reglist = reglist + [i]
       if reglist:
         head_reg = reglist[0]
+        # (the starting spires of a trial copy are in their region already)
+        if len(reglist) > 1 or not coords <= self.regions[head_reg]:
+          self.n_region_cell_changes += 1
         orig_coords = self.regions[head_reg]
         self.regions[head_reg] = self.regions[head_reg].union(coords)
         for i in range(1,len(reglist)):
@@ -924,6 +954,7 @@ class CrustPuzzle:
         return
 
     # if region doesn't need to be combined with anything
+    self.n_region_cell_changes += 1
     self.regions.append(coords)
     for c in coords:
       self.region_grid[c] = len(self.regions)
@@ -946,8 +977,8 @@ class CrustPuzzle:
     for i,j in self.regions[reg_id-1]:
       from_some |= masks[self.puzzle_size*i + j]
     self._disconnect_from_regions(reg_id,[
-      other_reg for other_reg in self.get_regions()
-      if other_reg != skip and from_some & cells_to_mask(self.regions[other_reg-1])
+      other_reg for other_reg,mask in self.region_masks().items()
+      if other_reg != skip and from_some & mask
     ])
 
   def _disconnect_from_regions(self,reg_id,others):
@@ -962,13 +993,13 @@ class CrustPuzzle:
       from_all &= masks[self.puzzle_size*i + j]
     known = set(self._disregion_index_for().get(reg_id,()))
     final = self.final_regions
+    region_masks = self.region_masks()
     for other in others:
-      other_coords = self.regions[other-1]
       if (
         other in known and not final
-        and not cells_to_mask(other_coords) & ~from_all
+        and not region_masks.get(other,0) & ~from_all
       ):
-        self.n_region_changes += 1 + len(coords)*len(other_coords)
+        self.n_region_changes += 1 + len(coords)*len(self.regions[other-1])
         self.need_to_update_paths = True
         self.need_to_run_geoforcing = True
       else:
@@ -1257,7 +1288,7 @@ class CrustPuzzle:
     # Technique) are kept with the result, and a step changes the digits,
     # the regions or the spires, rarely all of them.
     checks = (
-      ((self.n_solution_changes,self.n_region_changes), self._valid_digits),
+      ((self.n_solution_changes,self.n_region_cell_changes), self._valid_digits),
       ((self.n_region_changes,), self._valid_regions),
       ((self.n_candidate_changes,), self._valid_candidates),
       ((self.n_spire_changes,self.n_region_changes), self._valid_spires),
@@ -1277,38 +1308,29 @@ class CrustPuzzle:
   def _valid_digits(self):
     # no solved digit repeats in a row, column or region
     # Performance: the numpy arrays are read once as lists instead of entry
-    # by entry (reading single entries of a numpy array is slow)
-    solution = self.solution.tolist()
-
-    # check there are no repeat solved digits
-    # solved digits in row don't repeat
-    for row in range(self.puzzle_size):
-      solved_digs = [d for d in solution[row] if d != 0]
-      if len(solved_digs) != len(set(solved_digs)):
-        return False
-    # solved digits in column don't repeat
-    for col in range(self.puzzle_size):
-      solved_digs = [solution[row][col] for row in range(self.puzzle_size) if solution[row][col] != 0]
-      if len(solved_digs) != len(set(solved_digs)):
-        return False
-    # solved digits in region don't repeat
-    for reg_id in self.get_regions():
-      solved_list = []
-      solved_set = set()
-      for i,j in self.get_region_coords(reg_id):
-        if solution[i][j]>0:
-          solved_list.append(solution[i][j])
-          solved_set.add(solution[i][j])
-      if len(solved_list) != len(solved_set):
-        return False
-    return True
+    # by entry (reading single entries of a numpy array is slow), and the cells
+    # are looked at once: (row, column or region, digit) of the digits so far
+    grid = self.region_grid.tolist()
+    seen = set()
+    n_seen = 0
+    for i,row in enumerate(self.solution.tolist()):
+      for j,d in enumerate(row):
+        if d:
+          seen.add(("row",i,d))
+          seen.add(("col",j,d))
+          n_seen += 2
+          R = grid[i][j]
+          if R:
+            seen.add(("reg",R,d))
+            n_seen += 1
+    return len(seen) == n_seen
 
   def _valid_regions(self):
     # no region is too big or can't grow any more
     # regions must have n or fewer cells
-    for reg_id in self.get_regions():
-      if len(self.get_region_coords(reg_id)) > self.puzzle_size:
-        return False
+    region_masks = self.region_masks()
+    if max(map(int.bit_count,region_masks.values()),default=0) > self.puzzle_size:
+      return False
       
     # check if regions have < n cells but no available ways to grow   
     # Performance: can_grow are the cells with an available neighbour (see
@@ -1323,10 +1345,9 @@ class CrustPuzzle:
     can_grow[1:] |= (connections.diagonal(-1) == 0) & in_row
     can_grow[:-n] |= connections.diagonal(n) == 0
     can_grow[n:] |= connections.diagonal(-n) == 0
-    can_grow = can_grow.tolist()
-    for reg_id in self.get_regions():
-      coords = self.get_region_coords(reg_id)
-      if len(coords) < n and not any(can_grow[n*i + j] for i,j in coords):
+    can_grow = int.from_bytes(np.packbits(can_grow,bitorder="little").tobytes(),"little")
+    for mask in region_masks.values():
+      if not mask & can_grow and mask.bit_count() < n:
         return False
     return True
 
@@ -1436,7 +1457,7 @@ class CrustPuzzle:
     grid = self.region_grid.tolist()
     region_of = {(i,j): grid[i][j] for i,j in ALL_CELLS}
     region_cells = {R: self.get_region_coords(R) for R in self.get_regions()}
-    region_mask = {R: cells_to_mask(cells) for R,cells in region_cells.items()}
+    region_mask = self.region_masks()
     return neighbours, disconnected_mask, region_of, region_cells, region_mask
 
   def path_queries(self):
@@ -1953,6 +1974,64 @@ class GrowthPathQueries:
       self._remember(path | start_mask)
     return len(found) >= n
 
+  def regions_with_fewer_paths(self,reg1,others,n):
+    # The regions in others that are in fewer than n growth paths of reg1.
+    # Performance: has_paths() for all of them, with the complete regions that
+    # are known already looked up here: they answer it for most regions.
+    containing = self._containing
+    known = containing.get(reg1,0)
+    fewer = []
+    for reg2 in others:
+      if (known & containing.get(reg2,0)).bit_count() < n:
+        if not self.has_paths(reg1,reg2,n):
+          fewer.append(reg2)
+        # (the search can have found more complete regions)
+        known = containing.get(reg1,0)
+    return fewer
+
+  def has_path(self,reg_id,must,avoid=0):
+    # Whether reg_id has a growth path with all of the cells in must and none
+    # of the cells in avoid (bitmasks, none of the cells in the region).
+    # Performance: mostly known from the complete regions kept for has_paths
+    known = self._containing.get(reg_id,0)
+    rest = must
+    while rest and known:
+      R,region,_ = self._region_by_bit[rest & -rest]
+      rest &= ~region
+      # (R = 0: a cell without a region, these aren't told apart)
+      known &= self._containing.get(R,0) if R else 0
+    rest = avoid
+    while rest and known:
+      R,region,_ = self._region_by_bit[rest & -rest]
+      rest &= ~region
+      known &= ~self._containing.get(R,0)
+    if known:
+      return True
+    found = self.paths(reg_id,1,avoid=avoid,must=must)
+    for path in found:
+      self._remember(path | self.region_mask[reg_id])
+    return bool(found)
+
+  def regions_not_avoiding(self,reg_ids,cells):
+    # The regions in reg_ids without a growth path that contains none of the
+    # cells (bitmask, none of them in one of the regions).
+    # Performance: has_paths_avoiding() for all of them, with the complete
+    # regions that have one of the cells looked up once. That only says
+    # something about the complete regions known by then (first_known), not
+    # about the ones that the searches add.
+    first_known = (1 << len(self._known)) - 1
+    touching = 0
+    rest = cells
+    while rest:
+      R,region,_ = self._region_by_bit[rest & -rest]
+      rest &= ~region
+      touching |= self._containing.get(R,0)
+    avoiding = first_known & ~touching
+    return [
+      reg_id for reg_id in reg_ids
+      if not self._containing.get(reg_id,0) & avoiding and not self.has_paths_avoiding(reg_id,cells)
+    ]
+
   def has_paths_avoiding(self,reg_id,cells):
     # Whether reg_id has a growth path that contains none of the cells
     # (bitmask, none of them in the region).
@@ -2089,32 +2168,29 @@ class GrowthPathQueries:
       return table
     neighbours = self.tables[0]
     add_mask_by_bit = self._step_tables()[2]
-    distance = {}
+    far = 2*self.puzzle_size*self.puzzle_size
+    table = dict.fromkeys(add_mask_by_bit,far)
     layer = mask_to_cells(must)
-    for cell in layer:
-      distance[cell] = 0
+    seen = set(layer)
     d = 0
     while layer:
-      d += 1
       next_layer = []
       for cell in layer:
+        bit = CELL_BIT[cell]
+        if table[bit] == far:
+          # the first cell of its region that is found has the smallest
+          # distance: it counts for all cells that join with it
+          rest = add_mask_by_bit[bit]
+          while rest:
+            low = rest & -rest
+            rest ^= low
+            table[low] = d
         for nb in neighbours[cell]:
-          if nb not in distance:
-            distance[nb] = d
+          if nb not in seen:
+            seen.add(nb)
             next_layer.append(nb)
       layer = next_layer
-    far = 2*self.puzzle_size*self.puzzle_size
-    by_cell = {CELL_BIT[cell]: distance.get(cell,far) for cell in ALL_CELLS}
-    table = {}
-    for bit,add_mask in add_mask_by_bit.items():
-      best = far
-      rest = add_mask
-      while rest:
-        low = rest & -rest
-        rest ^= low
-        if by_cell[low] < best:
-          best = by_cell[low]
-      table[bit] = best
+      d += 1
     self._distances[must] = table
     return table
 
