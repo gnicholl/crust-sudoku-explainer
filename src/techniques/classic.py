@@ -3,7 +3,7 @@ import itertools
 import numpy as np
 import builtins
 from src.techniques.headclasses import *
-from src.techniques.helpers import cells_within_n_steps_mask, digit_masks
+from src.techniques.helpers import cells_within_n_steps_mask, digit_masks, candidate_tables
 from src.crustpuzzle.crustpuzzle import CELL_BIT, LINE_PICKER, cell_picker, cells_to_mask, mask_to_cells
 from itertools import combinations
 
@@ -538,39 +538,20 @@ class HiddenSingles(Technique):
     # (cell, digit) of every hidden single in a row, column or complete region
     n = puzzle.puzzle_size
     found = []
-    # Performance: the arrays are read once as lists (reading single entries
-    # of numpy arrays is slow); nothing changes while the singles are found
-    cand = puzzle.candidates.tolist()
-    solution = puzzle.solution.tolist()
-
-    # by row
-    for r in range(n):
-      d_solved = {d for d in solution[r] if d > 0}
+    # Performance: the places of the digits are read as bitmasks; nothing
+    # changes while the singles are found
+    places = candidate_tables(puzzle)[0]
+    solved = digit_masks(puzzle)[1]
+    row = (1 << n) - 1
+    col = sum(1 << (n*i) for i in range(n))
+    houses = [row << (n*r) for r in range(n)] + [col << c for c in range(n)]
+    for reg_id in puzzle.get_completed_regions():
+      houses.append(cells_to_mask(puzzle.get_region_coords(reg_id)))
+    for house in houses:
       for d in range(1,n+1):
-        if d not in d_solved:
-          cols = [c for c in range(n) if cand[r][c][d-1]]
-          if len(cols)==1:
-            found.append(((r,cols[0]),d))
-
-    # by col
-    for c in range(n):
-      d_solved = {solution[r][c] for r in range(n) if solution[r][c] > 0}
-      for d in range(1,n+1):
-        if d not in d_solved:
-          rows = [r for r in range(n) if cand[r][c][d-1]]
-          if len(rows)==1:
-            found.append(((rows[0],c),d))
-
-    # by region
-    for reg_id in puzzle.get_regions():
-      if puzzle.is_complete_region(reg_id):
-        coords = puzzle.get_region_coords(reg_id)
-        d_solved = {solution[i][j] for i,j in coords if solution[i][j] > 0}
-        for d in range(1,n+1):
-          if d not in d_solved:
-            cells = [(i,j) for i,j in coords if cand[i][j][d-1]==1]
-            if len(cells)==1:
-              found.append((cells[0],d))
+        cells = places[d] & house
+        if cells.bit_count() == 1 and not solved[d] & house:
+          found.append((divmod(cells.bit_length() - 1,n),d))
 
     return found
 
@@ -606,8 +587,28 @@ class Fish(Technique):
     ) 
     self.fishsize = fishsize
     
+  def possible(self,puzzle):
+    # whether some digit has the same places in as many rows (columns) as it
+    # has places there.
+    # Performance: with the places as bitmasks this is quick to see, and
+    # there mostly is no fish at all.
+    n = puzzle.puzzle_size
+    row = (1 << n) - 1
+    col = sum(1 << (n*i) for i in range(n))
+    for places in candidate_tables(puzzle)[0][1:]:
+      for lines in (
+        [places >> (n*i) & row for i in range(n)],
+        [places >> j & col for j in range(n)],
+      ):
+        lines = [line for line in lines if line.bit_count() == self.fishsize]
+        if len(lines) >= self.fishsize and any(lines.count(line) == self.fishsize for line in lines):
+          return True
+    return False
+
   def check_tech(self,puzzle):
     n = puzzle.puzzle_size
+    if not self.possible(puzzle):
+      return False
     
     # by row
     positions = {}
@@ -1489,6 +1490,9 @@ class FinnedXWing(Technique):
 
   def check_tech(self,puzzle):
     n = puzzle.puzzle_size
+    places = candidate_tables(puzzle)[0]
+    row = (1 << n) - 1
+    col = sum(1 << (n*i) for i in range(n))
     
     for by_row in (True, False):
       line_name = "rows" if by_row else "columns"
@@ -1496,9 +1500,17 @@ class FinnedXWing(Technique):
         return (line,pos) if by_row else (pos,line)
 
       for d in range(1,n+1):
+        # (read as bitmasks, see candidate_tables; nothing changes before
+        # returning)
+        if by_row:
+          lines = [places[d] >> (n*line) & row for line in range(n)]
+        else:
+          lines = [places[d] >> line & col for line in range(n)]
+        if not any(mask.bit_count() == 2 for mask in lines):
+          continue
         positions = {
-          line: {pos for pos in range(n) if puzzle.is_candidate(*cell(line,pos),d)}
-          for line in range(n)
+          line: {pos for pos in range(n) if mask >> (pos if by_row else n*pos) & 1}
+          for line,mask in enumerate(lines)
         }
         for a in range(n):
           if len(positions[a]) != 2:

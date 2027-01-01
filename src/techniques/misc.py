@@ -3,8 +3,8 @@ import numpy as np
 import itertools
 import copy
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps
-from src.crustpuzzle.crustpuzzle import CrustPuzzle, PuzzleContradiction
+from src.techniques.helpers import get_cells_n_steps_away, cells_within_n_steps_mask, candidate_tables
+from src.crustpuzzle.crustpuzzle import CrustPuzzle, PuzzleContradiction, cells_to_mask, mask_to_cells
 from src.techniques.regionbuilding.finalregions import get_disconnected_region_sets, mutually_disconnected_combos
 from src.satsolver import solve_chaos_border_sum
 
@@ -29,49 +29,32 @@ class LockedInReachable(Technique):
     
   def check_tech(self,puzzle):
     n = puzzle.puzzle_size
+    # Performance: the places of the digits and the cells in reach are
+    # bitmasks, so whether a digit is locked is one comparison
+    places = candidate_tables(puzzle)[0]
+    row_mask = (1 << n) - 1
+    col_mask = sum(1 << (n*i) for i in range(n))
     
     for reg_id in puzzle.get_regions():
-      cur_len = len(puzzle.get_region_coords(reg_id))
-      if cur_len<n:
-        all_coords = puzzle.get_region_coords(reg_id)
-        all_coords = all_coords.union(get_cells_within_n_steps(puzzle,reg_id,n-cur_len))
-        # [row or column, d-1]: number of cells in reach that can be d
-        # (counted for all cells and digits at once with numpy)
-        in_reach = np.zeros((n,n),dtype=bool)
-        for cell in all_coords:
-          in_reach[cell] = True
-        cands_in_reach = puzzle.candidates * in_reach[:,:,None]
-        count_row = cands_in_reach.sum(axis=1)
-        count_col = cands_in_reach.sum(axis=0)
-        for d in range(n):
-          # by row
-          appears_in = np.where(count_row[:,d])[0]
-          if (appears_in.size)==1:
-            flag = False
-            i = appears_in[0]
-            for j in range(n):
-              if (i,j) not in all_coords:
-                if puzzle.is_candidate(i,j,d+1):
-                  puzzle.unset_candidate(i,j,d+1)
-                  flag = True
-            if flag:
+      coords = puzzle.get_region_coords(reg_id)
+      if len(coords)<n:
+        reach = cells_to_mask(coords) | cells_within_n_steps_mask(puzzle,reg_id,n-len(coords))
+        for d in range(1,n+1):
+          # the cells in reach that can be d
+          in_reach = places[d] & reach
+          if not in_reach:
+            continue
+          first = (in_reach & -in_reach).bit_length() - 1
+          # by row, then by column
+          for line in (row_mask << (first - first % n), col_mask << (first % n)):
+            if in_reach & ~line:
+              continue
+            others = places[d] & line & ~reach
+            if others:
+              for cell in mask_to_cells(others):
+                puzzle.unset_candidate(*cell,d)
               # issue #120: the locked candidates (the region's places for the digit)
-              self.mark_candidates(puzzle,[(i,j) for j in range(n) if (i,j) in all_coords],d+1)
-              return True
-          
-          # by column
-          appears_in = np.where(count_col[:,d])[0]
-          if (appears_in.size)==1:
-            flag = False
-            j = appears_in[0]
-            for i in range(n):
-              if (i,j) not in all_coords:
-                if puzzle.is_candidate(i,j,d+1):
-                  puzzle.unset_candidate(i,j,d+1)
-                  flag = True
-            if flag:
-              # issue #120: the locked candidates (the region's places for the digit)
-              self.mark_candidates(puzzle,[(i,j) for i in range(n) if (i,j) in all_coords],d+1)
+              self.mark_candidates(puzzle,mask_to_cells(in_reach),d)
               return True
     
     return False  

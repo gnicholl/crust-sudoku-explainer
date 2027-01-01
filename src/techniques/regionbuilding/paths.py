@@ -3,9 +3,9 @@ import numpy as np
 from collections import deque
 from operator import itemgetter
 from src.techniques.headclasses import *
-from src.crustpuzzle.crustpuzzle import PuzzleContradiction, cells_to_mask, mask_to_cells, ALL_CELLS, SIDE_COORDS
+from src.crustpuzzle.crustpuzzle import PuzzleContradiction, cells_to_mask, mask_to_cells, ALL_CELLS, CELL_BIT
 from src.techniques.regionbuilding.basic import grow_through
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments, reach_shift_masks, spread_mask
+from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, spire_lengths_in_region, region_sum_cages, cage_assignments, reach_shift_masks, grid_shifts, spread_mask, candidate_tables
 
 # helpers ######################################################################
 
@@ -55,79 +55,74 @@ from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_st
 
 
 
-def min_sum_exceeds_45(puzzle,hyp_reg):
+# The checks below take the hypothetical region as a bitmask of its cells.
+# Performance: they run for every path that is checked, and most of them only
+# need a few operations on whole masks instead of going through the cells.
 
-  # Performance: runs for every path that is checked. The side tables are
-  # read directly (get_side_coords() makes a copy), and each cell's min
-  # candidate is looked up once instead of once per side.
-  cand_min = {}
-  for side in ["top","bottom","left","right"]:
-    regsum = 0
-    coords_copy = set(hyp_reg)
-    for i in range(puzzle.puzzle_size):
-      theclue = puzzle.get_clue(side,i)
-      if theclue>0:
-        side_coords = SIDE_COORDS[(side,i)]
-        add_me = 0
-        for c in side_coords:
-          if c in hyp_reg:
-            coords_copy.remove(c)
-            add_me = theclue
-          else:
+def clue_lines(puzzle):
+  # per side: (clue, the bits of the line's cells from that side inwards) of
+  # every clue. The clues never change, so they are kept with the puzzle.
+  lines = puzzle.__dict__.get("_clue_lines")
+  if lines is None:
+    lines = puzzle._clue_lines = [
+      [
+        (puzzle.get_clue(side,i),tuple(CELL_BIT[cell] for cell in puzzle.side_coords(side,i)))
+        for i in range(puzzle.puzzle_size) if puzzle.get_clue(side,i) > 0
+      ]
+      for side in ("top","bottom","left","right")
+    ]
+  return lines
+
+
+def clues_and_blind_spots(puzzle,hyp_mask):
+  # For the complete region with the cells of hyp_mask, per side: (the sum of
+  # the clues of the spires that start in it, its cells outside these spires).
+  # Kept for the last region: both sum checks ask for the same one.
+  kept = puzzle.__dict__.get("_clues_and_blind_spots")
+  if kept is not None and kept[0] == hyp_mask:
+    return kept[1]
+  result = []
+  for lines in clue_lines(puzzle):
+    clue_sum = 0
+    rest = hyp_mask
+    for clue,bits in lines:
+      if bits[0] & hyp_mask:
+        clue_sum += clue
+        for bit in bits:
+          if not bit & hyp_mask:
             break
-        regsum += add_me
-        
-    if coords_copy:
-      # coordinates unassigned to a spire => add the minimum candidate value
-      for c in coords_copy:
-        value = cand_min.get(c)
-        if value is None:
-          value = cand_min[c] = min(puzzle.get_candidate_digits(*c))
-        regsum = regsum + value
+          rest ^= bit
+    result.append((clue_sum,rest))
+  puzzle._clues_and_blind_spots = (hyp_mask,result)
+  return result
+
+
+def min_sum_exceeds_45(puzzle,hyp_mask):
+  # the clues of one side and the smallest digits of the cells outside its
+  # spires are already more than 45
+  smallest = candidate_tables(puzzle)[2]
+  for regsum,rest in clues_and_blind_spots(puzzle,hyp_mask):
+    while rest:
+      low = rest & -rest
+      rest ^= low
+      regsum += smallest[low.bit_length() - 1]
     if regsum > puzzle.house_sum:
       return True
-    
   return False
 
 
-def max_sum_lessthan_45(puzzle,hyp_reg):
-
-  # Performance: runs for every path that is checked. The side tables are
-  # read directly (get_side_coords() makes a copy), and each cell's max
-  # candidate is looked up once instead of once per side.
-  cand_max = {}
-  for side in ["top","bottom","left","right"]:
-    regsum = 0
-    coords_copy = set(hyp_reg)
-    for i in range(puzzle.puzzle_size):
-      theclue = puzzle.get_clue(side,i)
-      if theclue>0:
-        side_coords = SIDE_COORDS[(side,i)]
-        add_me = 0
-        for c in side_coords:
-          if c in hyp_reg:
-            coords_copy.remove(c)
-            add_me = theclue
-          else:
-            break
-        regsum += add_me
-        
-    if coords_copy:
-      # coordinates unassigned to a spire => add the minimum candidate value
-      for c in coords_copy:
-        value = cand_max.get(c)
-        if value is None:
-          value = cand_max[c] = max(puzzle.get_candidate_digits(*c))
-        regsum = regsum + value
+def max_sum_lessthan_45(puzzle,hyp_mask):
+  # the clues of one side and the largest digits of the cells outside its
+  # spires are still less than 45
+  largest = candidate_tables(puzzle)[3]
+  for regsum,rest in clues_and_blind_spots(puzzle,hyp_mask):
+    while rest:
+      low = rest & -rest
+      rest ^= low
+      regsum += largest[low.bit_length() - 1]
     if regsum < puzzle.house_sum:
       return True
-    
   return False
-
-
-
-
-
 
 
 def distinct_digits_can_sum(digit_sets,target):
@@ -214,7 +209,7 @@ def digits_in_line(cells,assignments,line_cells):
   return {frozenset(digits) for digits in picked}
 
 
-def cages_clash_in_line(puzzle,hyp_reg):
+def cages_clash_in_line(puzzle,hyp_mask):
   # The region sum cages (see region_sum_cages) of the complete region
   # hyp_reg against those of the complete regions: two cages that share a row
   # or column must put different digits into it. If no way to fill a cage of
@@ -226,9 +221,9 @@ def cages_clash_in_line(puzzle,hyp_reg):
   # complete region R7C4 + R8C1-4 + R9C1-4 has R8C4 - (R9C1+R9C2+R9C3) = 1
   # with R8C4 at most 9, so R9C1-3 are 1+2+3, 1+2+4, 1+2+5 or 1+3+4, which
   # always use two of 1, 2 and 4 as well.
-  hyp_reg = set(hyp_reg)
-  if len(hyp_reg) != puzzle.puzzle_size:
+  if hyp_mask.bit_count() != puzzle.puzzle_size:
     return False
+  hyp_reg = mask_to_cells(hyp_mask)
   lengths = spire_lengths_in_region(puzzle,hyp_reg)
   allowed = allowed_in_complete_region(puzzle,hyp_reg,lengths)
   hyp_cages = cages_with_assignments(puzzle,hyp_reg,allowed,lengths)
@@ -269,7 +264,7 @@ def cages_clash_in_line(puzzle,hyp_reg):
   return False
 
 
-def blind_spot_sum_invalid(puzzle,hyp_reg):
+def blind_spot_sum_invalid(puzzle,hyp_mask):
   # For a complete region, the height of each spire starting in it is known:
   # it runs until the line leaves the region. Looking from one side, the
   # region's cells outside that side's spires ("blind spots") must sum to 45
@@ -278,9 +273,9 @@ def blind_spot_sum_invalid(puzzle,hyp_reg):
   # E.g. (issue #31) a region of R6C7 + R6789C89 has 24 and 15 at the bottom
   # of C8 and C9, so the blind spot R6C7 is 45-24-15 = 6, but it is also in
   # the 24 from the right of R6, which has 3 cells (7,8,9) => contradiction.
-  hyp_reg = set(hyp_reg)
-  if len(hyp_reg) != puzzle.puzzle_size:
+  if hyp_mask.bit_count() != puzzle.puzzle_size:
     return False
+  hyp_reg = mask_to_cells(hyp_mask)
   lengths = spire_lengths_in_region(puzzle,hyp_reg)
   allowed = allowed_in_complete_region(puzzle,hyp_reg,lengths)
   if any(not digits for digits in allowed.values()):
@@ -343,16 +338,11 @@ def path_check_results(puzzle):
 def region_fails(puzzle,hyp_mask,check_funcs,results):
   # whether the region with the cells of hyp_mask fails one of the checks
   # (results: see path_check_results)
-  hyp_reg = None
   for func in check_funcs:
     key = (hyp_mask,func)
     invalid = results.get(key)
     if invalid is None:
-      # (the cells are only made when a check has to run: most of the
-      # answers are kept from before)
-      if hyp_reg is None:
-        hyp_reg = mask_to_cells(hyp_mask)
-      invalid = results[key] = bool(func(puzzle,hyp_reg))
+      invalid = results[key] = bool(func(puzzle,hyp_mask))
     if invalid:
       return True
   return False
@@ -785,26 +775,14 @@ class AllPathsLead(Technique):
 ###############################################
 
 # region would cause isolated cells ###########
-# puzzle size -> bitmask of the cells next to each cell (by bit index) in the grid
-GRID_NEIGHBOUR_MASKS = {}
-
-def region_causes_isolated_cells(puzzle,hyp_reg):
-  # True if a group of cells next to the region, that is cut off by the
-  # region, can't be split into full regions (its size isn't a multiple of 9)
+def region_causes_isolated_cells(puzzle,blocked):
+  # True if a group of cells next to the region (blocked), that is cut off by
+  # the region, can't be split into full regions (its size isn't a multiple of 9)
   #
   # Performance: this runs for every path that is checked, so the groups are
   # grown with bitmasks (see reach_shift_masks)
-  grid_masks = GRID_NEIGHBOUR_MASKS.get(puzzle.puzzle_size)
-  if grid_masks is None:
-    grid_masks = [cells_to_mask(puzzle.one_step_from(*cell)) for cell in ALL_CELLS]
-    GRID_NEIGHBOUR_MASKS[puzzle.puzzle_size] = grid_masks
-  
+  starts = spread_mask(blocked,grid_shifts(puzzle.puzzle_size)) & ~blocked
   right,left,down,up,n = reach_shift_masks(puzzle)
-  blocked = cells_to_mask(hyp_reg)
-  starts = 0
-  for cell in hyp_reg:
-    starts |= grid_masks[puzzle.puzzle_size*cell[0] + cell[1]]
-  starts &= ~blocked
   while starts:
     group = layer = starts & -starts
     while layer:
@@ -887,16 +865,15 @@ def smother_search(shifts,reg_mask,needed,excluded):
   return count >= needed,taken
 
 
-def smother_regions(puzzle,hyp_reg):
-  # True if a region (other than the ones in hyp_reg) can't reach enough
-  # cells to grow to 9 once hyp_reg is a region.
+def smother_regions(puzzle,hyp_mask):
+  # True if a region (other than the ones in hyp_mask) can't reach enough
+  # cells to grow to 9 once hyp_mask is a region.
   # Performance: this runs for every path that is checked, and for every
   # region, so the search is done with bitmasks and a table of the regions
   # that is built once per puzzle state. The table also holds the search of
   # each region without the path: if the path has none of the cells that
   # search took, the search with the path takes the same cells step by step
   # (the path's cells are never among them), so its answer is known.
-  hyp_mask = cells_to_mask(hyp_reg)
   shifts = None
   for reg_mask,needed,blocked,reaches,taken in smother_region_table(puzzle):
     if reg_mask & hyp_mask:
@@ -915,14 +892,9 @@ def smother_regions(puzzle,hyp_reg):
 
 
 # region would be missing digits ##################
-def region_missing_digits(puzzle,hyp_reg):
-  remaining_digs = set(range(1,puzzle.puzzle_size+1))
-  for cell in hyp_reg:
-    remaining_digs = remaining_digs - set(puzzle.get_candidate_digits(*cell))
-    if not remaining_digs:
-      return False
-  
-  return True
+def region_missing_digits(puzzle,hyp_mask):
+  # some digit has no place in the region
+  return any(not places & hyp_mask for places in candidate_tables(puzzle)[0][1:])
 
 
 # class InvalidPaths_MissingDigits(InvalidPaths):
@@ -937,26 +909,25 @@ def region_missing_digits(puzzle,hyp_reg):
 
 
 # region would cause row or column to be mising digit #
-def region_clears_digit(puzzle,hyp_reg):
+def region_clears_digit(puzzle,hyp_mask):
   # True if, for some digit, the region would contain every cell of the digit
   # in two of its rows (or two of its columns). A row without any cell for
   # the digit counts as well, as in the original cell-by-cell comparison.
-  #
-  # Performance: this runs for every path that is checked, so it looks at the
-  # candidates of all digits at once with numpy instead of cell by cell.
-  rows = sorted({cell[0] for cell in hyp_reg})
-  cols = sorted({cell[1] for cell in hyp_reg})
-  in_region = np.zeros((puzzle.puzzle_size,puzzle.puzzle_size),dtype=bool)
-  for cell in hyp_reg:
-    in_region[cell] = True
-  # [r,c,d-1]: cell (r,c) outside the region can still be d
-  outside = (puzzle.candidates == 1) & ~in_region[:,:,None]
-  # [row, d-1]: no cell of the row outside the region can be d
-  rows_cleared = ~outside[rows].any(axis=1)
-  if (rows_cleared.sum(axis=0) > 1).any():
-    return True
-  cols_cleared = ~outside[:,cols].any(axis=0)
-  return bool((cols_cleared.sum(axis=0) > 1).any())
+  n = puzzle.puzzle_size
+  row = (1 << n) - 1
+  col = sum(1 << (n*i) for i in range(n))
+  rows = [line for line in [row << (n*i) for i in range(n)] if line & hyp_mask]
+  cols = [line for line in [col << j for j in range(n)] if line & hyp_mask]
+  for places in candidate_tables(puzzle)[0][1:]:
+    outside = places & ~hyp_mask
+    for lines in (rows,cols):
+      cleared = False
+      for line in lines:
+        if not outside & line:
+          if cleared:
+            return True
+          cleared = True
+  return False
 
 # class InvalidPaths_ClearsDigit(InvalidPaths):
 #   def __init__(self):
@@ -1031,10 +1002,11 @@ def split_regions(puzzle):
   return result
 
 # asks whether 
-def cuts_off_subregions(puzzle,hyp_reg):
+def cuts_off_subregions(puzzle,hyp_mask):
   splits = split_regions(puzzle)
   if not splits:
     return False
+  hyp_reg = mask_to_cells(hyp_mask)
   # get regions associated with hyp_reg
   avoid_regs = set()
   for cell in hyp_reg:
@@ -1058,19 +1030,27 @@ def cuts_off_subregions(puzzle,hyp_reg):
 ################################################################################
 
 
-def spire_too_tall(puzzle,hyp_reg):
-  hyp_reg = set(hyp_reg)
-  for side,i in puzzle.spires.keys():
-    side_coords = puzzle.side_coords(side,i)
-    if side_coords[0] in hyp_reg:
-      count = 0
-      for cell in side_coords:
-        if cell in hyp_reg:
-          count+=1
-        else:
-          break
-      if count > puzzle.get_max(side,i):
-        return True
+def too_tall_masks(puzzle):
+  # for each spire that has one, its cells up to the first one beyond its
+  # maximum height, as a bitmask. Kept until a spire changes.
+  n_changes = puzzle.n_spire_changes
+  kept = puzzle.__dict__.get("_too_tall_masks")
+  if kept is None or kept[0] != n_changes:
+    n = puzzle.puzzle_size
+    masks = []
+    for side,i in puzzle.spires.keys():
+      max_len = puzzle.get_max(side,i)
+      if max_len < n:
+        masks.append(cells_to_mask(puzzle.side_coords(side,i)[:max_len+1]))
+    kept = puzzle._too_tall_masks = (n_changes,masks)
+  return kept[1]
+
+
+def spire_too_tall(puzzle,hyp_mask):
+  # a spire that starts in the region would be taller than its maximum height
+  for mask in too_tall_masks(puzzle):
+    if mask & hyp_mask == mask:
+      return True
   return False
 
 
@@ -1181,12 +1161,11 @@ class EnclosedAreas(Technique):
         return True
     # a spire starting in it would be taller than its maximum height
     # (the region can only grow, so the spire can only get taller)
-    cells = mask_to_cells(region_mask)
-    if spire_too_tall(puzzle,cells):
+    if spire_too_tall(puzzle,region_mask):
       return True
     # a complete region can't grow any more, so it is the final region
     if self.complete_region_checks and region_mask.bit_count() == puzzle.puzzle_size:
-      return any(func(puzzle,cells) for func in self.complete_region_checks)
+      return any(func(puzzle,region_mask) for func in self.complete_region_checks)
     return False
 
   def check_tech(self,puzzle):

@@ -1,8 +1,8 @@
 
 import numpy as np
 from src.techniques.headclasses import *
-from src.techniques.helpers import get_cells_n_steps_away, get_cells_within_n_steps, get_disconnected_groups, reach_layer_masks
-from src.crustpuzzle.crustpuzzle import mask_to_cells, ALL_CELLS
+from src.techniques.helpers import get_cells_n_steps_away, cells_within_n_steps_mask, get_disconnected_groups, reach_layer_masks, reach_shift_masks, avail_shift_masks, spread_mask, only_region, candidate_tables
+from src.crustpuzzle.crustpuzzle import cells_to_mask, mask_to_cells, ALL_CELLS
 
 ### HELPERS ####################################################################
 
@@ -56,11 +56,9 @@ class RegionIsComplete(Technique):
 ### ONE WAY OUT ################################################################
 def only_way_out(puzzle,cells):
   # the only cell next to these cells that could still join them, or None
-  neighbours = set()
-  for cell in cells:
-    neighbours = neighbours.union(puzzle.get_avail_neighs(*cell))
-  if len(neighbours)==1:
-    return list(neighbours)[0]
+  neighbours = spread_mask(cells_to_mask(cells),avail_shift_masks(puzzle))
+  if neighbours.bit_count()==1:
+    return ALL_CELLS[neighbours.bit_length() - 1]
   return None
 
 def grow_through(tech,puzzle,reg_id,neigh):
@@ -370,9 +368,9 @@ class OnlyDigitInReach(Technique):
     
   def check_tech(self,puzzle):
     n = puzzle.puzzle_size
-    # Performance: the candidates are read once as a list (reading single
-    # entries of the numpy array is slow); nothing changes before returning
-    cand = puzzle.candidates.tolist()
+    # Performance: the places of the digits are read as bitmasks; nothing
+    # changes before returning
+    places = candidate_tables(puzzle)[0]
     
     for reg_id in puzzle.get_regions():
       # a complete region has all digits and can't grow (issue #120)
@@ -380,27 +378,17 @@ class OnlyDigitInReach(Technique):
         continue
       
       # determine if any digits missing from region
-      cur_digs = set()
-      for r,c in puzzle.get_region_coords(reg_id):
-        cur_digs.update(d+1 for d,is_cand in enumerate(cand[r][c]) if is_cand)
-        if len(cur_digs)==n:
-          break
+      coords = puzzle.get_region_coords(reg_id)
+      reg_mask = cells_to_mask(coords)
+      missing_digs = [d for d in range(1,n+1) if not places[d] & reg_mask]
       
-      if len(cur_digs)<n:
-        
-        missing_digs = set(range(1,n+1)) - cur_digs
-        cur_len = len(puzzle.get_region_coords(reg_id))
-        reachable_cells = get_cells_within_n_steps(puzzle,reg_id,n-cur_len)
+      if missing_digs:
+        reachable_cells = cells_within_n_steps_mask(puzzle,reg_id,n-len(coords))
         for d in missing_digs:
-          # (only whether there is exactly one such cell matters: stop at two)
-          cells_with_d = []
-          for cell in reachable_cells:
-            if cand[cell[0]][cell[1]][d-1]:
-              cells_with_d.append(cell)
-              if len(cells_with_d) > 1:
-                break
-          if len(cells_with_d)==1:
-            new_cell = list(cells_with_d)[0]
+          # (only whether there is exactly one such cell matters)
+          cells_with_d = places[d] & reachable_cells
+          if cells_with_d.bit_count()==1:
+            new_cell = divmod(cells_with_d.bit_length() - 1,n)
             if puzzle.region_grid[new_cell]==0:
               puzzle.add_to_region(reg_id, new_cell)
               self.post_add_to_region(reg_id, new_cell)
@@ -493,11 +481,7 @@ class Surrounded(Technique):
     # (a complete region can't be combined with another one, issue #120)
     if puzzle.is_complete_region(reg_id):
       return None
-    grow1_cells = mask_to_cells(reach_layer_masks(puzzle,reg_id,1)[0])
-    all_regs = set([puzzle.region_grid[cell] for cell in grow1_cells])
-    if len(all_regs)==1 and 0 not in all_regs:
-      return list(all_regs)[0]
-    return None
+    return only_region(puzzle,reach_layer_masks(puzzle,reg_id,1)[0])
 
   def check_tech(self,puzzle):
     found = [reg_id for reg_id in puzzle.get_regions() if self.surrounding_region(puzzle,reg_id) is not None]
@@ -541,17 +525,12 @@ class Surrounded2(Technique):
           if puzzle.get_min(*spire_id) == puzzle.get_max(*spire_id) < puzzle.puzzle_size:
             exclude_cells.add(puzzle.get_side_coords(*spire_id)[puzzle.get_max(*spire_id)])
         if len(hyp_reg) < puzzle.puzzle_size:
-          neighbour_cells = set()
-          for cell in hyp_reg:
-            neighbour_cells = neighbour_cells.union(puzzle.get_avail_neighs(*cell))
-            neighbour_cells = neighbour_cells.union(puzzle.get_connected_neighs(*cell))
-          neighbour_cells = neighbour_cells - exclude_cells - hyp_reg
-          neighbour_regs = set()
-          for cell in neighbour_cells:
-            neighbour_regs.add(puzzle.region_grid[cell])
-          if len(neighbour_regs)==1 and 0 not in neighbour_regs:
-            self.post_combine_regions(reg_id,list(neighbour_regs)[0])
-            puzzle.combine_regions([reg_id,list(neighbour_regs)[0]])
+          hyp_mask = cells_to_mask(hyp_reg)
+          neighbours = spread_mask(hyp_mask,reach_shift_masks(puzzle)) & ~cells_to_mask(exclude_cells) & ~hyp_mask
+          neighbour_reg = only_region(puzzle,neighbours)
+          if neighbour_reg is not None:
+            self.post_combine_regions(reg_id,neighbour_reg)
+            puzzle.combine_regions([reg_id,neighbour_reg])
             return True
             
     return False 
